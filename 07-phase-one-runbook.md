@@ -4,7 +4,7 @@
 
 ## 本地运行
 
-在仓库根目录构建。主体为 Go 标准库程序，在 Linux 或 macOS 构建。用 Pi 的自然语言入口时另需已配置模型的 Pi。
+在仓库根目录构建。主体为 Go 标准库程序，在 Linux 或 macOS 构建。使用自然语言入口时，由用户在 Pi 中配置自己选择的模型 API。下文的 Agent 令牌用于向 ClusterPilot 主服务表明调用身份，模型认证由 Pi 的配置处理。
 
 ```sh
 go test -race ./...
