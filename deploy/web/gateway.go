@@ -1,0 +1,193 @@
+package main
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"io"
+	"io/fs"
+	"mime"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+//go:embed login/*
+var loginFiles embed.FS
+
+type gateway struct {
+	network         *network
+	sessions        *sessions
+	backend, secret string
+	client          *http.Client
+	assets          fs.FS
+	inFlight        chan struct{}
+}
+
+func newGateway(backend, secret string) *gateway {
+	return &gateway{
+		sessions: newSessions(), backend: backend, secret: secret,
+		client: &http.Client{
+			Transport:     &http.Transport{MaxConnsPerHost: 24, IdleConnTimeout: 30 * time.Second},
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			Timeout:       66 * time.Second,
+		},
+		assets: os.DirFS("public"), inFlight: make(chan struct{}, 24),
+	}
+}
+
+var appFiles = map[string]string{
+	"/": "index.html", "/style.css": "style.css", "/static/app.js": "static/app.js", "/static/scene.js": "static/scene.js",
+}
+
+func appAction(path string) bool {
+	switch path {
+	case "/api/inventory", "/api/nodes", "/api/names", "/api/candidates", "/api/hostname", "/api/resources",
+		"/api/projects", "/api/revision",
+		"/api/chat", "/api/chat/send", "/api/status", "/api/test", "/api/save":
+		return true
+	}
+	return false
+}
+func reply(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if status != http.StatusNoContent {
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
+	}
+}
+
+func file(w http.ResponseWriter, fsys fs.FS, name string) {
+	blob, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		reply(w, 503, "网页资源暂时不可用。")
+		return
+	}
+	switch {
+	case strings.HasSuffix(name, ".html"):
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	case strings.HasSuffix(name, ".css"):
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	case strings.HasSuffix(name, ".js"):
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	default:
+		reply(w, http.StatusNotFound, "资源不存在。")
+		return
+	}
+	_, _ = w.Write(blob)
+}
+
+func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Cache-Control", "private, no-store")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Robots-Tag", "noindex, nofollow")
+	h.Set("Strict-Transport-Security", "max-age=86400")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'")
+	if r.TLS == nil || (r.Host != host && r.Host != host+":443") || r.URL.RawPath != "" || r.URL.IsAbs() {
+		http.NotFound(w, r)
+		return
+	}
+	login := readCookie(r, sessionName)
+	path := r.URL.Path
+	if strings.HasPrefix(path, "/links/") {
+		g.exchangeLinks(w, r)
+		return
+	}
+	switch r.Method {
+	case "GET", "HEAD":
+		if path == "/login.js" || path == "/login.css" {
+			file(w, loginFiles, "login"+path)
+			return
+		}
+		if path == "/access" || !g.sessions.valid(login, time.Now()) {
+			if path == "/" || path == "/access" {
+				file(w, loginFiles, "login/index.html")
+				return
+			}
+			http.NotFound(w, r)
+			return
+		}
+		name, found := appFiles[path]
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		file(w, g.assets, name)
+		return
+	case "POST":
+		if len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != origin || r.URL.RawQuery != "" {
+			reply(w, 403, "请从本站发起请求。")
+			return
+		}
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" || r.Header.Get("Content-Encoding") != "" {
+		reply(w, 415, "需要 JSON 请求。")
+		return
+	}
+	if path == "/login" || path == "/logout" || strings.HasPrefix(path, "/auth/") {
+		g.auth(w, r, login)
+		return
+	}
+	if path == statusPath || path == editPath || path == previewPath || path == reviewPath || publisherPath(path) {
+		g.serveNetwork(w, r, login)
+		return
+	}
+	if !appAction(path) {
+		http.NotFound(w, r)
+		return
+	}
+	if !g.sessions.valid(login, time.Now()) {
+		reply(w, 401, "登录已到期，请重新登录。")
+		return
+	}
+	g.forward(w, r)
+}
+
+func (g *gateway) forward(w http.ResponseWriter, r *http.Request) {
+	select {
+	case g.inFlight <- struct{}{}:
+		defer func() { <-g.inFlight }()
+	default:
+		reply(w, 503, "当前请求较多，请稍后再试。")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16384))
+	if err != nil || !json.Valid(body) {
+		reply(w, 400, "请求格式或长度无效。")
+		return
+	}
+	// Create a new request. Never pass browser cookies, authorization, proxy
+	// headers, user-provided addresses, or a query string to the local UI.
+	req, err := http.NewRequestWithContext(r.Context(), "POST", g.backend+r.URL.Path, bytes.NewReader(body))
+	if err != nil {
+		reply(w, 502, "本机页面服务未就绪。")
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", g.backend)
+	req.Header.Set("Authorization", "Bearer "+g.secret)
+	res, err := g.client.Do(req)
+	if err != nil {
+		reply(w, 502, "未收到中枢回复，请核实上次操作的结果。")
+		return
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, 8<<20+1))
+	if err != nil || len(data) > 8<<20 || !json.Valid(data) || (res.StatusCode >= 300 && res.StatusCode < 400) {
+		reply(w, 502, "未收到有效的中枢回复。")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(res.StatusCode)
+	_, _ = w.Write(data)
+}

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ClusterPilot · 用户展示与交互页</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="shell nav">
+    <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#80e1fc" d="m20 1 17 9-8 4.3-9-4.7-9 4.7L3 10Z"/><path fill="#41c1f2" d="m3 14 13.5 7.3V38L3 30.6Z"/><path fill="#6393ff" d="M37 14v16.6L23.5 38V21.3Z"/><path fill="#abebff" d="m20 13 6.8 3.5L20 20l-6.8-3.5Z"/></svg>ClusterPilot</div>
+    <span class="divider"></span><span class="product">用户展示与交互页</span>
+    <span class="badge demo" id="demo" hidden>模拟数据</span>
+    <nav>
+      <button id="config-open" title="Pi 模型配置" aria-label="Pi 模型配置"><i data-icon="settings"></i><span>模型配置</span></button>
+      <button class="accent" id="chat-open"><i data-icon="message"></i>和 Pi 对话</button>
+    </nav>
+  </div>
+</header>
+<main class="shell">
+  <div class="heading">
+    <div><h1>设备与资源</h1><div class="muted" id="map-status" role="status">正在读取设备目录…</div></div>
+    <button class="iconbtn" id="refresh" aria-label="刷新设备目录" title="刷新设备目录"><i data-icon="refresh"></i></button>
+    <button class="find" id="compare-open" disabled><i data-icon="search"></i>按需求选机</button>
+    <button id="projects-open" disabled><i data-icon="branch"></i>项目<span id="project-count"></span></button>
+    <div class="switch" role="group" aria-label="视图">
+      <button data-view="map" aria-pressed="true"><i data-icon="network"></i>关系图</button>
+      <button data-view="space" aria-pressed="false"><i data-icon="box"></i>3D</button>
+      <button data-view="list" aria-pressed="false"><i data-icon="list"></i>列表</button>
+    </div>
+  </div>
+  <div id="notice" class="notice" role="alert" hidden></div>
+  <div class="workspace">
+    <section class="pane canvas" aria-label="设备及网络路径">
+      <div class="canvas-head">
+        <label class="select"><i data-icon="eye"></i><span>观察来源</span><select id="source" aria-label="观察来源"></select><i data-icon="down"></i></label>
+        <label id="metric-label" class="select"><span>图上显示</span><select id="metric" aria-label="图上显示">
+          <option value="path">网络路径</option><option value="memory">可用内存</option>
+          <option value="disk">可用根盘</option><option value="cpu">CPU 线程</option>
+        </select><i data-icon="down"></i></label>
+        <span class="muted" id="snapshot"></span>
+      </div>
+      <div id="stage">
+        <svg id="lines" width="100%" height="100%" aria-hidden="true"></svg>
+        <div id="world" hidden></div><div id="devices"></div>
+        <div id="blank" hidden></div>
+        <div id="space-tools" hidden>
+          <button id="rotate" class="iconbtn" title="旋转视角" aria-label="旋转视角"><i data-icon="rotate"></i></button>
+          <button id="larger" class="iconbtn" title="放大" aria-label="放大"><i data-icon="plus"></i></button>
+          <button id="smaller" class="iconbtn" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button>
+          <button id="reset" class="iconbtn" title="复位" aria-label="复位"><i data-icon="focus"></i></button>
+        </div>
+      </div>
+      <div class="legend"><span><b></b>直连</span><span><b class="relay"></b>中继</span><span><b class="unknown"></b>未确认</span><small>路径与服务授权分开判断</small></div>
+      <div id="directory">
+        <div class="filters">
+          <h2>设备清单 <span class="count" id="total"></span></h2>
+          <label class="search"><i data-icon="search"></i><input id="filter" type="search" placeholder="查找名称或 ID" aria-label="查找名称或 ID"></label>
+        </div>
+        <div class="headings row" id="history-columns" hidden><span>设备</span><span>最近记录</span><span>已核对</span><span>待核对</span></div>
+        <div class="headings row" id="live-columns"><span>设备</span><span>网络路径</span><span>可用内存</span><span>可用磁盘</span><span class="last-query">主机名</span></div>
+        <div id="rows"></div>
+      </div>
+    </section>
+    <aside class="pane inspect" id="inspector" aria-label="设备详情">
+      <button id="cp-back" class="subtle"><i data-icon="left"></i>返回</button>
+      <div id="empty-detail" class="muted">选择一台设备查看详情</div>
+      <div id="detail" hidden>
+        <div class="section-title"><h2>设备详情</h2><button id="rename-open" class="iconbtn" aria-label="编辑设备名称" title="编辑设备名称"><i data-icon="edit"></i></button></div>
+        <div class="identity"><div class="tile" id="type-icon"></div><div><h3 id="detail-name"></h3><small id="detail-id"></small></div></div>
+        <form id="rename-form" hidden>
+          <label>显示名称<input id="device-name" required maxlength="48" autocomplete="off"></label>
+          <div class="actions"><button type="submit" id="rename-save" class="accent">保存名称</button><button type="button" id="cancel-rename">取消</button></div>
+          <span id="rename-status" role="status"></span>
+        </form>
+        <div id="facts"></div>
+        <button id="node-projects" class="link" hidden></button>
+        <section class="subsection" id="read-windows" aria-label="离线读取权限" hidden></section>
+        <section class="subsection" id="peer-panel" hidden>
+          <h4>双端记录</h4>
+          <p>仅展示已汇总的历史请求。无法从这些记录判断当前授权和网络路径。</p>
+          <div id="peer-records"></div>
+        </section>
+        <div id="live-panel">
+        <section class="subsection resources" aria-label="设备资源">
+          <div class="section-title">
+            <h4>设备资源</h4><button id="sample" class="link"><i data-icon="refresh"></i>更新</button>
+          </div>
+          <div id="capacity"></div>
+          <p id="capacity-state" role="status"></p>
+        </section>
+        <div class="subsection">
+          <div class="section-title"><h4>读取主机名</h4><span class="badge" id="grant"></span></div>
+          <p id="grant-info"></p>
+          <button id="query" class="accent stretch"><i data-icon="activity"></i>查询主机名</button>
+          <div id="query-status" role="status"></div>
+        </div>
+        <div class="subsection">
+          <div class="section-title"><h4>最近一次主机名查询</h4><small id="result-at"></small></div>
+          <div id="result"></div>
+          <button id="ask" class="link"><i data-icon="message"></i>问 Pi 这次请求</button>
+        </div>
+        <button id="preview" class="stretch"><i data-icon="scan"></i>预演移除这台设备</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+<dialog id="drawer" aria-labelledby="dialog-title">
+  <header><h2 id="dialog-title"></h2><button id="close" aria-label="关闭" class="iconbtn"><i data-icon="close"></i></button></header>
+  <section id="impact" hidden></section>
+  <section id="projects" hidden>
+    <p id="project-summary"></p>
+    <div id="project-copies"></div>
+    <p class="muted">只读取 Git 分支和当前提交。未提交的改动不在结果中。</p>
+  </section>
+  <section id="compare" hidden>
+    <p>按当前可用容量筛选。只比较已授权设备，不会启动任务或占用资源。</p>
+    <form id="requirements">
+      <label>CPU 线程<input name="cpu_threads" type="number" min="1" max="65535" value="1" required></label>
+      <label>处理器架构<select name="arch"><option value="">任意架构</option><option value="x86_64">x86_64</option><option value="aarch64">ARM64</option></select></label>
+      <label>可用内存（MiB）<input name="memory_mib" type="number" min="0" max="4294967295" value="512" required></label>
+      <label>可用磁盘（MiB）<input name="disk_mib" type="number" min="0" max="4294967295" value="4096" required></label>
+      <button class="accent" type="submit" id="compare-run">比较设备</button>
+    </form>
+    <p id="compare-status" role="status"></p>
+    <div id="matches"></div>
+  </section>
+  <section id="chat" hidden>
+    <p class="muted" id="chat-origin"></p>
+    <div id="chat-log" aria-label="最近对话"></div>
+    <form id="chat-form">
+      <div id="reference" hidden><span id="ref-text"></span><button type="button" id="remove-ref" class="iconbtn" aria-label="移除请求引用"><i data-icon="close"></i></button></div>
+      <label for="chat-input">发给管理 Pi</label>
+      <textarea id="chat-input" rows="4" maxlength="3000" required placeholder="例如，查一下 C 的主机名，告诉我采样时间。"></textarea>
+      <div class="actions"><button class="accent" id="chat-send" disabled>发送给 Pi</button><button type="button" id="chat-model">模型配置</button></div>
+      <p id="chat-status" role="status"></p>
+    </form>
+  </section>
+  <section id="model-panel" hidden>
+    <p id="active" class="muted" role="status">正在读取当前配置…</p>
+    <form id="config">
+      <fieldset id="model-fields" disabled>
+        <h4>OpenAI 兼容接口</h4>
+        <label>API 地址<input type="url" id="endpoint" required placeholder="https://api.example.com/v1" autocomplete="off"></label>
+        <label>模型 ID<input id="model" required placeholder="提供方给出的模型名称" autocomplete="off"></label>
+        <label>API 密钥<input type="password" required id="key" autocomplete="off"></label>
+        <div class="actions"><button class="accent" id="test" type="submit">测试连接</button><button id="save" type="button" disabled>保存并启用</button></div>
+      </fieldset>
+      <p id="feedback" role="status"></p>
+    </form>
+  </section>
+</dialog>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

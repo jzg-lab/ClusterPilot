@@ -1,0 +1,51 @@
+[Unit]
+Description=ClusterPilot independent admission publisher F
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=exec
+DynamicUser=yes
+User=cp-admission-f
+LoadCredential=network:/etc/clusterpilot-admission-f/network
+LoadCredential=identity:/etc/clusterpilot-admission-f/identity
+LoadCredential=public.key:/etc/clusterpilot-admission-f/public.key
+LoadCredential=current.signed:/etc/clusterpilot-admission-f/current.signed
+LoadCredential=publisher.json:/etc/clusterpilot-admission-f/publisher.json
+RuntimeDirectory=clusterpilot-admission-f
+RuntimeDirectoryMode=0700
+StateDirectory=clusterpilot-admission-f
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/clusterpilot-admission-f
+ExecStart=/usr/bin/python3 -IB /opt/clusterpilot-admission-f/admission_guard.py %d/publisher.json /var/lib/clusterpilot-admission-f/contact /run/clusterpilot-admission-f --provisioned --contact F
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+LockPersonality=yes
+InaccessiblePaths=-/etc/clusterpilot -/etc/clusterpilot-admission-f -/etc/ssh -/var/lib/clusterpilot-admission-monitor -/var/lib/clusterpilot-easytier
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+IPAddressAllow=@RELAY@/32
+MemoryMax=128M
+TasksMax=64
+CPUQuota=30%
+KillMode=control-group
+TimeoutStopSec=6
+LimitCORE=0
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

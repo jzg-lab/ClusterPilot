@@ -1,0 +1,110 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// A loopback-only domain build, with no production identity, SSH or real nodes.
+// The browser fixture uses a virtual authenticator scoped to localhost.
+func TestBrowserLogin(t *testing.T) {
+	if os.Getenv("CP_WEB_BROWSER") != "1" {
+		t.Skip("set CP_WEB_BROWSER=1 after building ui/web-dist")
+	}
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/projects" && r.Header.Get("Authorization") == "Bearer local-test" {
+			now := time.Now().UTC()
+			respondJSON(w, map[string]any{"source": "A", "agent": "management", "project": "ClusterPilot", "node": "C", "rows": []map[string]any{
+				{"request_id": strings.Repeat("a", 32), "at": now, "sampled_at": now, "result": "ok", "change": "commit_changed", "revision": map[string]any{"branch": "main", "commit": strings.Repeat("e", 40)}},
+				{"request_id": strings.Repeat("b", 32), "at": now.Add(-time.Minute), "result": "request_expired"},
+			}})
+			return
+		}
+		if r.URL.Path == "/api/revision" && r.Header.Get("Authorization") == "Bearer local-test" {
+			respondJSON(w, map[string]any{"project": "ClusterPilot", "node": "C", "sampled_at": time.Now().UTC(),
+				"request_id": strings.Repeat("a", 32), "revision": map[string]any{"branch": "main", "commit": strings.Repeat("e", 40)}})
+			return
+		}
+		if r.URL.Path != "/api/inventory" || r.Header.Get("Authorization") != "Bearer local-test" {
+			http.NotFound(w, r)
+			return
+		}
+		respondJSON(w, map[string]any{"source": "A", "agent": "management", "nodes": []any{map[string]any{
+			"id": "C", "projects": []any{map[string]string{"project": "ClusterPilot", "node": "C"}}, "kind": "server", "agents": []string{"management"}, "link": "direct",
+		}}, "names": map[string]string{"C": "测试设备"}, "at": time.Now().Unix()})
+	}))
+	defer backend.Close()
+	state := filepath.Join(t.TempDir(), "owner.json")
+	var active atomic.Pointer[gateway]
+	start := func() error {
+		g := newGateway(backend.URL, "local-test")
+		g.assets = os.DirFS("../../ui/web-dist")
+		if err := g.sessions.openState(state); err != nil {
+			return err
+		}
+		active.Store(g)
+		return nil
+	}
+	if err := start(); err != nil {
+		t.Fatal(err)
+	}
+	var site string
+	web := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if "https://"+r.Host != site {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method == "POST" && r.Header.Get("Origin") == site {
+			if r.URL.Path == "/fixture-restart" {
+				if err := start(); err != nil {
+					http.Error(w, "restart", 500)
+					return
+				}
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			r.Header.Set("Origin", origin)
+		}
+		r.Host = host
+		active.Load().ServeHTTP(w, r)
+	}))
+	site = "https://" + strings.Replace(web.Listener.Addr().String(), "127.0.0.1", "localhost", 1)
+	old := passkeys
+	passkeys = newPasskeys("localhost", site)
+	defer func() { passkeys = old }()
+	// Ignore the local test server's self-signed TLS negotiation noise.
+	web.Config.ErrorLog = log.New(io.Discard, "", 0)
+	web.StartTLS()
+	defer web.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	cli := exec.CommandContext(ctx, "node", "../../tests/check_web.cjs")
+	s := active.Load().sessions
+	input, _ := json.Marshal(map[string]string{"site": site, "ticket": s.handoff(time.Now()), "code": s.issue(time.Now())})
+	cli.Stdin = bytes.NewReader(input)
+	cli.Stdout = os.Stdout
+	cli.Stderr = os.Stderr
+	if err := cli.Run(); err != nil {
+		t.Fatal(err)
+	}
+	web.Close()
+	checked := newSessions()
+	if err := checked.openState(state); err != nil {
+		t.Fatal(err)
+	}
+	if len(checked.state.Keys) != 0 || len(checked.state.Browsers) != 0 {
+		t.Fatal("fixture login cleanup failed")
+	}
+}

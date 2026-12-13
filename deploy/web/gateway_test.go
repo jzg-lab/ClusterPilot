@@ -1,0 +1,156 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"golang.org/x/crypto/acme/autocert"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/fstest"
+	"time"
+)
+
+func TestOneTimeAndExpiry(t *testing.T) {
+	s := newSessions()
+	now := time.Now()
+	before := s.issue(now)
+	active := s.issue(now)
+	if value, _ := s.exchange(before, "local", false, signIn{}, now); value != "" {
+		t.Fatal("old code worked")
+	}
+	var success atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			value, _ := s.exchange(strings.ToLower(active), fmt.Sprint(i), false, signIn{}, now)
+			if value != "" {
+				success.Add(1)
+				if !s.valid(value, now) || s.valid(value, now.Add(loginLifetime)) {
+					t.Error("wrong login lifetime")
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
+	if success.Load() != 1 {
+		t.Fatal("wrong number of sessions")
+	}
+	expired := s.issue(now)
+	if value, _ := s.exchange(expired, "local", false, signIn{}, now.Add(codeLifetime)); value != "" {
+		t.Fatal("expired code")
+	}
+	signedIn, _ := s.exchange(s.issue(now), "desktop", false, signIn{}, now)
+	revoked := s.issue(now)
+	s.revokeAll()
+	if s.valid(signedIn, now) {
+		t.Fatal("reset did not sign out")
+	}
+	if value, _ := s.exchange(revoked, "phone", false, signIn{}, now); value != "" {
+		t.Fatal("reset code worked")
+	}
+}
+func TestLimit(t *testing.T) {
+	s := newSessions()
+	now := time.Now()
+	for i := 0; i < 8; i++ {
+		s.exchange("", "example", false, signIn{}, now)
+	}
+	code := s.issue(now)
+	if value, err := s.exchange(code, "example", false, signIn{}, now); err != errLimited || value != "" {
+		t.Fatal("limit not applied")
+	}
+	if value, err := s.exchange(code, "example", false, signIn{}, now.Add(time.Minute)); err != nil || value == "" {
+		t.Fatal("limit persisted")
+	}
+}
+func TestOwner(t *testing.T) {
+	var count atomic.Int32
+	var backend *httptest.Server
+	backend = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count.Add(1)
+		if r.Method != "POST" || r.URL.RequestURI() != "/api/inventory" || r.Header.Get("Authorization") != "Bearer local-only" || r.Header.Get("Origin") != backend.URL || r.Header.Get("Cookie") != "" || r.Header.Get("X-Forwarded-For") != "" {
+			t.Error("unexpected upstream request")
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil || string(body) != "{}" {
+			t.Error("wrong payload")
+		}
+		fmt.Fprint(w, `{"source":"A"}`)
+	}))
+	defer backend.Close()
+	g := newGateway(backend.URL, "local-only")
+	g.assets = fstest.MapFS{"index.html": {Data: []byte("private app")}}
+	call := func(method, path, body, cookie, source string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, origin+path, strings.NewReader(body))
+		r.URL.Scheme, r.URL.Host = "", ""
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", source)
+		r.Header.Set("Authorization", "Bearer discarded")
+		r.Header.Set("X-Forwarded-For", "ignored")
+		if cookie != "" {
+			r.AddCookie(&http.Cookie{Name: sessionName, Value: cookie})
+		}
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, r)
+		if w.Code != status || w.Header().Get("Cache-Control") != "private, no-store" || strings.Contains(w.Body.String(), "local-only") {
+			t.Fatalf("unexpected %s %s response: %d", method, path, w.Code)
+		}
+		return w
+	}
+	if !strings.Contains(call("GET", "/", "", "", origin, 200).Body.String(), "一次性登录码") {
+		t.Fatal("wrong public page")
+	}
+	call("GET", "/static/app.js", "", "", origin, 404)
+	for _, p := range []string{"inventory", "nodes", "names", "candidates", "hostname", "resources", "chat", "chat/send", "status", "test", "save"} {
+		call("POST", "/api/"+p, "{}", "", origin, 401)
+	}
+	call("POST", "/issue", "{}", "", origin, 404)
+	if count.Load() != 0 {
+		t.Fatal("unauthenticated upstream traffic")
+	}
+	control := httptest.NewRecorder()
+	g.sessions.control(control, httptest.NewRequest("POST", "http://localhost/issue", nil))
+	data, _ := json.Marshal(map[string]string{"code": strings.TrimSpace(control.Body.String())})
+	call("POST", "/login", string(data), "", "https://other.invalid", 403)
+	w := call("POST", "/login", string(data), "", origin, 204)
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].Domain != "" || cookies[0].Path != "/" {
+		t.Fatal("cookie protections")
+	}
+	id := cookies[0].Value
+	call("POST", "/login", string(data), "", origin, 401)
+	if call("GET", "/", "", id, origin, 200).Body.String() != "private app" {
+		t.Fatal("missing protected page")
+	}
+	call("POST", "/api/inventory", "{}", id, "https://other.invalid", 403)
+	call("POST", "/api/inventory?bad=yes", "{}", id, origin, 403)
+	call("POST", "/api/test", strings.Repeat("x", 16385), id, origin, 400)
+	call("POST", "/other", "{}", id, origin, 404)
+	call("POST", "/api/inventory", "{}", id, origin, 200)
+	call("POST", "/logout", "{}", id, origin, 204)
+	call("POST", "/api/inventory", "{}", id, origin, 401)
+	if count.Load() != 1 {
+		t.Fatal("unexpected upstream calls")
+	}
+}
+func TestHTTPSOnly(t *testing.T) {
+	handler := httpEntry(&autocert.Manager{HostPolicy: autocert.HostWhitelist(host)})
+	for _, tc := range []struct {
+		method, url string
+		status      int
+	}{{"GET", "http://" + host + "/", 301}, {"POST", "http://" + host + "/login", 400}, {"GET", "http://other.invalid/", 404}} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(tc.method, tc.url, nil))
+		if w.Code != tc.status || (tc.status == 301 && w.Header().Get("Location") != origin+"/") {
+			t.Fatalf("unexpected redirect or status %d", w.Code)
+		}
+	}
+}

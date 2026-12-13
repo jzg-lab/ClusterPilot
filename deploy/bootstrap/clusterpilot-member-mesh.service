@@ -1,0 +1,16 @@
+[Unit]
+Description=ClusterPilot member private network
+After=network-online.target nftables.service
+Wants=network-online.target
+
+[Service]
+UMask=0077
+EnvironmentFile=/etc/clusterpilot-member/credential.env
+ExecStartPre=/usr/sbin/nft -f /etc/clusterpilot-member/filter.nft
+ExecStart=/opt/clusterpilot-member/easytier-core -c /etc/clusterpilot-member/mesh.toml --dev-name cp-et0 --private-mode true --no-listener --disable-upnp --disable-p2p --disable-udp-hole-punching --disable-tcp-hole-punching --disable-ipv6 --disable-kcp-input --disable-quic-input --accept-dns false --rpc-portal 127.0.0.1:17458 --console-log-level error
+Restart=on-failure
+RestartSec=3
+StandardOutput=null
+
+[Install]
+WantedBy=multi-user.target

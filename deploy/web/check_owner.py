@@ -1,0 +1,241 @@
+"""Opt-in live check from a configured owner Mac. Never log codes, cookies or device details."""
+
+from pathlib import Path
+import argparse
+import http.client
+import json
+import re
+import ssl
+import subprocess
+from http.cookies import SimpleCookie
+
+HOST = "cluster.aglearn.ai"
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def check(value, error):
+    if not value:
+        raise RuntimeError(error)
+
+
+def handoff():
+    """Use the Mac launcher's SSH policy without opening the owner's browser."""
+    state = Path.home() / ".clusterpilot-ui"
+    cmd = [
+        "ssh",
+        "-T",
+        "-o",
+        "StrictHostKeyChecking=yes",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=12",
+        "-o",
+        "ClearAllForwardings=yes",
+        "-o",
+        "ForwardAgent=no",
+    ]
+    if (state / "identity").is_file():
+        cmd += [
+            "-o",
+            "IdentitiesOnly=yes",
+            "-i",
+            (state / "identity").read_text().strip(),
+        ]
+    cmd += [
+        (state / "target").read_text().strip(),
+        "/opt/clusterpilot-web/clusterpilot-web handoff",
+    ]
+    result = subprocess.run(
+        cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30
+    )
+    ticket = result.stdout.strip()
+    check(
+        result.returncode == 0 and re.fullmatch(r"[A-Za-z0-9_-]{43}", ticket),
+        "Mac handoff unavailable",
+    )
+    return ticket
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--handoff",
+        action="store_true",
+        help="verify the one-use Mac handoff and sign out",
+    )
+    parser.add_argument("--project", action="store_true", help="compare the Mac project with local Git HEAD")
+    parser.add_argument("--frontend", action="store_true", help="verify authenticated pages and assets without querying managed nodes")
+    parser.add_argument("--continuity", action="store_true", help="check read windows and project history")
+    parser.add_argument("--window-version", type=int, default=3, choices=(2, 3),
+                        help="expected policy version on C (use 2 for the archived r4 deployment)")
+    args = parser.parse_args()
+    if args.frontend and (args.project or args.continuity):
+        parser.error("--frontend cannot be combined with node checks")
+    if args.continuity:
+        args.project = True
+    context = ssl.create_default_context()
+    conn = http.client.HTTPSConnection(HOST, context=context, timeout=30)
+    session = {}
+
+    def request(path, status, data=None):
+        headers = {}
+        if session:
+            headers["Cookie"] = session["value"]
+        if data is not None:
+            headers.update(
+                {"Origin": "https://" + HOST, "Content-Type": "application/json"}
+            )
+        conn.request(
+            "GET" if data is None else "POST",
+            path,
+            None if data is None else json.dumps(data),
+            headers,
+        )
+        res = conn.getresponse()
+        body = res.read()
+        check(
+            res.status == status and "no-store" in res.getheader("Cache-Control", ""),
+            f"{path} returned {res.status}, expected {status} with cache disabled",
+        )
+        if path in ("/login", "/auth/connect"):
+            cookies = SimpleCookie()
+            cookies.load(res.getheader("Set-Cookie", ""))
+            c = cookies["__Host-clusterpilot"]
+            session["value"] = c.OutputString(attrs=[])
+            check(
+                c["httponly"]
+                and c["secure"]
+                and c["samesite"] == "Strict"
+                and c["path"] == "/"
+                and not c["domain"]
+                and c["max-age"] == ("2592000" if args.handoff else ""),
+                "cookie attributes",
+            )
+        return body
+
+    try:
+        login = request("/", 200)
+        check(
+            login == (ROOT / "deploy/web/login/index.html").read_bytes(),
+            "login page mismatch",
+        )
+        check(request("/access", 200) == login, "access shell mismatch")
+        assertion = json.loads(request("/auth/login/start", 200, {}))["publicKey"]
+        check(
+            assertion["rpId"] == HOST
+            and assertion["userVerification"] == "required"
+            and not assertion.get("allowCredentials"),
+            "passkey login settings",
+        )
+        request("/auth/access", 401, {})
+        for path in ("/login.js", "/login.css"):
+            check(
+                request(path, 200)
+                == (ROOT / "deploy/web/login" / path[1:]).read_bytes(),
+                f"{path} differs from local build",
+            )
+        request("/api/inventory", 401, {})
+        if args.project:
+            request("/api/projects", 401, {})
+            request("/api/revision", 401, {})
+        if args.handoff:
+            request("/auth/connect", 204, {"ticket": handoff(), "remember": True})
+        else:
+            issued = subprocess.run(
+                [str(ROOT / "ui/网页登录码.command")],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                timeout=40,
+                check=True,
+                text=True,
+            )
+            code = re.search(r"\b[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}\b", issued.stdout)
+            check(code is not None, "one-time login unavailable")
+            request("/login", 204, {"code": code[0]})
+        access = json.loads(request("/auth/access", 200, {}))
+        check(
+            access["fresh"]
+            and [b["remember"] for b in access["browsers"] if b["current"]]
+            == [args.handoff],
+            "unexpected browser trust state",
+        )
+        print(
+            "verified Mac handoff" if args.handoff else "verified one-time recovery",
+            "and passkey settings",
+        )
+        for path in ("/", "/style.css", "/static/app.js", "/static/scene.js"):
+            local = ROOT / "ui/web-dist" / (path[1:] or "index.html")
+            check(
+                request(path, 200) == local.read_bytes(),
+                "protected asset mismatch " + path,
+            )
+        if args.frontend:
+            check(request("/?view=devices", 200) == (ROOT / "ui/web-dist/index.html").read_bytes(),
+                  "device management entry mismatch")
+            print("verified globe and device entry, four protected assets match")
+            return
+        inventory = json.loads(request("/api/inventory", 200, {}))
+        check(
+            inventory["source"] == "A"
+            and any(n["id"] == "C" for n in inventory["nodes"]),
+            "expected owner inventory",
+        )
+        print(
+            "verified domain login and assets, inventory size", len(inventory["nodes"])
+        )
+        if args.project:
+            wanted = dict(project="ClusterPilot", node="Mac")
+            directory = json.loads(request("/api/projects", 200, {}))
+            check(directory["agent"] == "management" and directory["source"] == "A", "wrong project source")
+            locations = directory["projects"]
+            check(any(wanted.items() <= p.items() for p in locations), "project missing")
+            reply = json.loads(request("/api/revision", 200, wanted))
+            check(wanted.items() <= reply.items() and re.fullmatch("[a-f0-9]{32}", reply["request_id"]),
+                  "unexpected checkout")
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(ROOT), *args], text=True, timeout=10).strip()
+            check(reply["revision"] == dict(branch=git("branch", "--show-current") or None,
+                                            commit=git("rev-parse", "HEAD")), "Git HEAD mismatch")
+            updated = json.loads(request("/api/projects", 200, {}))
+            check(any(wanted.items() <= p.items() and p.get("last_success_at") == reply["sampled_at"]
+                      for p in updated["projects"]), "project history missing")
+            print("verified Mac Git HEAD", reply["request_id"], reply["sampled_at"])
+            if args.continuity:
+                windows = next(n["read_windows"] for n in inventory["nodes"] if n["id"] == "C")
+                current = windows[0]
+                check(len(windows) == 1 and current["scope"] == dict(source="B", agent="observer", node="C",
+                                              version=args.window_version,
+                                              read_hostname=True, read_resources=True)
+                      and current["result"] == "ok"
+                      and current["read_until_unix"] - current["confirmed_unix"] == 604800,
+                      "missing confirmation for B")
+                history = json.loads(request("/api/projects", 200, wanted))
+                check(wanted.items() <= history.items() and history["source"] == "A"
+                      and history["agent"] == "management" and 0 < len(history["rows"]) <= 12
+                      and any(row.get("revision") == reply["revision"]
+                              and row["request_id"] == reply["request_id"] for row in history["rows"]),
+                      "missing history entry")
+                print("verified read window", current["confirmed_id"], "project history", len(history["rows"]))
+        sample = json.loads(request("/api/resources", 200, {"node": "C"}))
+        check(
+            sample.get("resources")
+            and sample.get("node") == "C"
+            and re.fullmatch("[a-f0-9]{32}", sample["request_id"]),
+            "target sample missing",
+        )
+        print("C resource request", sample["request_id"], sample["sampled_at"])
+    finally:
+        try:
+            if session:
+                request("/logout", 204, {})
+                session.clear()
+                request("/auth/access", 401, {})
+                request("/api/inventory", 401, {})
+                print("signed out, unauthenticated inventory rejected")
+        finally:
+            conn.close()
+
+
+if __name__ == "__main__":
+    main()

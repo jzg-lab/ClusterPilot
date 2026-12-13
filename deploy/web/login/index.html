@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>登录 · ClusterPilot</title>
+  <script src="/login.js"></script>
+  <link rel="stylesheet" href="/login.css">
+</head>
+<body>
+  <header>
+    <svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#80e1fc" d="m20 1 17 9-8 4.3-9-4.7-9 4.7L3 10Z"/><path fill="#41c1f2" d="m3 14 13.5 7.3V38L3 30.6Z"/><path fill="#6393ff" d="M37 14v16.6L23.5 38V21.3Z"/><path fill="#abebff" d="m20 13 6.8 3.5L20 20l-6.8-3.5Z"/></svg>
+    ClusterPilot
+    <a id="back" hidden href="/">返回设备与资源</a>
+  </header>
+  <main>
+    <section id="card">
+      <svg class="mesh" viewBox="0 0 396 138" aria-hidden="true" fill="none">
+        <defs>
+          <linearGradient id="top" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#b1ebff"/><stop offset="1" stop-color="#6f9eee"/></linearGradient>
+          <g id="layer"><path fill="#395984" d="m0 0 35 17v14L0 14z"/><path fill="#2b4266" d="m35 17 35-17v14L35 31z"/><path fill="url(#top)" d="m0 0 35-17L70 0 35 17z"/><path stroke="#bce6ff" d="m0 0 35 17L70 0"/><path stroke="#7eeed8" stroke-linecap="round" stroke-width="2" d="m6 9 2 1m5 2 2 1"/></g>
+          <g id="device"><path fill="#234365" stroke="#5486af" d="m-9 38 44-21 44 21-44 21z"/><use href="#layer" y="20"/><use href="#layer" y="2"/></g>
+        </defs>
+        <path stroke="#547ba4" stroke-dasharray="4 5" d="m-8 62 70 35 136-53 136 53 70-35M-8 97l136-73m142 0 136 73" opacity=".56"/>
+        <path stroke="#74cfff" stroke-width="1.5" d="m61 97 137-41 137 41"/>
+        <g fill="#83d8ff"><circle cx="125" cy="78" r="3"/><circle cx="270" cy="78" r="3"/></g>
+        <use href="#device" transform="translate(40 73) scale(.67)"/>
+        <use href="#device" transform="translate(309 73) scale(.67)"/>
+        <use href="#device" transform="translate(163 40)"/>
+        <use href="#layer" x="163" y="24"/>
+      </svg>
+      <div id="loading" role="status">正在确认登录状态…</div>
+      <div id="signin" hidden>
+        <h1>登录 ClusterPilot</h1>
+        <p id="intro">用指纹、面容或设备密码确认身份。</p>
+        <button id="passkey" type="button">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="7" r="4"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 2 .4"/><circle cx="18" cy="13" r="3"/><path d="M18 16v6m0-3h2"/>
+          </svg>
+          使用通行密钥登录
+        </button>
+        <label class="remember"><input type="checkbox" id="remember" autocomplete="off">信任此浏览器，30 天内直接进入</label>
+        <div class="help">
+          <strong>第一次使用？</strong>
+          <p>在管理 Mac 上双击 <b>启用免登录.command</b>。首次登录后可设置通行密钥。</p>
+          <details id="alternative">
+            <summary>使用一次性登录码</summary>
+            <p>在管理 Mac 上双击 <b>网页登录码.command</b>，将显示的登录码填在这里。</p>
+            <form method="post" autocomplete="off">
+              <label for="code">登录码 <small>5 分钟内有效</small></label>
+              <input id="code" type="text" spellcheck="false" autocapitalize="characters" autocorrect="off" autocomplete="one-time-code" maxlength="24" placeholder="XXXX-XXXX-XXXX" required aria-describedby="hint">
+              <button type="submit" class="secondary">登录</button>
+            </form>
+          </details>
+        </div>
+      </div>
+      <div id="setup" hidden>
+        <h1 id="welcome">你已登录</h1>
+        <p id="next"></p>
+        <button type="button" id="create">设置通行密钥</button>
+        <a class="continue" href="/" id="skip">稍后设置，先进入</a>
+      </div>
+      <div id="access" hidden>
+        <h1>登录与设备</h1>
+        <p id="summary"></p>
+        <button class="secondary" type="button" id="trust" hidden>信任此浏览器 30 天</button>
+        <div class="verify" id="verify" hidden>
+          <p id="verify-note">添加通行密钥或移除设备前，请重新验证身份。</p>
+          <button class="secondary" id="unlock" type="button">用通行密钥验证</button>
+        </div>
+        <div class="bar">
+          <h2>通行密钥</h2>
+          <button id="add" class="link" type="button">添加通行密钥</button>
+        </div>
+        <ul id="keys"></ul>
+        <div class="bar">
+          <h2>已登录的浏览器</h2>
+          <button class="link" id="others" type="button">退出其他浏览器</button>
+        </div>
+        <ul id="browsers"></ul>
+        <small class="footnote">只有你信任的浏览器能直接进入。移除浏览器后，如需阻止它再次登录，请一并移除它能使用的通行密钥。</small>
+      </div>
+      <div id="hint" role="status" aria-live="polite"></div>
+      <noscript>请启用 JavaScript 后重新打开。</noscript>
+    </section>
+  </main>
+  <dialog id="edit" aria-labelledby="edit-title">
+    <form id="edit-form">
+      <h2 id="edit-title">修改名称</h2>
+      <label for="alias">自定义名称 <small>留空恢复默认名称</small></label>
+      <input id="alias" maxlength="24" autocomplete="off">
+      <div class="buttons">
+        <button id="cancel" class="secondary" type="button">取消</button>
+        <button type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

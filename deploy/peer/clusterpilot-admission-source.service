@@ -1,0 +1,35 @@
+[Unit]
+Description=ClusterPilot comparison of approved public membership on B
+After=clusterpilot-easytier.service
+Wants=clusterpilot-easytier.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -IB /opt/clusterpilot-admission/admission_source.py serve
+RuntimeDirectory=clusterpilot-admission-source
+RuntimeDirectoryMode=0755
+UMask=0077
+User=root
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+InaccessiblePaths=-/etc/clusterpilot -/etc/ssh -/var/lib/private
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1
+RestrictAddressFamilies=AF_INET AF_UNIX
+MemoryMax=96M
+CPUQuota=20%
+TasksMax=48
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

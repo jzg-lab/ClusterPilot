@@ -1,0 +1,30 @@
+[Unit]
+Description=Renew the last approved ClusterPilot device roster on A
+After=time-sync.target
+Wants=time-sync.target
+
+[Service]
+Type=oneshot
+User=cp-device-signer
+Group=cp-device-signer
+UMask=0077
+ExecStart=/usr/bin/python3 -IB @BASE@/device_publish.py
+TimeoutStartSec=25
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/clusterpilot-device-authority /var/lib/clusterpilot-device-feed
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryMax=64M
+TasksMax=16
+CPUQuota=25%

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#131c22">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>ClusterPilot · 我的空间</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><svg viewBox="0 0 32 30" aria-hidden="true"><path fill="#f4c788" d="M13 2h14l-5.5 10H7.4z"/><path fill="#cc8a56" d="M7 14h13l-5.6 10H1.4z"/><path fill="#ead8b6" d="M22.4 14h7.3l-5.6 10h-7.3z"/></svg>ClusterPilot</div>
+    <span class="demo"><i></i>模拟空间</span>
+    <button class="search-button" id="find" aria-label="搜索项目或设备"><span data-icon="Search"></span><span>搜索项目或设备</span><kbd>/</kbd></button>
+    <label class="scope"><span data-icon="Layers"></span><select id="scope" aria-label="查看范围"><option value="all">全部空间</option><option value="a">甲客户</option><option value="b">乙客户</option></select><span data-icon="ChevronDown"></span></label>
+  </header>
+  <main>
+    <section class="visual" aria-label="空间浏览">
+      <nav class="bar" aria-label="导航">
+        <div id="crumbs"></div>
+        <div class="modes" role="group" aria-label="视图">
+          <button data-mode="3d" aria-label="三维视图"><span data-icon="Box"></span>3D</button>
+          <button data-mode="list" aria-label="列表视图"><span data-icon="List"></span>列表</button>
+        </div>
+      </nav>
+      <div id="stage" tabindex="0" aria-label="三维模型，用方向键转动，使用加减键缩放">
+        <div id="anchors"></div>
+      </div>
+      <div id="overview"></div>
+      <div id="catalog" hidden></div>
+      <div id="tools">
+        <button id="light" class="pill" aria-label="切换光照"></button>
+        <div class="hint">拖动旋转 · 点击标记查看</div>
+        <div class="cluster">
+          <button data-camera="out" aria-label="缩小"><span data-icon="Minus"></span></button>
+          <button data-camera="reset" aria-label="复位视角"><span data-icon="Scan"></span></button>
+          <button data-camera="in" aria-label="放大"><span data-icon="Plus"></span></button>
+        </div>
+      </div>
+    </section>
+    <aside id="inspector" aria-label="所选内容" tabindex="-1"></aside>
+  </main>
+  <dialog id="search" aria-labelledby="search-title">
+    <div class="dialog-head"><strong id="search-title">在当前范围查找</strong><button data-close aria-label="关闭搜索"><span data-icon="X"></span></button></div>
+    <label class="input-line"><span data-icon="Search"></span><input id="keyword" type="search" placeholder="输入项目名、设备名或编号" autocomplete="off" aria-label="搜索内容"></label>
+    <div id="hits"></div>
+  </dialog>
+  <p role="status" id="status"></p>
+  <script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","lucide":"../node_modules/lucide/dist/esm/lucide.js"}}</script>
+  <noscript>请在允许 JavaScript 的浏览器中打开此原型。</noscript>
+  <script src="../concept-entry.js" data-module="./app.js" data-bundle="study"></script>
+</body>
+</html>

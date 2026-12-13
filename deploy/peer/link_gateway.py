@@ -1,0 +1,355 @@
+"""A-only network API upgrade over the verified web4 deployment.
+
+Use prepare with exactly the four registered report verification keys on stdin.
+The web11 globe update supplies only the four existing web assets and
+release checks. It reuses the verified gateway binary, service and catalog.
+"""
+import argparse
+import base64
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+RELEASES = Path("/opt/clusterpilot-releases")
+PREVIOUS = RELEASES / "20261213-web4"
+STAGE = RELEASES / "20261213-links1"
+CURRENT = Path("/opt/clusterpilot-web")
+WEB = RELEASES / "20261213-web5"
+POLICY = Path("/var/lib/clusterpilot-web/links-policy.json")
+KEYS = Path("/etc/clusterpilot/links-registry.json")
+SERVICE = "clusterpilot-web.service"
+TIMER = "clusterpilot-protect-links1"
+UPGRADE = Path(__file__).resolve().parent == RELEASES / "20261213-links2"
+if UPGRADE:
+    PREVIOUS, STAGE, WEB = WEB, RELEASES / "20261213-links2", RELEASES / "20261213-web6"
+    TIMER = "clusterpilot-protect-links2"
+if Path(__file__).resolve().parent == RELEASES / "20261213-links3":
+    UPGRADE = True
+    PREVIOUS, STAGE, WEB = RELEASES / "20261213-web6", RELEASES / "20261213-links3", RELEASES / "20261213-web7"
+    TIMER = "clusterpilot-protect-links3"
+if Path(__file__).resolve().parent == RELEASES / "20261213-links4":
+    UPGRADE = True
+    PREVIOUS, STAGE, WEB = RELEASES / "20261213-web7", RELEASES / "20261213-links4", RELEASES / "20261213-web8"
+    TIMER = "clusterpilot-protect-links4"
+DELIVERY = Path(__file__).resolve().parent == RELEASES / "20261213-r9"
+if DELIVERY:
+    UPGRADE = True
+    PREVIOUS, STAGE, WEB = RELEASES / "20261213-web8", RELEASES / "20261213-r9", RELEASES / "20261213-web9"
+    TIMER = "clusterpilot-protect-web9"
+PUBLICATION = Path(__file__).resolve().parent == RELEASES / "20261214-r10"
+if PUBLICATION:
+    UPGRADE = True
+    PREVIOUS, STAGE, WEB = RELEASES / "20261213-web9", RELEASES / "20261214-r10", RELEASES / "20261214-web10"
+    TIMER = "clusterpilot-protect-web10"
+REVIEW = Path(__file__).resolve().parent == RELEASES / "20261214-r11"
+if REVIEW:
+    UPGRADE = True
+    PREVIOUS, STAGE, WEB = RELEASES / "20261214-web10", RELEASES / "20261214-r11", RELEASES / "20261214-web11"
+    TIMER = "clusterpilot-protect-web11"
+GLOBE = Path(__file__).resolve().parent == RELEASES / "20261214-r11-globe1"
+if GLOBE:
+    UPGRADE = True
+    PREVIOUS = RELEASES / "20261214-web11"
+    STAGE = RELEASES / "20261214-r11-globe1"
+    WEB = RELEASES / "20261214-web11-globe1"
+    TIMER = "clusterpilot-protect-web11-globe1"
+CATALOG = Path("/etc/clusterpilot/exit/catalog.json")
+PROJECTION = Path("/etc/systemd/system/clusterpilot-publication.service")
+PUBLISHERS = POLICY.with_name("publishers.json")
+FEED = Path("/run/clusterpilot-publication/approved.signed")
+STATUS = Path("/etc/systemd/system/clusterpilot-read-status.service")
+SUMMARY = Path("/run/clusterpilot-read-status/status.json")
+
+
+def check(cond, reason):
+    if not cond:
+        raise RuntimeError(reason)
+
+
+def run(*args, cwd=STAGE):
+    subprocess.run(args, capture_output=True, cwd=cwd, timeout=45, check=True)
+
+
+def switch(path):
+    tmp = CURRENT.with_suffix(".links1")
+    tmp.symlink_to(path)
+    tmp.replace(CURRENT)
+    run("systemctl", "restart", SERVICE)
+    run("systemctl", "is-active", SERVICE)
+
+
+def status_unit():
+    base = RELEASES / "20261213-r9" if PUBLICATION or REVIEW or GLOBE else STAGE
+    return (base / "read-status.service.in").read_bytes().replace(b"@BASE@", os.fsencode(base))
+
+
+def check_status():
+    check(not STATUS.is_symlink() and STATUS.read_bytes() == status_unit(), "status service changed")
+    for action in ("is-enabled", "is-active"):
+        run("systemctl", action, STATUS.name)
+    for _ in range(12):
+        try:
+            data = json.loads(SUMMARY.read_bytes())
+            if -1000 <= time.time() * 1000 - data["observedAtMs"] < 40000:
+                return
+        except FileNotFoundError:
+            pass
+        time.sleep(1)
+    raise RuntimeError("read delivery summary unavailable")
+
+
+def install_status():
+    with STATUS.open("xb") as out:
+        out.write(status_unit())
+        out.flush()
+        os.fchmod(out.fileno(), 0o644)
+        os.fsync(out.fileno())
+    run("systemctl", "daemon-reload")
+    run("systemctl", "enable", "--now", STATUS.name)
+    check_status()
+
+
+def remove_status():
+    if os.path.lexists(STATUS):
+        check(not STATUS.is_symlink() and STATUS.read_bytes() == status_unit(), "unrelated unit")
+        run("systemctl", "disable", "--now", STATUS.name)
+        STATUS.unlink()
+        run("systemctl", "daemon-reload")
+
+
+def projection_unit():
+    base = RELEASES / "20261214-r10" if REVIEW or GLOBE else STAGE
+    return (base / "publication.service.in").read_bytes().replace(b"@BASE@", os.fsencode(base))
+
+
+def check_projection(require_feed):
+    check(not PROJECTION.is_symlink() and PROJECTION.read_bytes() == projection_unit(), "unexpected unit")
+    check(PUBLISHERS.is_file() and not PUBLISHERS.is_symlink() and PUBLISHERS.stat().st_mode & 0o777 == 0o600
+          and PUBLISHERS.stat().st_uid == POLICY.stat().st_uid, "publisher registry changed")
+    for action in ("is-enabled", "is-active"):
+        run("systemctl", action, PROJECTION.name)
+    if require_feed:
+        for _ in range(15):
+            try:
+                if (FEED.is_file() and not FEED.is_symlink() and FEED.stat().st_gid == POLICY.stat().st_gid
+                        and FEED.stat().st_mode & 0o777 == 0o640 and FEED.stat().st_uid == 0
+                        and FEED.read_bytes() == Path("/var/lib/clusterpilot-admission-monitor/current.signed").read_bytes()):
+                    return
+            except FileNotFoundError:
+                pass
+            time.sleep(1)
+        raise RuntimeError("no verified projection")
+
+
+def prepare_publishers():
+    run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / "20261213-r9")
+    check(not any(os.path.lexists(path) for path in (PROJECTION, FEED.parent, PUBLISHERS)), "existing publishers")
+    info = POLICY.stat()
+    check(info.st_uid != 0 and info.st_uid == info.st_gid, "unexpected web identity")
+    with PUBLISHERS.open("xb") as out:
+        os.fchmod(out.fileno(), 0o600)
+        os.fchown(out.fileno(), info.st_uid, info.st_gid)
+        out.write(b'{"revision":1,"entries":[],"changes":[]}')
+        out.flush()
+        os.fsync(out.fileno())
+
+
+def install_projection():
+    with PROJECTION.open("xb") as out:
+        out.write(projection_unit())
+        out.flush()
+        os.fchmod(out.fileno(), 0o644)
+        os.fsync(out.fileno())
+    run("systemctl", "daemon-reload")
+    run("systemctl", "enable", "--now", PROJECTION.name)
+    check_projection(True)
+
+
+def remove_projection():
+    # An upgrade rollback must never replace a roster or lose a tombstone.
+    if os.path.lexists(PROJECTION):
+        check(not PROJECTION.is_symlink() and PROJECTION.read_bytes() == projection_unit(), "unrelated projection")
+        run("systemctl", "disable", "--now", PROJECTION.name)
+        PROJECTION.unlink()
+        run("systemctl", "daemon-reload")
+
+
+def catalogs():
+    current = (STAGE / "exit-catalog.json").read_bytes()
+    v = json.loads(current)
+    project = dict(id="ClusterPilot", kind="project", owner="Mac", revision="", allowed=[])
+    check(v["generation"] == 2 and len(v["items"]) == 7 and v["items"][-1] == project,
+          "unexpected project inventory")
+    v["items"].pop()
+    v["generation"] = 1
+    original = (json.dumps(v, separators=(",", ":")) + "\n").encode()
+    return original, current
+
+
+def live_catalog():
+    folder = CATALOG.parent
+    check(folder.resolve(strict=True) == folder and folder.stat().st_uid == 0
+          and not folder.stat().st_mode & 0o022, "check inventory directory")
+    check(CATALOG.is_file() and not CATALOG.is_symlink() and CATALOG.stat().st_uid == 0
+          and CATALOG.stat().st_nlink == 1 and CATALOG.stat().st_mode & 0o777 == 0o644,
+          "check inventory ownership")
+    return CATALOG.read_bytes()
+
+
+def change_catalog(reverse=False):
+    original, current = catalogs()
+    source, destination = (current, original) if reverse else (original, current)
+    if reverse and live_catalog() == destination:
+        return
+    check(live_catalog() == source and list(CATALOG.parent.iterdir()) == [CATALOG],
+          "inventory changed or independent reports need review")
+    with tempfile.NamedTemporaryFile(dir=CATALOG.parent, delete=False) as pending:
+        try:
+            os.fchmod(pending.fileno(), 0o644)
+            pending.write(destination)
+            pending.flush()
+            os.fsync(pending.fileno())
+            check(live_catalog() == source, "inventory changed")
+            os.replace(pending.name, CATALOG)
+            fd = os.open(CATALOG.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        finally:
+            Path(pending.name).unlink(missing_ok=True)
+    check(live_catalog() == destination, "inventory migration failed")
+
+
+def prepare():
+    if GLOBE:
+        run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / "20261214-r11")
+        check(live_catalog() == catalogs()[1], "inventory changed")
+        check_projection(True)
+        check_status()
+        assets = STAGE / "public"
+        expected = {"index.html", "style.css", "static", "static/app.js", "static/scene.js"}
+        check(not assets.is_symlink() and {str(p.relative_to(assets)) for p in assets.rglob("*")} == expected,
+              "unexpected web assets")
+        for rel in expected:
+            path = assets / rel
+            check(not path.is_symlink() and (path.is_dir() if rel == "static" else path.is_file()),
+                  "invalid web asset")
+    if REVIEW:
+        check(live_catalog() == catalogs()[0], "existing inventory changed")
+        check_projection(True)
+        check_status()
+    if DELIVERY:
+        check(not os.path.lexists(STATUS) and not os.path.lexists(SUMMARY.parent), "existing projection")
+        run("python3", "-B", "device_release.py", "A", "verify", cwd=RELEASES / "20261213-r7")
+    registry = json.loads(KEYS.read_bytes() if UPGRADE else sys.stdin.buffer.read(1025))
+    check(set(registry) == {"A", "B", "C", "Mac"} and len(set(registry.values())) == 4,
+          "expected distinct registered devices")
+    for text in registry.values():
+        check(len(base64.b64decode(text, validate=True)) == 32, "bad device registration")
+    for file in ((WEB,) if UPGRADE else (WEB, POLICY, KEYS)):
+        check(not os.path.lexists(file), "existing setup needs review")
+    if UPGRADE:
+        check(POLICY.is_file() and not POLICY.is_symlink() and POLICY.stat().st_mode & 0o077 == 0,
+              "existing policy required")
+    run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=PREVIOUS)
+    run("cmp", PREVIOUS / SERVICE, Path("/etc/systemd/system") / SERVICE)
+    WEB.mkdir(mode=0o755)
+    shutil.copytree((STAGE if GLOBE else PREVIOUS) / "public", WEB / "public")
+    shutil.copy(PREVIOUS / SERVICE, WEB)
+    shutil.copy((PREVIOUS if GLOBE else STAGE) / "clusterpilot-web", WEB)
+    files = ["clusterpilot-web", SERVICE] + sorted(str(v.relative_to(WEB))
+                                                   for v in (WEB / "public").rglob("*") if v.is_file())
+    with (WEB / "SHA256SUMS").open("xb") as f:
+        subprocess.run(["sha256sum", *files], cwd=WEB, stdout=f, check=True)
+    if PUBLICATION:
+        prepare_publishers()
+    if UPGRADE:
+        return
+    # This release touches neither the owner database nor its credentials.
+    info = (POLICY.parent / "owner.json").stat()
+    initial = [dict(policy=dict(revision=1, primary="B", standby="D"),
+                    changedAtMs=int(time.time() * 1000), browserId="setup")]
+    for file, data, mode in ((KEYS, dict(sorted(registry.items())), 0o644), (POLICY, initial, 0o600)):
+        with file.open("xb") as out:
+            os.fchmod(out.fileno(), mode)
+            if file == POLICY:
+                os.fchown(out.fileno(), info.st_uid, info.st_gid)
+            out.write(json.dumps(data, separators=(",", ":")).encode())
+            out.flush()
+            os.fsync(out.fileno())
+
+
+def main(action):
+    check(os.geteuid() == 0 and Path(__file__).resolve().parent == STAGE
+          and STAGE.stat().st_uid == 0 and not STAGE.stat().st_mode & 0o022, "wrong stage")
+    check(CURRENT.is_symlink(), "check deployment")
+    if action == "rollback":
+        check(CURRENT.resolve() in (PREVIOUS, WEB), "unrelated release")
+        if REVIEW:
+            run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=STAGE)
+            change_catalog(reverse=True)
+        if CURRENT.resolve() == WEB:
+            run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=PREVIOUS)
+            switch(PREVIOUS)
+        if PUBLICATION:
+            remove_projection()
+        if DELIVERY:
+            remove_status()
+        return
+    run("sha256sum", "--strict", "-c", "SHA256SUMS")
+    check(CURRENT.resolve() == (WEB if action in ("confirm", "verify") else PREVIOUS), "web version changed")
+    if action == "prepare":
+        prepare()
+    run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=WEB)
+    if GLOBE:
+        run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=PREVIOUS)
+    run("diff", "-qr", WEB / "public", (STAGE if GLOBE else PREVIOUS) / "public")
+    run("cmp", PREVIOUS / SERVICE, WEB / SERVICE)
+    run("cmp", WEB / SERVICE, Path("/etc/systemd/system") / SERVICE)
+    run("cmp", (PREVIOUS if GLOBE else STAGE) / "clusterpilot-web", WEB / "clusterpilot-web")
+    if action == "activate":
+        run("systemd-run", "--quiet", "--collect", "--on-active=12m", "--timer-property=AccuracySec=1s",
+            "--unit=" + TIMER, "/usr/bin/python3", "-B", str(STAGE / "link_gateway.py"), "rollback")
+        run("systemctl", "is-active", TIMER + ".timer")
+        try:
+            if DELIVERY:
+                install_status()
+            if PUBLICATION:
+                install_projection()
+            if REVIEW:
+                change_catalog()
+            switch(WEB)
+        except BaseException:
+            main("rollback")
+            raise
+    if action in ("confirm", "verify", "activate"):
+        if REVIEW or GLOBE:
+            check(live_catalog() == catalogs()[1], "unexpected current inventory")
+        if PUBLICATION or REVIEW or GLOBE:
+            check_projection(action != "verify")
+        if DELIVERY or PUBLICATION or REVIEW or GLOBE:
+            check_status()
+        run("systemctl", "is-active", SERVICE)
+        check(Path("/proc/" + subprocess.check_output(
+            ["systemctl", "show", "-p", "MainPID", "--value", SERVICE], text=True
+        ).strip() + "/exe").resolve() == WEB / "clusterpilot-web", "unexpected running version")
+    if action == "confirm":
+        run("systemctl", "is-active", TIMER + ".timer")
+        run("systemctl", "stop", TIMER + ".timer")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("action", choices=("prepare", "activate", "confirm", "rollback", "verify"))
+    args = p.parse_args()
+    try:
+        main(args.action)
+        print("gateway", args.action, "OK")
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:
+        raise SystemExit("gateway operation failed: " + type(exc).__name__) from None

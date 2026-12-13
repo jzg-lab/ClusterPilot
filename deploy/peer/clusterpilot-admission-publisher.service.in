@@ -1,0 +1,43 @@
+[Unit]
+Description=ClusterPilot signed standby membership publisher on A
+After=network-online.target
+PartOf=clusterpilot-admission-monitor.service
+
+[Service]
+Type=exec
+DynamicUser=yes
+User=cp-admission
+EnvironmentFile=/etc/clusterpilot/easytier.env
+EnvironmentFile=/var/lib/clusterpilot-admission-monitor/identity.env
+LoadCredential=public.key:/var/lib/clusterpilot-admission-monitor/signer/public.key
+LoadCredential=current.signed:/var/lib/clusterpilot-admission-monitor/current.signed
+LoadCredential=publisher.json:/var/lib/clusterpilot-admission-monitor/publisher.json
+RuntimeDirectory=clusterpilot-admission-publisher
+RuntimeDirectoryMode=0700
+StateDirectory=clusterpilot-admission-publisher
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/clusterpilot-admission-publisher
+ExecStart=/usr/bin/python3 -IB /opt/clusterpilot-admission/admission_guard.py %d/publisher.json /var/lib/clusterpilot-admission-publisher/contact /run/clusterpilot-admission-publisher --provisioned
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+LockPersonality=yes
+InaccessiblePaths=-/etc/clusterpilot -/etc/ssh -/var/lib/clusterpilot-admission-monitor -/var/lib/clusterpilot-easytier
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=@RELAY@/32
+MemoryMax=128M
+TasksMax=64
+CPUQuota=30%
+KillMode=control-group
+TimeoutStopSec=6
+LimitCORE=0

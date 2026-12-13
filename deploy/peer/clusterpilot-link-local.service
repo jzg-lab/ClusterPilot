@@ -1,0 +1,37 @@
+[Unit]
+Description=ClusterPilot local-only EasyTier contact observer
+After=clusterpilot-standby.service
+PartOf=clusterpilot-links.service
+
+[Service]
+Type=exec
+User=root
+RuntimeDirectory=clusterpilot-link-local
+RuntimeDirectoryMode=0755
+WorkingDirectory=/run/clusterpilot-link-local
+LoadCredential=endpoints.json:/opt/clusterpilot-standby/endpoints.json
+ExecStart=/opt/clusterpilot-links/clusterpilot-links local /opt/clusterpilot-links/easytier-cli
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+InaccessiblePaths=-/var/lib/private -/etc/clusterpilot -/etc/clusterpilot-member -/etc/ssh -/var/lib/clusterpilot-easytier
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryMax=96M
+TasksMax=64
+CPUQuota=25%
+Environment=GOMEMLIMIT=40MiB
+Restart=on-failure
+RestartSec=15

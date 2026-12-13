@@ -1,0 +1,195 @@
+// Local HTTPS fixture only. Each context and authenticator is disposable.
+const {createRequire} = require("node:module");
+const {chromium} = createRequire(require.resolve("../ui/package.json"))("playwright");
+const {resolve} = require("node:path");
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const {site, ticket, code} = JSON.parse(fs.readFileSync(0, "utf8"));
+assert(/^https:\/\/localhost:\d+$/.test(site));
+const shots = process.env.CP_WEB_SCREENSHOTS;
+const faults = [];
+const capture = async (page, view) => {
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), view + " overflow");
+  if (shots) await page.screenshot({path:resolve(shots, view + ".png"), fullPage:true, animations:"disabled"});
+};
+
+async function testPage(browser, mobile) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors:true, viewport:mobile ? {width:375,height:812} : {width:1280,height:890}
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  page.on("pageerror", error => faults.push(error.name));
+  page.on("dialog", dialog => dialog.accept());
+  await context.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin === site) return route.continue();
+    if (url.origin === "https://example.invalid")
+      return route.fulfill({contentType:"text/html",body:'<a href="' + site + '/">open</a>'});
+    faults.push("external request");
+    return route.abort();
+  });
+  return page;
+}
+
+async function post(page, path) {
+  return await page.evaluate(async path => (await fetch(path,{
+    method:"POST",headers:{"Content-Type":"application/json"},body:"{}"
+  })).status, path);
+}
+
+async function openManagement(page) {
+  await page.locator("#dashboard-link").click();
+  await page.locator("#logout").waitFor();
+  assert.equal(new URL(page.url()).search,"?view=devices");
+}
+
+async function checkGlobe(page, label) {
+  assert.equal(new URL(page.url()).search,"");
+  await page.locator("#viewport canvas[data-ready=true]").waitFor();
+  await openManagement(page);
+  const reads=[];
+  const observe=request=>{if(new URL(request.url()).pathname.startsWith("/api/"))reads.push(request.url())};
+  const link=page.locator(".globe-link");
+  await link.waitFor();
+  assert.equal(await link.getAttribute("href"),"/");
+  await page.locator("#projects-open:enabled").waitFor();
+  await capture(page,label+"-dashboard");
+  page.on("request",observe);
+  await link.click();
+  await page.locator("#viewport canvas[data-ready=true]").waitFor();
+  assert.equal(await page.locator("#node-count").innerText(),"4");
+  assert.equal(await page.locator("#devices").count(),0);
+  await capture(page,label+"-globe");
+  await page.locator(".map-label.tokyo").click();
+  await page.waitForFunction(()=>!document.body.dataset.flight);
+  await page.locator('[data-view="project"]').click();
+  assert.equal(await page.locator(".project-row:visible").count(),3);
+  await capture(page,label+"-projects");
+  assert.deepEqual(reads,[],"the globe preview must not initialize the management app");
+  page.off("request",observe);
+  await openManagement(page);
+  console.log("Globe landing, isolated preview and management return passed",label);
+}
+
+async function main() {
+  const browser = await chromium.launch({channel:"chrome"});
+  try {
+    const owner = await testPage(browser, false);
+    const second = await testPage(browser, true);
+    const cdp = await owner.context().newCDPSession(owner);
+    await cdp.send("WebAuthn.enable");
+    await cdp.send("WebAuthn.addVirtualAuthenticator", {options:{
+      protocol:"ctap2", transport:"internal", hasResidentKey:true,
+      hasUserVerification:true, isUserVerified:true, automaticPresenceSimulation:true
+    }});
+    await owner.goto(site);
+    await owner.locator("#passkey").waitFor();
+    await owner.goto(site+"/?view=devices");
+    await owner.locator("#passkey").waitFor();
+    assert.equal(await owner.locator("#viewport").count(),0);
+    await owner.goto(site);
+    await capture(owner, "login");
+    assert.equal(await owner.isChecked("#remember"), false);
+    await owner.goto(site + "/access#connect=" + ticket);
+    await owner.locator("#create").waitFor();
+    assert(!owner.url().includes("#"));
+    await capture(owner, "welcome");
+    await owner.click("#create");
+    await owner.locator("#dashboard-link").waitFor();
+    console.log("Mac sign-in and creation of a discoverable key passed");
+    await owner.reload();
+    await checkGlobe(owner,"desktop");
+    assert.equal(await post(owner, "/api/inventory"), 200);
+    await owner.locator("#projects-open").click();
+    await owner.locator(".read-revision").click();
+    await owner.locator(".branch-name").getByText("main").waitFor();
+    await owner.keyboard.press("Escape");
+    await owner.click(".access-link");
+    await owner.locator("#access").waitFor();
+    assert.equal(await owner.locator("#keys .action").count(), 1);
+
+    await second.goto(site);
+    await second.locator("#passkey").waitFor();
+    await capture(second, "new-phone");
+    assert.equal(await post(second, "/api/inventory"), 401);
+    assert.equal(await post(second, "/api/revision"),401);
+    await second.click("summary");
+    await capture(second, "recovery");
+    await second.fill("#code", code);
+    await second.click("#signin [type=submit]");
+    await second.locator("#dashboard-link").waitFor();
+    await capture(second, "phone");
+    await second.setViewportSize({width:320,height:690});
+    await capture(second, "small");
+    await checkGlobe(second,"small");
+    await second.locator("#projects-open").click();
+    await second.locator(".read-revision").click();
+    await second.locator(".branch-name").getByText("main").waitFor();
+    await second.locator(".project-trail > summary").click();
+    await second.getByText("提交变化",{exact:true}).waitFor();
+    assert.equal(await second.locator(".past-query").count(),2);
+    await capture(second,"project-phone");
+    await second.locator(".past-proof summary").first().click();
+    assert.match(await second.locator(".past-proof").first().textContent(),/a{32}/);
+    assert.ok(await second.locator("#drawer").evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+    await second.keyboard.press("Escape");
+    await second.click(".access-link");
+    await second.locator("#trust").waitFor();
+    await second.click("#browsers .rename");
+    await second.fill("#alias","外出用的笔记本");
+    await second.click("#edit-form [type=submit]");
+    await second.getByText("外出用的笔记本",{exact:false}).first().waitFor();
+    await capture(second, "trust");
+    await second.click("#trust");
+    await second.locator("#trust").waitFor({state:"hidden"});
+    await owner.reload();
+    await owner.locator("#others").waitFor();
+    await capture(owner, "access");
+    assert.equal(await owner.locator("#browsers li").count(), 2);
+    assert.equal(await post(owner, "/fixture-restart"), 204);
+    for (const page of [owner,second]) {
+      await page.goto(site);
+      await openManagement(page);
+    }
+    await owner.goto("https://example.invalid/");
+    await owner.click("a");
+    await openManagement(owner);
+    await owner.click(".access-link");
+    await owner.locator("#unlock").waitFor();
+    assert.match(await owner.locator("#browsers").textContent(),/外出用的笔记本/);
+    await capture(owner, "verify");
+    await owner.click("#unlock");
+    await owner.locator("#others").waitFor();
+    await owner.locator("#browsers li").last().locator(".action").click();
+    await owner.locator("#others").waitFor({state:"hidden"});
+    assert.equal(await post(second, "/api/inventory"), 401);
+    await second.reload();
+    await second.locator("#signin").waitFor();
+    console.log("Temporary sign-in, trust, restart, external link, re-verification and remote removal passed");
+
+    await owner.click("#browsers .action");
+    await owner.locator("#passkey").waitFor();
+    assert.equal(await post(owner, "/api/inventory"), 401);
+    // Exercise byte-array conversions for older browsers.
+    await owner.evaluate(() => {
+      PublicKeyCredential.parseRequestOptionsFromJSON = undefined;
+      PublicKeyCredential.prototype.toJSON = undefined;
+    });
+    await owner.click("#passkey");
+    await openManagement(owner);
+    await owner.click(".access-link");
+    await owner.locator("#trust").waitFor();
+    await owner.click("#keys .action");
+    await owner.locator("#passkey").waitFor();
+    assert.equal(await post(owner, "/api/inventory"), 401);
+    assert.deepEqual(faults, []);
+    console.log("Passkey sign-in, explicit logout and passkey removal passed");
+  } finally {
+    await browser.close();
+  }
+}
+main().catch(error => {
+  console.error(String(error).replace(/#connect=[^\s]+/g,"#connect=[redacted]"));
+  process.exitCode=1;
+});

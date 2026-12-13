@@ -1,0 +1,36 @@
+[Unit]
+Description=Summarize ClusterPilot read delivery on A
+After=clusterpilot-controller.service
+
+[Service]
+Type=simple
+User=cp-controller
+Group=cp-controller
+ExecStart=/usr/bin/python3 -IB @BASE@/device_status.py
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=clusterpilot-read-status
+RuntimeDirectoryMode=0755
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+InaccessiblePaths=-/etc/clusterpilot -/etc/ssh -/run/credentials -/var/lib/private -/var/lib/clusterpilot-easytier -/var/lib/clusterpilot-device-authority
+MemoryMax=64M
+TasksMax=8
+CPUQuota=20%
+
+[Install]
+WantedBy=multi-user.target

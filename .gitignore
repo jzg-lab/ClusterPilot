@@ -1,2 +1,13 @@
 .DS_Store
 /.codegraph/
+
+/ui/node_modules/
+/node-rs/target/
+**/__pycache__/
+
+/pi/node_modules/
+/ui/preview.html
+/ui/static/
+/ui/web-dist/
+/ui/concept-dist/
+/deploy/web/web

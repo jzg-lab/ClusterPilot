@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#faf6f2">
+  <link rel="icon" href="data:,">
+  <title>ClusterPilot · 世界与节点</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body data-layer="earth">
+  <header class="topbar">
+    <a class="brand" href="#world" id="brand-home" aria-label="返回世界总览">
+      <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="m2.5 9.3 13.5-7 13.5 7-13.5 7z" fill="currentColor"/>
+        <path d="M2.5 15.6 16 22.7l13.5-7.1M2.5 22.1 16 29l13.5-6.9" stroke="currentColor" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-name">ClusterPilot</span>
+    </a>
+    <span class="top-divider" aria-hidden="true"></span>
+    <nav class="breadcrumbs" aria-label="当前位置">
+      <button id="world-crumb" type="button" aria-current="page">世界总览</button>
+      <span id="crumb-separator" aria-hidden="true" hidden>／</span>
+      <span id="node-crumb" hidden></span>
+    </nav>
+    <div class="top-actions">
+      <span class="demo-badge"><i aria-hidden="true"></i>模拟数据</span>
+      <label class="light-control" title="场景光照">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+        <select id="light-mode" aria-label="场景光照">
+          <option value="scene" selected>随场景</option>
+          <option value="day">明亮</option>
+          <option value="dusk">暮色</option>
+        </select>
+        <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      </label>
+      <button id="layers-toggle" class="toolbar-button earth-only" type="button" aria-expanded="false" aria-controls="layers-panel" aria-label="地图图层" title="地图图层">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7.5 12 2l10 5.5L12 13zM2 12l10 5.5L22 12M2 16.5 12 22l10-5.5"/></svg><span>图层</span>
+      </button>
+      <div class="layers-panel" id="layers-panel" hidden>
+        <label><input type="checkbox" data-layer="link" checked>模拟路径</label>
+        <label><input type="checkbox" data-layer="grid">经纬网与坐标</label>
+        <label><input type="checkbox" data-layer="clouds" checked>薄云</label>
+        <label><input type="checkbox" data-layer="waves" checked>海面流线</label>
+      </div>
+      <button id="directory-toggle" class="toolbar-button earth-only" type="button" aria-controls="story-panel" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h1m-1 10h1"/></svg>
+        节点<span class="directory-word">目录</span><b id="node-count">4</b>
+      </button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <section class="viewport" id="viewport" data-scene="earth" aria-label="ClusterPilot 世界地图与节点场景">
+      <div id="world-loading" role="status">正在绘制地球…</div>
+      <div class="scene-intro" id="scene-intro">
+        <span class="label-kicker" id="scene-kicker">世界总览</span>
+        <span class="scene-location" id="scene-location">东亚 · 资产与连接</span>
+      </div>
+      <div class="device-tag" id="device-tag" aria-hidden="true" hidden></div>
+      <button class="server-toggle" id="server-toggle" type="button" aria-controls="project-content" hidden>展开服务器</button>
+      <button class="server-toggle" id="personal-toggle" type="button" aria-controls="project-content" hidden>查看项目</button>
+
+      <button hidden class="map-label hongkong" type="button" data-node-id="hongkong" aria-label="打开香港 B 中继节点">
+        <span class="map-name">香港 <b>B</b></span><span class="map-role">中继</span>
+        <em class="route-status"></em><small class="map-coords"></small>
+      </button>
+      <button hidden class="map-label tokyo" type="button" data-node-id="tokyo" aria-label="打开东京 C 构建节点">
+        <span class="map-name">东京 <b>C</b></span><span class="map-role">构建</span>
+        <em class="route-status"></em><small class="map-coords"></small>
+      </button>
+
+      <div class="facility-preview earth-only" role="tooltip" id="facility-preview" hidden>
+        <div><b id="preview-name"></b><span id="preview-role"></span></div>
+        <small id="preview-coords"></small>
+        <span id="preview-assets"></span>
+      </div>
+      <div class="readout earth-only">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="13"/><path d="M16 1v4m0 22v4M1 16h4m22 0h4"/>
+          <path d="M16 6 12.5 16l3.5-1.5 3.5 1.5Z" fill="#ed782d" stroke="none"/>
+          <path d="m16 26-3.5-10 3.5 1.5 3.5-1.5Z" fill="currentColor" stroke="none"/>
+        </svg>
+        <div><span id="coordinates" aria-label="当前视角中心"></span><small>拖动旋转 · 滚轮缩放 · 点选机房</small></div>
+      </div>
+      <button class="route-replay" id="route-replay" type="button" aria-label="播放本次模拟请求路径">
+        <span class="route-mark" aria-hidden="true">
+          <svg viewBox="0 0 20 20"><path d="M5 3.9q0-1.7 1.6-.85l10.15 6.07q1.45.88 0 1.76L6.6 16.95Q5 17.8 5 16.1Z" fill="currentColor"/></svg>
+        </span>
+        <span class="route-copy"><b>本次请求路径</b><small aria-live="polite" id="route-hint">播放模拟过程</small></span>
+        <span class="route-chain" id="route-chain" aria-label="小银盒发起，经香港 B 中继，到东京 C 执行">
+          <span data-route-step="source">小银盒<small>发起</small></span><i aria-hidden="true">→</i>
+          <span data-route-step="relay">香港 B<small>中继</small></span><i aria-hidden="true">→</i>
+          <span data-route-step="target">东京 C<small>执行</small></span>
+        </span>
+      </button>
+      <div class="scene-controls" aria-label="视角控制">
+        <button id="ambient-toggle" class="earth-only" type="button" title="暂停环境动画" aria-label="暂停环境动画">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14m8-14v14" stroke-width="3"/></svg>
+        </button>
+        <span class="earth-only" aria-hidden="true"></span>
+        <button id="zoom-out" type="button" aria-label="缩小视角" title="缩小"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button id="zoom-in" type="button" aria-label="放大视角" title="放大"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg></button>
+        <span aria-hidden="true"></span>
+        <button id="reset-view" type="button" aria-label="复位视角" title="复位视角"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4v6h6M4 9a8.4 8.4 0 1 1 1.7 8.6"/></svg></button>
+      </div>
+      <div id="webgl-fallback" class="fallback" role="status" hidden>
+        三维画面暂不可用，已切换到目录。
+      </div>
+    </section>
+
+    <aside class="story-panel" id="story-panel" aria-label="节点详情" hidden>
+      <button id="directory-close" type="button" class="earth-only" aria-label="关闭节点目录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+      <div class="panel-topline">
+        <p class="panel-eyebrow" id="panel-eyebrow">世界总览</p>
+        <span class="panel-index" id="panel-index">世界</span>
+      </div>
+      <h1 id="panel-title" tabindex="-1">节点目录</h1>
+      <p class="panel-copy" id="panel-copy">选择节点查看设备与项目</p>
+
+      <div class="node-views" id="node-views" role="tablist" aria-label="节点内容" hidden>
+        <button type="button" role="tab" data-view="space" id="space-tab" aria-controls="space-content" aria-selected="true">空间</button>
+        <button type="button" role="tab" data-view="project" id="project-tab" aria-controls="project-content" aria-selected="false">项目</button>
+      </div>
+
+      <section class="panel-section" id="earth-content" aria-label="节点与访问设备">
+        <div class="section-heading"><span>数据中心 · 已登记地点</span><span>02</span></div>
+        <div class="location-list">
+          <button class="location-row" type="button" data-node-id="hongkong">
+            <span class="location-symbol symbol-relay" aria-hidden="true">B</span>
+            <span class="location-copy"><b>香港 B</b><small>中继节点 · 已登记</small></span>
+            <span class="row-arrow" aria-hidden="true">↗</span>
+          </button>
+          <button class="location-row" type="button" data-node-id="tokyo">
+            <span class="location-symbol symbol-build" aria-hidden="true">C</span>
+            <span class="location-copy"><b>东京 C</b><small>构建节点 · 已登记</small></span>
+            <span class="row-arrow" aria-hidden="true">↗</span>
+          </button>
+        </div>
+        <div class="section-heading unlocated-heading"><span>个人主机 · 未登记地理位置</span><span>02</span></div>
+        <button class="location-row" type="button" data-node-id="workspace" id="workspace-pin">
+          <span class="location-symbol symbol-space" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="M3 13h18m-5 3h1"/></svg></span>
+          <span class="location-copy"><b>小银盒</b><small>Mac mini · 常驻工作台</small></span>
+          <span class="row-arrow" aria-hidden="true">↗</span>
+        </button>
+        <button class="location-row" type="button" data-node-id="laptop">
+          <span class="location-symbol symbol-space" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="m4 16-2 3q0 1 1 1h18q1 0 1-1l-2-3m-10 2h4"/></svg></span>
+          <span class="location-copy"><b>随行 MacBook</b><small>笔记本 · 当前位置未知</small></span>
+          <span class="row-arrow" aria-hidden="true">↗</span>
+        </button>
+        <details id="access-devices">
+          <summary><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>手机与平板<span>仅登录</span></summary>
+          <p>只用来登录的设备可以浏览获准内容，不计入计算节点。接入为节点后，才会单独列出。</p>
+        </details>
+      </section>
+
+      <section class="panel-section node-content" id="space-content" role="tabpanel" aria-labelledby="space-tab" hidden>
+        <div class="section-heading"><span>空间概览</span><span id="space-kind">数据中心</span></div>
+        <p class="section-copy" id="space-description">服务器落地展示。点选设备，可展开机身并查看关联项目。</p>
+        <dl class="detail-list">
+          <div><dt>节点角色</dt><dd id="node-role">构建节点</dd></div>
+          <div><dt id="place-label">地点</dt><dd id="node-location">东京 · 日本</dd></div>
+          <div id="current-place" hidden><dt>当前位置</dt><dd id="actual-place"></dd></div>
+          <div><dt>关联项目</dt><dd id="node-projects"></dd></div>
+        </dl>
+      </section>
+
+      <section class="panel-section node-content" id="project-content" role="tabpanel" aria-labelledby="project-tab" hidden>
+        <div class="section-heading"><span id="project-heading">此节点上的项目</span><span id="project-count">03</span></div>
+        <p class="section-copy" id="project-copy">选择项目查看关联服务器，也可展开设备查看内部结构。</p>
+        <div class="project-list">
+          <button class="project-row selected" type="button" data-project-id="website" aria-pressed="true">
+            <span class="project-index">01</span><span class="project-copy"><b>甲客户 · 官网</b><small>构建 q2 · 预览就绪</small></span><span class="row-arrow" aria-hidden="true">↗</span>
+          </button>
+          <button class="project-row" type="button" data-project-id="folio" aria-pressed="false">
+            <span class="project-index">02</span><span class="project-copy"><b>甲客户 · 画册</b><small>最近修改 · 模拟记录</small></span><span class="row-arrow" aria-hidden="true">↗</span>
+          </button>
+          <button class="project-row" type="button" data-project-id="store" aria-pressed="false">
+            <span class="project-index">03</span><span class="project-copy"><b>乙客户 · 商店</b><small>角色待登记</small></span><span class="row-arrow" aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </section>
+
+      <div class="panel-bottom">
+        <span class="status-mark" aria-hidden="true"></span>
+        <span id="panel-status" aria-live="polite">位置与路径使用本地模拟数据</span>
+        <button id="back-to-world" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>返回地球</button>
+      </div>
+    </aside>
+
+  </main>
+
+  <script type="importmap">
+    {"imports":{"three":"../node_modules/three/build/three.module.js"}}
+  </script>
+  <noscript>请在允许 JavaScript 的浏览器中打开此原型。</noscript>
+  <script src="../concept-entry.js" data-module="./prototype.js" data-bundle="prototype"></script>
+</body>
+</html>

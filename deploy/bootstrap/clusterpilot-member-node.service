@@ -1,0 +1,21 @@
+[Unit]
+Description=ClusterPilot member read-only hostname
+After=clusterpilot-member-mesh.service
+Requires=clusterpilot-member-mesh.service
+StartLimitIntervalSec=0
+
+[Service]
+User=cp-member-node
+Group=cp-member-node
+StateDirectory=clusterpilot-member-node
+StateDirectoryMode=0700
+ExecStart=/opt/clusterpilot-member/clusterpilot node /etc/clusterpilot-member/settings.json
+Restart=on-failure
+RestartSec=2
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
