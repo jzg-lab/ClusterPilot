@@ -15,6 +15,10 @@ mod tests;
 #[path = "device/tls.rs"]
 mod tls;
 
+pub mod membership;
+mod network;
+pub use network::network_command;
+
 use serde_json::{Value, json};
 use state_io::{Result, bad, decode};
 use std::path::Path;

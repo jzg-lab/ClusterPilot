@@ -26,23 +26,24 @@ def quiet(*args):
 
 
 class NamespaceLab(Lab):
-    def __init__(self, stack, directory, prefix="192.168.86"):
-        super().__init__(stack, directory)
+    def __init__(self, stack, directory, prefix="192.168.86", *, members=MEMBERS,
+                 origin="Mac", dest="C"):
+        super().__init__(stack, directory, nodes=members, origin=origin, dest=dest)
         tag = secrets.token_hex(3)
-        self.ns = {n: f"cp-{tag}-{n}" for n in MEMBERS}
-        self.underlay = {n: f"{prefix}.{i}" for i, n in enumerate(MEMBERS, start=1)}
-        self.url = {n: f"tcp://{self.underlay[n]}:11010" for n in MEMBERS}
-        self.rpc = dict.fromkeys(MEMBERS, 15899)
+        self.ns = {n: f"cp-{tag}-{n}" for n in members}
+        self.underlay = {n: f"{prefix}.{i}" for i, n in enumerate(members, start=1)}
+        self.url = {n: f"tcp://{self.underlay[n]}:11010" for n in members}
+        self.rpc = dict.fromkeys(members, 15899)
         self.target = self.forward = 7411
         self.local = 7410
-        self.scope = {**self.ns, "rust": self.ns["C"], "go": self.ns["Mac"]}
+        self.scope = {**self.ns, "rust": self.ns[dest], "go": self.ns[origin]}
         bridge = "cpb" + tag
         command("ip", "link", "add", bridge, "type", "bridge")
         stack.callback(quiet, "ip", "link", "delete", bridge)
         command("ip", "link", "set", bridge, "up")
-        for n in MEMBERS:
+        for i, n in enumerate(members):
             ns = self.ns[n]
-            edge = "cpe" + tag + n
+            edge = "cpe" + tag + str(i)
             command("ip", "netns", "add", ns)
             stack.callback(quiet, "ip", "netns", "del", ns)
             command("ip", "link", "add", edge, "type", "veth", "peer", "name", "underlay", "netns", ns)
@@ -64,7 +65,7 @@ class NamespaceLab(Lab):
             raise ConnectionError(n + " RPC unavailable") from e
         return json.loads(reply.stdout)
 
-    def start(self, n, peers=(), auto=True, stun=()):
+    def start(self, n, peers=(), auto=True, stun=(), *, credential=None, member_file=None):
         cfg = self.directory / (n + ".toml")
         cfg.write_text('instance_id = "' + self.instances[n] + '"\n')
         args = [self.core, "-c", str(cfg), "--network-name", self.network, "--instance-name", "cp-lab-" + n,
@@ -85,7 +86,12 @@ class NamespaceLab(Lab):
             args.append("--disable-p2p")
         if peers:
             args.extend(["--peers", *(self.url[p] for p in peers)])
-        self.spawn(n, args, ET_NETWORK_SECRET=self.secret, ET_LOCAL_PRIVATE_KEY=self.keys[n])
+        if member_file is not None:
+            args.extend(["--credential-file", str(member_file)])
+        if credential:
+            self.spawn(n, args, ET_CREDENTIAL=credential)
+        else:
+            self.spawn(n, args, ET_NETWORK_SECRET=self.secret, ET_LOCAL_PRIVATE_KEY=self.keys[n])
         wait_for(n + " startup", lambda: self.ask(n, "node"), 10)
         def tun():
             try:
@@ -98,15 +104,15 @@ class NamespaceLab(Lab):
     def launch_apps(self):
         # A Rust Linux binary is optional when just checking the network. With
         # the legacy Go target, the source still carries a unique test identity.
-        super().launch_apps(target_ip=self.ip["C"], dial_ip=self.ip["C"],
+        super().launch_apps(target_ip=self.ip[self.dest], dial_ip=self.ip[self.dest],
                             legacy_target=not os.environ.get("CP_RUST_NODE"))
 
     def query(self):
         python = '''import json, sys, urllib.request, urllib.error
-port, credential = sys.argv[1:3]
+port, credential, dest = sys.argv[1:4]
 with open(credential) as file:
     token = file.read().strip()
-req = urllib.request.Request("http://127.0.0.1:"+port+"/v1/nodes/C/hostname",
+req = urllib.request.Request("http://127.0.0.1:"+port+"/v1/nodes/"+dest+"/hostname",
                              headers={"Authorization":"Bearer "+token})
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 try:
@@ -117,8 +123,8 @@ with reply:
     print(json.dumps(json.load(reply)))
 '''
         try:
-            p = command("ip", "netns", "exec", self.ns["Mac"], "python3", "-c", python,
-                        str(self.local), self.token_file)
+            p = command("ip", "netns", "exec", self.ns[self.origin], "python3", "-c", python,
+                        str(self.local), self.token_file, self.dest)
         except subprocess.CalledProcessError as e:
             raise ConnectionError("local Go caller unavailable") from e
         return json.loads(p.stdout)

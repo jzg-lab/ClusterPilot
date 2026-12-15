@@ -9,12 +9,14 @@ from pathlib import Path
 import argparse
 import json
 import math
+import os
 import secrets
+import subprocess
 import tempfile
 import threading
 import time
 
-from easytier_lab import Lab, check, stop, wait_for
+from easytier_lab import ROOT, Lab, check, stop, wait_for
 from easytier_membership import Publication
 from easytier_removal import check_journals, MAX_GAP, MAX_P95
 from easytier_shared import shared
@@ -30,7 +32,58 @@ def report_timing(label, samples, latencies, returns):
     check(gap <= MAX_GAP and p95 <= MAX_P95, "unrelated reads outside the local budget")
 
 
-def trial(stack, directory, discard_idle, live=False):
+def verify_owner_approval(network, ids):
+    # Use the real comparison handlers with a disposable owner and four
+    # device copies. Do not exchange any keys with the EasyTier signer.
+    env = dict(os.environ, CP_ROSTER_LAB=json.dumps(dict(network=network, ids=ids)))
+    run = subprocess.run(["go", "test", "-count=1", "-v", "-run", "^TestRosterJoinCohort$", "."],
+                         cwd=ROOT / "deploy/web", env=env, text=True, capture_output=True, timeout=60)
+    prefix = f"cohort confirmed {network} {ids[6]} {ids[7]} "
+    rows = [line.partition(prefix)[2] for line in run.stdout.splitlines() if prefix in line]
+    check(run.returncode == 0 and len(rows) == 1 and len(rows[0]) == 64,
+          "could not verify approved cohort and four device receipts")
+    print(prefix + rows[0][:16], flush=True)
+
+
+def verify_service_grant(control):
+    # The late devices already have a route and an application identity.
+    # Withhold the one allowed action until the target has recorded a denial.
+    denied = control.query()
+    check(denied.get("error") == "forbidden" and not denied.get("sampled_at")
+          and "hostname" not in denied, "network enrollment granted a service")
+    for name in ("go.jsonl", "rust.jsonl"):
+        rows = [json.loads(row) for row in (control.directory / name).read_text().splitlines()]
+        matching = [row for row in rows if row["request_id"] == denied["request_id"]]
+        check(len(matching) == 1 and matching[0]["result"] == "forbidden"
+              and matching[0]["source"] == control.origin and matching[0]["node"] == control.dest
+              and not matching[0].get("sampled_at"), "missing independent service denial")
+    config = Path(control.node_config)
+    node = json.loads(config.read_text())
+    check(node["callers"][0]["read_hostname"] is False, "unexpected grant")
+    node["version"] += 1
+    node["callers"][0]["read_hostname"] = True
+    stop(control.procs["rust"])
+    config.write_text(json.dumps(node))
+    control.spawn("rust", [control.rust_bin, control.node_config])
+
+    def listening():
+        connection = control.task_connection(control.target)
+        try:
+            connection.connect()
+            return True
+        finally:
+            connection.close()
+
+    wait_for("target TLS listener after service grant", listening, 8)
+    received = control.query()
+    check(received.get("sampled_at"), "first read after service grant failed")
+    check(received["request_id"] != denied["request_id"], "denied request was reused")
+    check_journals(control, {received["request_id"]: received})
+    print("service denied", denied["request_id"], "then granted", received["request_id"], flush=True)
+
+
+def trial(stack, directory, discard_idle, live=False, owner=False):
+    check(not owner or live, "owner approval requires live enrollment")
     ids = tuple("n" + secrets.token_hex(4) for _ in range(8))
     check(len(set(ids)) == len(ids), "duplicate trial ID")
     issuer, primary, relay, publisher, caller, target, late, other = ids
@@ -80,6 +133,8 @@ def trial(stack, directory, discard_idle, live=False):
     def add_pair():
         if live:
             check(set(approval.public) == set(first), "late arrivals were already approved")
+            if owner:
+                verify_owner_approval(lab.network, ids)
             approval.enroll((late, other))
             update, _ = approval.publish(2, members, ttl=480)
             for _ in range(2):
@@ -87,14 +142,21 @@ def trial(stack, directory, discard_idle, live=False):
             approval.call("apply", directory / publisher, signed, fail=True)
         # Give the new pair its own synthetic service. Enrollment by itself
         # does not configure access to the first target.
-        control.launch_apps()
+        control.launch_apps(allow_hostname=not owner)
         shared(lab, relay)
         publish(publisher, [relay], 2 if live else 1)
         wait_for("standby ready", lambda: all(linked(n, relay) for n in (caller, target, publisher)), 35)
         # Neither late member has the original contact configured.
         for name in (late, other):
             join(name, [relay])
-        wait_for("control pair on relay", lambda: control.query().get("sampled_at"), 30)
+        if owner:
+            def routed():
+                return all(any(r["hostname"] == dest and r["next_hop_hostname"] == "PublicServer_" + relay
+                               for r in lab.ask(src, "route")) for src, dest in ((late, other), (other, late)))
+            wait_for("new members confirmed both paths", routed, 30)
+            verify_service_grant(control)
+        else:
+            wait_for("control pair on relay", lambda: control.query().get("sampled_at"), 30)
         if live:
             approval.review({primary: "behind", publisher: "match"},
                             {host: approval.observe(host) for host in (primary, publisher)})
@@ -215,7 +277,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reuse-idle", action="store_true", help="compare the unchanged default")
     parser.add_argument("--live-enrollment", action="store_true", help="issue the second pair while serving")
+    parser.add_argument("--owner-enrollment", action="store_true", help="verify local approval and a separate read grant")
     args = parser.parse_args()
     with ExitStack() as stack:
         trial(stack, Path(stack.enter_context(tempfile.TemporaryDirectory())), not args.reuse_idle,
-              args.live_enrollment)
+              args.live_enrollment or args.owner_enrollment, args.owner_enrollment)

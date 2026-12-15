@@ -17,6 +17,7 @@ import (
 var loginFiles embed.FS
 
 type gateway struct {
+	roster          *rosterControl
 	network         *network
 	sessions        *sessions
 	backend, secret string
@@ -138,7 +139,7 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.auth(w, r, login)
 		return
 	}
-	if path == statusPath || path == editPath || path == previewPath || path == reviewPath || publisherPath(path) {
+	if path == statusPath || path == editPath || path == previewPath || path == reviewPath || publisherPath(path) || rosterPath(path) {
 		g.serveNetwork(w, r, login)
 		return
 	}

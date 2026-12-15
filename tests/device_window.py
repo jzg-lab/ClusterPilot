@@ -207,11 +207,18 @@ def run(lab, *, integrated=True, previous_node=None, same_port=False):
             return [r for r in records(d / name) if r["request_id"] == rid]
         left, right = matched("go.jsonl"), matched("rust.jsonl")
         if expected != "unreachable" and result.get("error") == "unreachable":
+            # Distinguish a failed connection from a response lost after the
+            # target made its decision. Never log headers, tokens or samples.
+            def evidence(rows):
+                return [(row.get("result"), row.get("failure_phase"), row.get("at"),
+                         row.get("deadline_ms"), row.get("device_version"), bool(row.get("sampled_at")))
+                        for row in rows]
+
             check(len(left) == 1 and left[0]["result"] == "unreachable" and not right
                   and not left[0].get("sampled_at") and not result.get("sampled_at")
                   and "hostname" not in result and "resources" not in result,
-                  f"unexpected failed sample {rid} source={[(r.get('result'), bool(r.get('sampled_at'))) for r in left]} "
-                  f"target={[(r.get('result'), bool(r.get('sampled_at'))) for r in right]}")
+                  f"unexpected failed sample {rid} {operation} expected={expected} "
+                  f"integrated={integrated} shared={same_port} source={evidence(left)} target={evidence(right)}")
             print(operation, "transient transport, no target record", rid, flush=True)
             return False
         check(len(left) == 1 and left[0]["result"] == expected and result.get("error", "ok") == expected,

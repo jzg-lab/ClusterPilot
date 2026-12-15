@@ -73,3 +73,19 @@ class ReportTest(unittest.TestCase):
         self.assertIsNone(row["sampled_at"])
         self.assertEqual(self.rows([b],[late,c])[0]["state"],"conflicting_records")
         self.assertEqual(self.rows([b],[dict(c,hostname="unexpected")])[0]["state"],"different_outcomes")
+
+    def test_unconfirmed_refusal_stays_a_mismatch(self):
+        source = dict(source="B", node="C", agent="observer", action="resources", result="unreachable",
+                      request_id="a"*32, at="2026-12-13T22:03:37.949952Z")
+        for refusal in ("read_window_missing", "read_window_withdrawn", "forbidden"):
+            target = dict(source, result=refusal, at="2026-12-13T22:03:29.962465Z")
+            row = self.rows([source], [target])[0]
+            self.assertEqual(row["state"], "different_outcomes")
+            self.assertEqual(row["detail"], "refusal_not_received")
+            self.assertEqual(row["source_result"], "unreachable")
+            self.assertEqual(row["target_result"], refusal)
+            self.assertEqual(row["target_recorded_at"], "2026-12-13T22:03:29.962465000Z")
+            self.assertIsNone(row["sampled_at"])
+            for records in ([], [dict(target, agent="other")], [dict(target, sampled_at=target["at"])],
+                            [target, dict(target, result="ok")]):
+                self.assertNotIn("detail", self.rows([source], records)[0])

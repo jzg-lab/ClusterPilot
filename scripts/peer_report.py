@@ -19,6 +19,7 @@ ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 REQUEST = re.compile(r"[0-9a-fA-F]{32}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 ACTIONS = ("hostname", "resources")
+REFUSALS = {"forbidden", "read_window_expired", "read_window_missing", "read_window_withdrawn", "clock_uncertain"}
 OUTCOMES = {"ok", "forbidden", "unreachable", "node_error", "node_identity_error",
             "service_identity_error", "unauthenticated", "invalid_request_id", "invalid_deadline", "request_expired", "uncertain",
             "read_window_missing", "read_window_expired", "read_window_withdrawn", "read_window_unavailable", "clock_uncertain"}
@@ -144,18 +145,23 @@ def reconcile(source, target, entries):
             confirmed = (left["sample_digest"] and left["sample_digest"] == right["sample_digest"]
                          and same_time(left["sampled_at"], right["sampled_at"]))
             state = "matching_sample" if confirmed else "sample_mismatch"
-        elif left["result"] in {"forbidden", "request_expired", "read_window_expired",
-                                "read_window_missing", "read_window_withdrawn", "clock_uncertain"}:
+        elif left["result"] in REFUSALS or left["result"] == "request_expired":
             state = "matching_refusal" if all(not r["sample_digest"] and not r["sampled_at"]
                                               for r in (left, right)) else "needs_review"
         else:
             state = "needs_review"
         item = left or right
-        yield dict(source=source, target=target, action=item["action"], agent=item["agent"],
-                   request_id=request, state=state, target_version=right["version"] if right else None,
-                   recorded_at=item.get("at"),
-                   sampled_at=item["sampled_at"] if state == "matching_sample" else None,
-                   source_result=left["result"] if left else None, target_result=right["result"] if right else None)
+        record = dict(source=source, target=target, action=item["action"], agent=item["agent"],
+                      request_id=request, state=state, target_version=right["version"] if right else None,
+                      recorded_at=item.get("at"),
+                      sampled_at=item["sampled_at"] if state == "matching_sample" else None,
+                      source_result=left["result"] if left else None, target_result=right["result"] if right else None)
+        # A target decision proves arrival only. Keep this a mismatch, even if
+        # the target refused: the caller did not receive a matching response.
+        if (state == "different_outcomes" and left["result"] == "unreachable" and right["result"] in REFUSALS
+                and all(not row["sample_digest"] and not row["sampled_at"] for row in (left, right))):
+            record.update(detail="refusal_not_received", target_recorded_at=right.get("at"))
+        yield record
 
 
 def compare(source, target, source_path, target_path):

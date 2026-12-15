@@ -10,7 +10,6 @@ use ring::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashSet},
     env,
     fs::{self, File},
     io,
@@ -25,78 +24,11 @@ mod review;
 #[path = "clusterpilot-membership/renew.rs"]
 mod renew;
 
-const PREFIX: &[u8] = b"clusterpilot membership v1\0";
 #[path = "shared/state_io.rs"]
 mod state_io;
 use state_io::*;
 
-// This profile deliberately has no field for a secret, proxy CIDR, relay or group grant.
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Member {
-    id: String,
-    pubkey: String,
-    created_at_unix: i64,
-    expiry_unix: i64,
-}
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Policy {
-    network: String,
-    version: u64,
-    issued_unix: i64,
-    expires_unix: i64,
-    members: Vec<Member>,
-}
-impl Policy {
-    fn check(&self, network: &str, now: i64) -> Result<()> {
-        if !id(network) || self.network != network || self.version == 0 {
-            return Err(bad("wrong network or version"));
-        }
-        if self.issued_unix <= 0
-            || self.issued_unix > now
-            || self.expires_unix <= now
-            || self.expires_unix.saturating_sub(self.issued_unix) > 7 * 86_400
-        {
-            return Err(bad("publication outside validity window"));
-        }
-        let mut ids = HashSet::new();
-        let mut keys = HashSet::new();
-        for m in &self.members {
-            if !id(&m.id) || !ids.insert(&m.id) || !keys.insert(key(&m.pubkey)?) {
-                return Err(bad("duplicate or invalid member"));
-            }
-            if m.created_at_unix <= 0
-                || m.created_at_unix > self.issued_unix
-                || m.expiry_unix <= self.issued_unix
-            {
-                return Err(bad("invalid member lifetime"));
-            }
-        }
-        Ok(())
-    }
-    fn message(&self) -> Result<Vec<u8>> {
-        let mut out = PREFIX.to_vec();
-        serde_json::to_writer(&mut out, self)?;
-        Ok(out)
-    }
-    fn projection(&self, now: i64) -> BTreeMap<&str, Value> {
-        self.members
-            .iter()
-            .filter(|m| m.expiry_unix > now)
-            .map(|m| {
-                (
-                    m.id.as_str(),
-                    json!({
-                        "pubkey":m.pubkey,"groups":[],"allow_relay":false,"allowed_proxy_cidrs":[],
-                        "reusable":false,"created_at_unix":m.created_at_unix,
-                        "expiry_unix":m.expiry_unix.min(self.expires_unix)
-                    }),
-                )
-            })
-            .collect()
-    }
-}
+use clusterpilot_node::membership::{Member, Policy, RuntimeList};
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -135,43 +67,6 @@ impl Signed {
     }
 }
 
-// The upstream CLI omits public keys. Treat this check only as evidence of the
-// metadata visible to the running contact, never a proof of key rotation.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RuntimeList {
-    credentials: Vec<RuntimeGrant>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RuntimeGrant {
-    credential_id: String,
-    groups: Vec<String>,
-    allow_relay: bool,
-    expiry_unix: i64,
-    allowed_proxy_cidrs: Vec<String>,
-    reusable: bool,
-}
-
-impl RuntimeList {
-    fn matches(&self, policy: &Policy, now: i64) -> bool {
-        let expected = policy.projection(now);
-        let mut seen = HashSet::new();
-        self.credentials.len() == expected.len()
-            && self.credentials.iter().all(|row| {
-                let id = row.credential_id.as_str();
-                seen.insert(id)
-                    && row.groups.is_empty()
-                    && !row.allow_relay
-                    && row.allowed_proxy_cidrs.is_empty()
-                    && !row.reusable
-                    && expected
-                        .get(id)
-                        .is_some_and(|p| p["expiry_unix"].as_i64() == Some(row.expiry_unix))
-            })
-    }
-}
 // The highest numbered signed record is authoritative. A missing or damaged
 // latest record must never silently authorize an older projection.
 struct Store<'a> {
@@ -424,9 +319,11 @@ mod tests {
         }
     }
     fn tmp() -> Temp {
+        // Concurrent tests may sample the same system clock tick.
         Temp(env::temp_dir().join(format!(
-            "cp-mbr-{}-{}",
+            "cp-mbr-{}-{:?}-{}",
             std::process::id(),
+            std::thread::current().id(),
             OffsetDateTime::now_utc().unix_timestamp_nanos()
         )))
     }

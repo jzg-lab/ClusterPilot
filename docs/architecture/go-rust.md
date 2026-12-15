@@ -12,6 +12,9 @@ Rust 的所有权规则可以在编译时发现许多内存使用和并发错误
 
 | 组件 | 方向 | 进入条件或保留原因 |
 | --- | --- | --- |
+| [独立节点包](../operations/node-install.md) | [Go 命令行程序](../../cmd/cpilot/main.go)负责离线安装、验签升级、系统服务、进程和 Linux 专用网卡过滤。Rust 常驻服务负责身份、管理机确认、同步和互验 | 沿用独立进程，按固定命令交换有界 JSON。[配对签名](../../node-rs/src/network/pair.rs)、[双端路径](../../node-rs/src/network/observe.rs)和[合成样本](../../node-rs/src/network/sample.rs)由 Rust 核验。更新程序只切换发布目录，保留签名历史 |
+| 多管理机网络变更 | 独立的 [Rust 网络程序](../../node-rs/src/bin/clusterpilot-network.rs)，目前只在隔离网验证 | [网络决定、投票、同步与观察](../network/network-layer.md#本地复现与实现入口)使用独立身份和目录。正式切换另验，不能将单机二进制回退当成管理机回退 |
+| EasyTier 资格处理 | [Go 连接工具](../../deploy/web/cmd/clusterpilot-links/member_key.go)为成员本地生成密钥。[Rust 公共模块](../../node-rs/src/membership.rs)复用成员字段和运行资格核对 | 正式单签发布与新版多管理机流程可复用字段。两者的授权来源、签名和状态文件不能互换。组网私钥留在成员本机 |
 | 普通节点的只读服务 | 首批采用 Rust | 先让 Go 调用 Rust，验证旧 A、授权方向、过期、拒绝和审计。保留旧 Go 节点用于回归 |
 | 节点上的服务发现、采样和任务执行 | 新增常驻能力优先 Rust | 先明确能力声明、任务受理、取消、移除与恢复语义。分别限制权限，不把主机引导权带到普通节点 |
 | 节点本地调用入口 | 先复用 Go，下一批评估 Rust | 在同一台普通节点上维护两种常驻进程的成本高时，考虑合并可共享的协议与存储层，保留身份边界 |
@@ -59,4 +62,4 @@ cargo clippy --manifest-path node-rs/Cargo.toml --locked --all-targets -- -D war
 cargo build --manifest-path node-rs/Cargo.toml --locked --release
 ```
 
-在 [验收标准](../delivery/acceptance.md#普通节点移除验收) 记录环境、两版行为差异、资源对比及回退证据。若只验证了源码或单元测试，不能宣称已迁移生产节点。
+按[验收标准](../delivery/acceptance.md#普通节点移除验收)在[结果页](../delivery/results.md)记录环境、两版行为差异、资源对比及回退证据。若只验证了源码或单元测试，不能宣称已迁移生产节点。

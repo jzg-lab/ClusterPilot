@@ -127,7 +127,8 @@ func (n *network) receiveFrom(p mesh.Packet, now time.Time, remote string) (mesh
 // Machines receive just the current order over authenticated HTTPS. Their
 // signatures cannot change it or authorize any browser or peer request.
 func (g *gateway) exchangeLinks(w http.ResponseWriter, r *http.Request) {
-	if g.network == nil || r.Method != "POST" || r.URL.RawQuery != "" || r.URL.ForceQuery ||
+	compare := r.URL.Path == mesh.RosterChallenge || r.URL.Path == mesh.RosterEndpoint
+	if (compare && g.roster == nil) || (!compare && g.network == nil) || r.Method != "POST" || r.URL.RawQuery != "" || r.URL.ForceQuery ||
 		r.Header.Get("Content-Type") != "application/json" || len(r.Header.Values("Content-Type")) != 1 ||
 		len(r.Header.Values("Origin"))+len(r.Header.Values("Cookie"))+len(r.Header.Values("Authorization"))+len(r.Header.Values("Content-Encoding")) != 0 {
 		http.NotFound(w, r)
@@ -135,9 +136,20 @@ func (g *gateway) exchangeLinks(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
 	if err == nil {
+		if r.URL.Path == mesh.RosterChallenge && string(raw) == "{}" {
+			respondJSON(w, g.roster.boot)
+			return
+		}
 		if r.URL.Path == mesh.Challenge && string(raw) == "{}" {
 			respondJSON(w, g.network.boot)
 			return
+		}
+		var receipt mesh.RosterPacket
+		if r.URL.Path == mesh.RosterEndpoint && mesh.Decode(raw, &receipt) == nil {
+			if current, ok := g.roster.exchange(receipt, time.Now()); ok {
+				respondJSON(w, current)
+				return
+			}
 		}
 		var publication mesh.PublisherPacket
 		if r.URL.Path == mesh.PublisherEndpoint && mesh.Decode(raw, &publication) == nil {
@@ -255,9 +267,11 @@ func (n *network) view(now time.Time) snapshot {
 				s.SharedEgress = append(s.SharedEgress, sharedEgress{id, peer})
 			}
 			via := "unknown"
-			// One-sided results, clock discrepancies and asymmetric routes stay unknown.
+			// A change of order does not imply a new path. Wait until both
+			// peers have actually observed it under the current policy.
 			delta := r.At - other.At
-			if fresh(r, now) && fresh(other, now) && delta >= -30000 && delta <= 30000 && r.Paths[peer] == other.Paths[id] {
+			if r.Policy == c.Policy && other.Policy == c.Policy && fresh(r, now) && fresh(other, now) &&
+				delta >= -30000 && delta <= 30000 && r.Paths[peer] != "" && r.Paths[peer] == other.Paths[id] {
 				via = r.Paths[peer]
 			}
 			s.Paths = append(s.Paths, route{id, peer, via})
@@ -315,6 +329,7 @@ func (n *network) update(p mesh.Policy, actor string, now time.Time) int {
 type netInput struct {
 	revision                     uint64
 	reviewID                     string
+	digest                       string
 	primary, standby, node       string
 	code, name, host, id, action string
 }
@@ -330,7 +345,9 @@ func readNetInput(raw []byte, path string) (netInput, bool) {
 	}
 	fields := map[string]any{}
 	switch path {
-	case statusPath, publishersPath:
+	case statusPath, publishersPath, rosterStatusPath:
+	case rosterApprovePath:
+		fields = map[string]any{"revision": &x.revision, "digest": &x.digest}
 	case enrollPublisherPath:
 		fields = map[string]any{"revision": &x.revision, "name": &x.name, "host": &x.host, "code": &x.code}
 	case decidePublisherPath:
@@ -357,7 +374,7 @@ func readNetInput(raw []byte, path string) (netInput, bool) {
 		return x, false
 	}
 	_, err = d.Token()
-	return x, err == io.EOF && (path == statusPath || path == publishersPath || x.revision > 0 && x.revision <= mesh.MaxRevision)
+	return x, err == io.EOF && (path == statusPath || path == publishersPath || path == rosterStatusPath || x.revision > 0 && x.revision <= mesh.MaxRevision)
 }
 
 func (g *gateway) serveNetwork(w http.ResponseWriter, r *http.Request, login string) {
@@ -365,7 +382,7 @@ func (g *gateway) serveNetwork(w http.ResponseWriter, r *http.Request, login str
 		authError(w, errDenied, "请先登录。")
 		return
 	}
-	if g.network == nil {
+	if g.network == nil && !rosterPath(r.URL.Path) {
 		reply(w, 503, "网络设置尚未就绪。")
 		return
 	}
@@ -376,6 +393,16 @@ func (g *gateway) serveNetwork(w http.ResponseWriter, r *http.Request, login str
 		return
 	}
 	data, status := g.networkAction(x, login, r.URL.Path)
+	if rosterPath(r.URL.Path) {
+		switch status {
+		case 409:
+			reply(w, status, "候选设备或名册版本已变化，请重新核对。")
+			return
+		case 503:
+			reply(w, status, "对照名册不可用，请核对本机状态。")
+			return
+		}
+	}
 	if status == 409 && (r.URL.Path == reviewPath || r.URL.Path == previewPath) {
 		reply(w, status, "退网预演已变化或过期，请重新核对影响。")
 		return
@@ -411,8 +438,17 @@ func (g *gateway) serveNetwork(w http.ResponseWriter, r *http.Request, login str
 
 func (g *gateway) networkAction(x netInput, login, path string) (any, int) {
 	n := g.network
-	n.mu.Lock()
-	defer n.mu.Unlock()
+	var lock *sync.Mutex
+	if rosterPath(path) {
+		if g.roster == nil {
+			return nil, 503
+		}
+		lock = &g.roster.mu
+	} else {
+		lock = &n.mu
+	}
+	lock.Lock()
+	defer lock.Unlock()
 	// Recheck after reading the bounded body, and serialize a write with logout.
 	g.sessions.mu.Lock()
 	defer g.sessions.mu.Unlock()
@@ -422,6 +458,16 @@ func (g *gateway) networkAction(x netInput, login, path string) (any, int) {
 		return nil, 401
 	}
 	switch path {
+	case rosterStatusPath, rosterApprovePath:
+		if path == rosterApprovePath {
+			if !now.Before(user.verifiedUntil) {
+				return nil, 403
+			}
+			if status := g.roster.approve(x, user.ID, now); status != 200 {
+				return nil, status
+			}
+		}
+		return g.roster.view(), 200
 	case publishersPath, enrollPublisherPath, decidePublisherPath:
 		if n.publisher == nil {
 			return nil, 503

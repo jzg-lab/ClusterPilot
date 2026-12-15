@@ -2,6 +2,8 @@
 
 本页给接手实现的开发 Agent。用户先批准 B 上的一个 Agent 读取 C 的主机名。B 发起，C 验权和执行，两端对账。A 管理授权，恢复后提供查询记录。下文是实施建议。[正式部署](../operations/runbook.md#常驻中继和调用端恢复) 已支持主机名及资源读取。正式网已有受限转发和单条链路切换的证据。成员信任变更、整机退出与任务交接继续用隔离环境验证。范围见 [MVP 方案](../delivery/mvp.md)，权限决定见 [系统组织结构](../architecture/system.md)。
 
+维护网络层先读[网络管理、入网和广播](network-layer.md)。下文 A 负责批准的步骤适用于旧部署、原试点和单签对照。新增多管理机回归使用独立的临时设备，旧版文件不得混用。
+
 ## 一次跑完本地回归
 
 准备下节工具链，执行 `npm ci --prefix pi --ignore-scripts` 与 `npm ci --prefix ui --ignore-scripts`。本机需要 OpenSSL 与 Chrome。Playwright 由 UI 的开发依赖锁定，检查程序从项目目录加载。运行 [本地检查程序](../../scripts/check_local.sh) 时从仓库根目录执行 `bash scripts/check_local.sh`。默认检查 Go 竞态、Rust、页面、对账和双提供者交接。它也会构建独立域名入口，使用临时 HTTPS 服务和虚拟认证器做 [网页登录回归](../operations/runbook.md#域名入口的构建与复查)。它会编译本地预览和试验版本。设置 `EASYTIER_BIN` 后用 `bash scripts/check_local.sh --mesh` 补测官方组网进程的回环互联、签名清单、来源退出与逐台退网。试验二进制默认存入 `node-rs/target/trials`，可以用 `CP_TEST_BUILD_DIR` 选择独立构建目录。该入口不执行 SSH、不更改正式机器、不调用模型。异地试验须单独启动。
@@ -16,11 +18,27 @@ npm ci --prefix ui --ignore-scripts
 EASYTIER_BIN=/绝对路径/组网程序目录 bash scripts/check_local.sh --network
 ```
 
-包括 Rust 格式与测试、Go 竞态及网关测试、脚本单测、签发续期、来源退出、换路、业务撤权、冷启动和热连接演练。[预览任务](../../tests/preview_job.py)在临时目录另建 JS 产物与节点返回的文件逐字节比较，不依赖工作区先前的 `ui/preview.html`。所有组网进程限定在本机回环上，使用临时身份。不会上传代码或变更正式机器。`--mesh` 仍保留完整页面回归和冷启动验收。
+包括[管理机轮换](../../tests/network_managers.py)与[成员互调基本模式](../../tests/easytier_network.py)、Rust 格式与测试、Go 竞态及网关测试、脚本单测、签发续期、来源退出、换路、业务撤权、冷启动和热连接演练。[预览任务](../../tests/preview_job.py)在临时目录另建 JS 产物与节点返回的文件逐字节比较，不依赖工作区先前的 `ui/preview.html`。本命令的组网进程限定在本机回环上，使用临时身份。不会上传代码或变更正式机器。`--mesh` 仍保留完整页面回归和冷启动验收。
 
+- [多管理机独立回归](network-layer.md#本地复现与实现入口)另测发布者运行状态和经 EasyTier 补齐版本、按已存候选换路。Linux 的[真实 TUN 试验](#运行隔离-easytier-试验)另行启动。两者均有 `--network` 未覆盖的检查。
 - [续期回归](../../tests/admission_renewal.py)使用临时签名库签发已满一天、仍有效的决定，检查续期、成员期限、时钟、拒绝回退和重启。系统时钟与真实服务保持不变。
 - [分步退网](../../tests/easytier_retirement.py)默认让 Mac 与对照设备 Peer 经 B 读取 C，试验 A 签署业务撤权，先核对 C 的拒绝，再让 B 和独立 E 都切换到撤回 Mac 的版本。分别经 B 和纯转发 D 冷启动，保留原设备凭据与审计。`--warm` 保持 D、C 和 Peer 的组网进程在线，先观察旧连接，再单独重启已撤设备。该模式要求业务撤权有效、对照组继续成功。网络可见性单独记录，不能根据脚本退出码宣布已永久退网。判据和限制看[结果页](../delivery/results.md#分步撤权与旧身份返回)。
 - 跨地域试验单独批准后才执行。[试验程序](../../tests/region_shared.py)的 `--publisher-on-a` 把受限试验进程放在 A。`--pair` 另开只属于 Mac 与 C 的一次性网络，D 仅转发，不运行试验 B 或 E。二者互斥。既有生产凭据不进入试验。`--pair` 需要一台不经香港出口的设备才能验证物理独立性。各次恢复窗口 75 秒，要求新请求和两端审计。详见[异地结果](../delivery/results.md#无资格发布者的双节点试验)。
+
+## 核对新设备的批准和回执
+
+用户要加一台新服务器时，A 上的专用签名方为单台普通成员准备候选，所有者在 A 核对内容并批准，设备拉取并回报已保存的版本。**本节只对照名册**。当前不签发 EasyTier 资格、不更新联系点或服务位置、不授予业务动作。正式部署未启用。开发 Agent 从 `deploy/web` 运行 `go test -race -count=1 -v -run Roster ./...`，复现[本轮记录](../delivery/results.md#审批和设备保存名册)。测试使用临时目录和回环 HTTPS 服务，不依赖旧试点。
+
+| 环节 | 接手时核对的输入和结果 |
+| --- | --- |
+| 初始信任 | 只在隔离的签名目录使用[签名命令](../../deploy/web/cmd/clusterpilot-links/roster.go) `roster-bootstrap`。标准输入为规范编码的 [Roster](../../deploy/web/mesh/roster.go)，包含网络 ID、第 1 版部署和各成员的独立回报公钥。输出签名的基线，另生成 `roster-pin.json` 和初始 `roster-state.json`。签名私钥只留在签名账户。初始文件不覆盖已有部署 |
+| 一次提案 | 专用签名方以已批准的签名版作为标准输入，`roster-propose` 依次接收新 ID、故障域、设备回报公钥。只允许追加一个第 1 代普通成员。新机必须持有对应的私钥。旧名册、同版冲突、重复身份、移动联系点或更换已有设备的公钥均不得借此生效 |
+| A 上的文件 | [网关](../../deploy/web/main.go)从 `/etc/clusterpilot/roster-pin.json` 核对网络、管理节点和签名公钥。可写的 `/var/lib/clusterpilot-web/roster-state.json` 只供服务账户读写，包含已批名单、审批记录和设备回执。候选只从 `/etc/clusterpilot/roster-next.signed` 读取。无配置时对照功能停用。文件缺失或损坏时先核实最后版本，禁止重新初始化覆盖 |
+| 所有者核对 | 从用户展示与交互页的同源登录会话向 `/api/network/roster` 提交空 JSON 对象。核对 `comparisonOnly`、当前 `mark`、候选设备 ID、故障域、公钥指纹及候选摘要。只有最近通过再次验证的所有者能向 `/api/network/roster/approve` 提交当前 `revision` 和候选 `digest`。重复提交相同决定不新增成员。遇到 409 刷新后重新核对。前端会话负责页面接入 |
+| 设备接收 | [设备命令](../../deploy/web/cmd/clusterpilot-links/roster.go)在独立私有目录使用本地 `report.seed` 和预置的 `roster-pin.json`。`roster-prepare` 接收设备 ID 和代次，仅首次创建空状态。`roster-sync` 通过固定 HTTPS 入口取得挑战并提交签名回报，核对网络、签名、自己的 ID、代次和公钥。保存后才用新挑战确认。`roster-local` 仅本地读取。测试用注入的本机服务，勿把真实线上入口当测试服务 |
+| 核对结果 | `savedGeneration` 和 `savedAtMs` 只描述该成员对某一版的保存证明。未回报或版本落后要单列。A 离线期间新批准暂停，现有成员独立运行。完整恢复旧磁盘、重装、改变已有角色或丢失本地记录时需要独立核对身份和版本。将[私网确认](#换一批设备验证恢复)及服务回执作为不同证据 |
+
+[网关测试](../../deploy/web/roster_test.go)覆盖旧端缺席、登录权限、部署变化、并发重复提交、未收到回执、重新启动和设备磁盘写入失败。[设备测试](../../deploy/web/cmd/clusterpilot-links/roster_test.go)复验首次登记、重复同步和离线读回。这组单签试验保留作对照。新版的换址、重装和角色切换按[多管理机验证](network-layer.md#本地复现与实现入口)复现，跨机的受控引导仍待验证。
 
 ## 换一批设备验证恢复
 
@@ -33,9 +51,25 @@ EASYTIER_BIN=/绝对路径/组网程序目录 bash scripts/check_local.sh --netw
 
 **运行中批准。** 再执行 `python3 -B tests/easytier_rotation.py --live-enrollment`。此模式先只批准第一对成员，取到新结果后，在持续读取期间加入另两台设备。第二个发布者加载第 2 版、重复加载同版并拒绝旧版。核对原发布者仍报落后，再停签发方和原发布者，执行换路与重启，最后给原发布者应用已签发的第 2 版，核对二者一致。第二对使用独立的临时服务授权。所有进程都在本机，原网管理机没有参与。见[运行中新增成员](../delivery/results.md#运行中新增成员)。
 
-**更换承担网络职责的机器。** 用同一工具链单跑 `python3 -B tests/easytier_replacement.py`。它使用七个随机 ID，先在原转发路径上更换已单独批准的资格发布者，再加入一个从未配置过的转发进程。核对连接建立后撤下原转发进程，仅使用新地址重启发布者和两个成员。旧入口再上线时，检查当前连接和业务回执。只剩旧入口时必须报告本次不可达。恢复新中继后核对无迟到执行。每步预算 45 秒。该独立测试显式提供本机新地址，尚未接到正式自动下发。见[分开替换两种网络角色](../delivery/results.md#分开替换两种网络角色)。
+**同一批身份试验。** 单独运行 `python3 -B tests/easytier_rotation.py --owner-enrollment`。在原有流量持续期间，测试助手只把临时网络名和八个随机 ID 交给[网关隔离测试](../../deploy/web/roster_test.go)。等待两次审批和四份设备保存回执，核对网络名和新增的两个 ID，才继续签发临时网络名单。第二对经中继互见后，先核对双方记录的 `forbidden` 和无采样，再单独改变目标的临时服务权限，确认本机 TLS 就绪后只发一次业务读取。最后继续失去联系点和两端重启的检查。见[五轮结果](../delivery/results.md#同一批设备的加入和服务授权)。此脚本只用于本机测试。跨系统的同名 ID 不能替代真机公钥和引导回执。
+
+**更换承担网络职责的机器。** `--network` 已包含此项，也可用同一工具链单跑 `python3 -B tests/easytier_replacement.py`。它使用七个随机 ID，先在原转发路径上更换已单独批准的资格发布者，再加入一个从未配置过的转发进程。核对连接建立后撤下原转发进程，仅使用新地址重启发布者和两个成员。旧入口再上线时，检查当前连接和业务回执。只剩旧入口时必须报告本次不可达。恢复新中继后核对无迟到执行。每步预算 45 秒。该独立测试显式提供本机新地址，尚未接到正式自动下发。见[分开替换两种网络角色](../delivery/results.md#分开替换两种网络角色)。
 
 **本地连接选项。** [调用端配置](../../main.go)可在单个目标上设 `discard_idle_before_read=true`。发送主机名、容量、项目版本读取之前，释放该目标上闲置的旧连接，已有执行中的请求继续。既不重发这次读取，也不补授权限。默认关闭，现网未启用。多建连接会增加往返和资源开销，须在真实延迟下比较首次成功、失败率与常态耗时。此选项无法修复没有可用路由或缺少有效身份的情况。
+
+## 用已签名名册核对运行时路径
+
+这项只读试验验证每台临时成员报告的路径是否与另一端一致。它使用本地隔离名册、各成员自己的报告密钥和 EasyTier 回环网络，不签发正式 EasyTier 资格、不开放端口，也不发业务请求。
+
+```sh
+EASYTIER_BIN=/绝对路径/easytier-2.6.4 bash scripts/check_network_paths.sh
+```
+
+脚本随机生成成员 ID 和端口。它依次验证两端直连、同地址进程重启、地址变化期间旧地址表被拒、两端更新后重新匹配、切换到备用普通成员联系点，以及来源和目标分别冷启动。停止所有联系路径后，邻居表和路由表都无目标路径，双方只报告 absent。若只有单端有路由、存在冲突或采样期间实例重启，则保留 unknown。
+
+每台设备需要预先配置私有 roster-observer.json，包括本地名册摘要、本机 EasyTier 实例标识、RPC 端口、地址映射和连接入口。roster-inspect 从本机邻居和路由表签署一份限时结果。另一台设备用 roster-compare 本地重新采样后验证对端签名、代次、运行 Peer ID、路径类型及时间。输出不含地址、公钥或连接入口。易变的网络地址仅作本机查找，不能替代成员身份。
+
+当前需要人工准备两端观察文件并交换签名结果。试验中的备用联系点是普通成员，不覆盖专用纯转发角色。该试验也没有把 EasyTier 凭据签发与名册批准接到同一身份流程。它不替代随机成员的正式资格接入、纯转发器替换或 P7 正式冷启动。
 
 ## 运行本地验证
 
@@ -93,7 +127,7 @@ python3 -B -m unittest discover -s scripts
 
 分机操作时，B 执行 `python3 -B peer_report.py B C /var/lib/clusterpilot-peer/audit.jsonl --role source`，C 执行 `python3 -B peer_report.py B C /var/lib/clusterpilot-member-node/audit.jsonl --role target`。将每个输出流分别从管理连接交给 A，执行 `python3 -B peer_report.py B C - --role source --ledger /var/lib/clusterpilot-receipts/BC.sqlite3` 或对应的 `target`。只查看时去掉 `- --role source`。脚本在三机的 `20261213-r4` 目录。A 和 B 更新调用端至 [r6](../delivery/results.md#r6-调用端恢复与正式确认) 后仍保留该目录。两侧导入完成后在 A 的 `/opt/clusterpilot-releases/20261213-evidence1` 运行 `python3 -IB current_receipts.py publish`，按[版本说明](../operations/runbook.md#核对并发布两端回执)检查现行网关，核对用户展示与交互页仅显示获准的摘要。
 
-`expired_at_target` 是来源未收到结果、目标确认过期且无采样。`sample_not_received` 是来源未收到结果、目标存在成功采样，不能单凭这个状态推断执行先后。缺少目标记录仍是 `target_missing`。三者均不作为两端成功。
+`expired_at_target` 是来源未收到结果、目标确认过期且无采样。`sample_not_received` 是来源未收到结果、目标存在成功采样，不能单凭这个状态推断执行先后。缺少目标记录仍是 `target_missing`。三者均不作为两端成功。来源未收到结果、目标有对应拒绝且双方无采样时，保留 `different_outcomes`，另附 `detail=refusal_not_received` 和目标时间，见[复现记录](../delivery/results.md#拒绝回执未到达)。
 
 SQLite 保留两端不同条目，按请求 ID 核对。缺端、同侧冲突、采样不一致或结果不一致应保留待查。已验证的目标策略版本来自目标记录。导出摘要可用于关联，仍属受限数据，不能公开。导入必须核验来源，工具自身不认证交付者。当前由管理连接按需收集，尚无持续自动汇总。
 
@@ -118,6 +152,18 @@ sudo env EASYTIER_BIN=/absolute/path/to/easytier CP_CONTROLLER=/absolute/path/to
 ```
 
 未提供 `CP_RUST_NODE` 时，C 使用 Go 兼容目标。要核对 Rust，把该变量指向在 Linux 上构建的默认节点程序。结果记入 [Linux 证据](../delivery/archive-trials.md#linux-隔离网络直连与中继)。此试验不包含跨公网 NAT 打洞。
+
+验证[多管理机与退网](network-layer.md)时，使用同一类**独立且可销毁的 Linux 虚拟机**，另备 `ss`。不要在正式机上运行。把 [network_linux.py](../../tests/network_linux.py)、[network_managers.py](../../tests/network_managers.py)、[easytier_lab.py](../../tests/easytier_lab.py)、[easytier_linux_lab.py](../../tests/easytier_linux_lab.py)、[easytier_shared.py](../../tests/easytier_shared.py) 和 [easytier_membership.py](../../tests/easytier_membership.py) 放在同一个 `tests` 目录。用与虚拟机匹配的 Linux 构建。两个 Rust 程序来自 `node-rs` 默认特性，两个 Go 程序分别来自仓库根模块和 `deploy/web` 下的 `./cmd/clusterpilot-links`。
+
+```sh
+sudo env EASYTIER_BIN=/absolute/path/to/easytier CP_CONTROLLER=/absolute/path/to/clusterpilot \
+  CP_RUST_NODE=/absolute/path/to/clusterpilot-node CP_NETWORK=/absolute/path/to/clusterpilot-network \
+  CP_LINKS=/absolute/path/to/clusterpilot-links python3 -B tests/network_linux.py
+```
+
+该试验临时建立十个命名空间，先确认管理机分区和换届，再让新设备离线错过撤销。只在测试目标的 `cplab0` 设置限时来源地址过滤，结束销毁命名空间。保存每次冷启动结果、旧地址出现次数、丢弃包计数、对照读数和过期后复测。**脚本跑完不表示旧路由即时消失。** 需检查输出中的 `immediate transport withdrawal` 和[实测结果](../delivery/results.md#linux-私网中的管理同步与退网)，另查旧会话是否终止。
+
+另有两个独立选项，需要 Linux 虚拟机里的 Python 3.12 或更新版本。给 `tests/network_linux.py` 追加 `--warm`，在撤销前建立两条合成 TCP 连接，核对名单保存后和目标应用过滤后的区别。改用 `--follow`，由目标端只读取本机已验签的名单，自主跟进一次变更并回读内核中的地址集合。两种模式都验证旧连接无法继续送入数据、无关连接继续。不要将该测试脚本作为正式防火墙服务部署。
 
 双 NAT 试验需将 [NAT 脚本](../../tests/easytier_nat_lab.py) 一同放在上述两个脚本旁边。测试在独立命名空间内启用两个网关和本地 STUN，不依赖外部服务器。默认用按地址过滤的网关，另有 `port-filter` 和 `port-filter-drop` 两种按端口过滤的条件。若在观察窗口内无法直连，脚本会再次核对经 B 查询并以非零状态退出，注意将中继结果与直连超时分开记录。参考 [双 NAT 的记录](../delivery/archive-trials.md#两个独立-nat-下的-udp-打洞)。
 
@@ -368,12 +414,27 @@ python3 -Bu tests/device_window.py
 
 先查[线上配置与两端回报](contact-order.md)。设置独立的全特性试验构建后执行 `python3 -B tests/easytier_warm_failover.py`，复现[模拟 B 消失后的新采样和同一任务](../delivery/results.md#同一任务跨越中继故障)。只用回环，初始签发者退出，独立 E 只主动连 D，直连恢复阶段显式加入对端。
 
-用户问「关掉香港 B 后，Mac 还能联系东京 C 吗」。[早期窗口](../delivery/results.md#a-和香港同时离线)丢过路由。[增加 F 后](../delivery/results.md#常开-mac-正式发布和双故障复验)，A、B 服务同停且 C 重启，原网在 212.65 秒内的 25 次双端采样均经 D。[后续原网临时读取](../delivery/results.md#p7-原网临时读取)曾成功，最新冷启动窗口未通过。先按[主备连接连续观察](../operations/runbook.md#主备连接连续观察)分别观察原连接是否稳定。正式 Mac 没有读取 C 的业务授权。管理机备份另议。
+用户问「关掉香港 B 后，Mac 还能联系东京 C 吗」。[早期窗口](../delivery/results.md#a-和香港同时离线)丢过路由。[增加 F 后](../delivery/results.md#常开-mac-正式发布和双故障复验)，A、B 服务同停且 C 重启，原网在 212.65 秒内的 25 次双端采样均经 D。[后续原网临时读取](../delivery/results.md#p7-原网临时读取)曾成功，最新冷启动窗口未通过。先按[主备连接连续观察](../operations/runbook.md#主备连接连续观察)分别观察原连接是否稳定。正式 Mac 没有读取 C 的业务授权。多管理机切换和原网恢复[分别验证](../product/roadmap.md#第二和第三阶段还要做什么)。
 
 1. 对照[运行说明](../operations/runbook.md#常驻中继和调用端恢复)核对四台设备、A 上的 E、[Mac 上的 F](../operations/runbook.md#常开-mac-和发布设备名册)与业务基线。Mac 换出口后复查两个入口及[独立物理会话](../operations/runbook.md#mac-独立出口)。共用公网出口时，分别记录设备和实际故障域。用户已同意 D 常驻，暂缓更换登录密码。主机登录凭据仍建议在供应商端轮换，D 不托管正式网络管理密钥或业务凭据。
 2. 在隔离环境复现[设备资格依赖](#在共享中继上复现设备资格依赖)，按[异地纯转发试验](../delivery/results.md#跨地域纯转发接替)重复检查已受信任的 A 如何装载仅含已批准成员公钥、用途和期限的签名清单。核对原 B 的签发与撤权、A 上的确认、清单过期、未更新的发布者及恢复顺序。手工复制旧记录可能恢复已撤销的权限。[独立资格发布者 E](#把资格发布者和转发分开演练)已在本机通过 A、B 同时离线时的冷启动验证。正式 E 和 A 共用主机。F 已独立于 A、B，在用户登录且 Mac 唤醒、D 可达、名单未过期时生效。D 不持原网管理身份。两端隔离试验的独立配对秘密只覆盖这一对设备，不能作为原网多成员签发方案。已另用[设备互验](#独立出口与离线设备通道)验证预配置服务可在双方没有资格发布者时冷启动。
 3. 用户已选低风险读取最长 7 天，见[业务期限](../architecture/system.md#低风险只读的七天上限)。签名清单的 7 天是独立上限。旧身份、现存会话、过期及服务端撤权分别实测。未取得全体信任发布者的可信确认时，明确标出待生效与受影响的范围。
 4. 保持正式授权不变。在[隔离测试](../../tests/retained_contact.py)复现已签名名单、缺失备用连接和恢复后的真实读取，禁止把试验凭据加进正式授权或让原网管理凭据进入 D。分开验证保留 B、失去 B、失去 A 与 B 时的已有会话和冷启动。核对每一端看到的路径、新查询、已接单的任务和唯一产物。确认另有足够的服务容量和独立副本后，再讨论移除 B。整机断网须安排窗口和独立恢复入口。
+
+### 原网冷启动的排查顺序
+
+P7 要验证主入口离线后，成员靠已有身份和备用路径重新建立连接并完成一次新读取。先查[失败的原网窗口](../delivery/results.md#额外一次冷启动窗口)和[后续只读观察](../delivery/results.md#连续观察与交付范围)。此前中断和临时端口许可均已用完。准备阶段可以对照既有记录与隔离复现，不能据此重开正式端口或暂停服务。
+
+| 顺序 | 要对照的事实 | 判断依据 |
+| --- | --- | --- |
+| 1. 依赖 | 哪台机器负责联系、转发、资格发布、发起请求和提供服务 | 记录实际主机与出口。A 上的 E 随 A 退出，常开 Mac 上的 F 和来源共用主机。D 只转发，不能代替发布者 |
+| 2. 连接 | 双方是否都保存了备用候选、能主动连到 D 并保持直接邻居 | 区分配置缺失、连接器未连上、邻居消失和采集缺口。按[连续观察步骤](../operations/runbook.md#主备连接连续观察)对齐两端时间线 |
+| 3. 资格 | F 是否仍在线、持有同一份有效签名清单，实际加载的字段是否相符 | 核对设备代次、有效期、本机公钥与发布进程，不能用转发端可达推断成员已获准 |
+| 4. 路径 | 来源和目标能否对同一条直连或中继路径连续确认 | 记录客户端重启、首次看到邻居、双端确认与路径变化。单端可见时保留原始现象 |
+| 5. 调用 | 两端是否取得同一请求 ID 和本次目标采样 | [读取判据](../../tests/retained_path.py)区分发送前连接失败、送达未知、权限拒绝和新读成功。送达未知不自动重派。调用后再核对双端路径 |
+| 6. 恢复 | 正式服务、日常代理、授权和只读基线是否恢复 | 核对临时规则、身份、进程和定时保护已清理，保留失败记录与恢复时间 |
+
+在获准的新窗口内依次记录正常基线、A 和 B 相关服务停用后的已有路径、目标和来源分别冷启动后的新读。真实整机掉电要单列。保留正式 B/observer → C 的授权。Mac 只能按当次获准范围读取独立临时样本。到达恢复时限或原业务异常即恢复，不为取得成功样本延长窗口。隔离网成绩不能替代原网 P7。
 
 ## 进入真机前
 
@@ -383,4 +444,4 @@ python3 -Bu tests/device_window.py
 
 ## 交接
 
-按 [节点互调验收](../delivery/acceptance.md#节点互调验收) 逐项填写。A 主服务停用期间的真机只读调用已有证据。[异地普通设备实测](#异地普通设备实测) 已覆盖同一台 Mac 上的双联系点。[分机中继](#分机中继与跨地域产物交接) 已验证替代点与目标共用宿主。[异地验签与双向切换](#异地验签与双向切换) 另测了独立 Mac 通过试验 SSH 承接中继。[土耳其独立中继](../delivery/archive-releases.md#土耳其独立中继与迟到拒绝) 已验证不经 SSH 的临时数据路径。[正式网常驻转发](../delivery/results.md#土耳其常驻中继与正式换路)已验证 B、C 双端经 D 后恢复直连。[正式 E 已运行](../delivery/results.md#a-备用资格发布和-web6)。下一步按[准备顺序](#正式备用联系点的准备顺序)验证正式成员冷启动、过期及跨点撤权。
+按 [节点互调验收](../delivery/acceptance.md#节点互调验收) 逐项填写。A 主服务停用期间的真机只读调用已有证据。[异地普通设备实测](#异地普通设备实测) 已覆盖同一台 Mac 上的双联系点。[分机中继](#分机中继与跨地域产物交接) 已验证替代点与目标共用宿主。[异地验签与双向切换](#异地验签与双向切换) 另测了独立 Mac 通过试验 SSH 承接中继。[土耳其独立中继](../delivery/archive-releases.md#土耳其独立中继与迟到拒绝) 已验证不经 SSH 的临时数据路径。[正式网常驻转发](../delivery/results.md#土耳其常驻中继与正式换路)已验证 B、C 双端经 D 后恢复直连。[正式 E 已运行](../delivery/results.md#a-备用资格发布和-web6)。下一步按[四项工作](../product/roadmap.md#第二和第三阶段还要做什么)安排跨物理机临时验证。核对原网时先读[冷启动排查顺序](#原网冷启动的排查顺序)。

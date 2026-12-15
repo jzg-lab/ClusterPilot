@@ -1,58 +1,89 @@
-# ClusterPilot
+![ClusterPilot — 服务器和 Mac 可以直连，必要时通过中继转发](docs/network/figures/clusterpilot.svg)
 
-开发 Agent 从这里接手。ClusterPilot 把家里、办公室和云上的设备接入同一张 EasyTier 私网。用户从「用户展示与交互页」了解自己有哪些资源、谁能使用、关掉一台机器会影响什么。获准的 Agent 按名字找到服务，调用工具并核对结果。先满足个人的跨设备工作，再承载一人公司（OPC）的多个客户项目和团队协作。维护本仓库请遵循 [开发约定](AGENTS.md)。
+**ClusterPilot 把自己的服务器和 Mac 连成一张私网。** 你决定哪些设备可以加入、哪几台负责审批。成员通过 EasyTier 优先直连，必要时经中继转发。两端都能查到对方的身份和这次连接实际走的路径。
 
-## 项目文档
+[**中文安装指南**](docs/operations/node-install.md) · [**English quick start**](docs/operations/quickstart-en.md) · [GitHub Release](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12) · [网络架构](docs/network/network-layer.md) · [开发路线](docs/product/roadmap.md)
 
-**项目文档统一放在 `docs/` 下，按主题分目录。** 新文档和配图放进对应目录，在下表注明何时阅读。根目录保留本页和[开发约定](AGENTS.md)。
+## 下载节点试用版
 
-接手项目先看[当前进度](#当前进度)和[下一步](#下一步)。下文命令默认从仓库根目录运行。
+**Node 0.1.0 Preview 12** 适合在两台测试设备上独立建网。安装包内有命令行工具 `cpilot`、Rust 网络程序、EasyTier 2.6.4、中文手册和签名清单。无需编译、模型账号或已有管理服务器。网页与 Pi 单独部署。
 
-| 分类 | 何时阅读 |
-| --- | --- |
-| 产品与规划 · `docs/product/` | 用[项目愿景](docs/product/vision.md)确认目标，按[开发路线](docs/product/roadmap.md)排优先级。规划客户隔离、人员委派和业务恢复时看[一人公司与团队](docs/product/company-operations.md) |
-| 前端 · `docs/frontend/` | 设计[用户展示与交互页](docs/frontend/user-experience.md)和[三个关键画面](docs/frontend/implementation.md#三个关键画面)。维护已上线的页面、配置 Pi 或运行离线演示时看[使用与维护](docs/frontend/current-page.md#现行页面) |
-| 系统架构 · `docs/architecture/` | 查[组件分工与权限边界](docs/architecture/system.md)、[上游设计参考](docs/architecture/references.md)，或验证 [Go 与 Rust 迁移及回退](docs/architecture/go-rust.md) |
-| 网络与节点 · `docs/network/` | 按[节点互调试点](docs/network/peer-trial.md)验证直连、中继和独立调用。在用户展示与交互页接入[主备设置与退网预演](docs/network/contact-order.md)。关机或退网前看[节点移除与故障隔离](docs/network/member-lifecycle.md) |
-| 部署与运维 · `docs/operations/` | 按[现行运行说明](docs/operations/runbook.md)核对域名入口、版本、服务部署、新机接入和回退 |
-| 交付与验收 · `docs/delivery/` | 从 [MVP 方案](docs/delivery/mvp.md)确认交付范围，按[验收标准](docs/delivery/acceptance.md)设计测试，到[当前验证结果](docs/delivery/results.md)核对进度与缺口 |
+| 你的设备 | 预编译安装包 | 运行方式 |
+| --- | --- | --- |
+| Linux · x86_64 | [下载 linux-amd64](https://github.com/jzg-lab/ClusterPilot/releases/download/node-v0.1.0-preview.12/ClusterPilot-Node-linux-amd64-12.tar.gz) | 普通用户可试用，可生成 systemd 服务 |
+| macOS · Apple Silicon | [下载 darwin-arm64](https://github.com/jzg-lab/ClusterPilot/releases/download/node-v0.1.0-preview.12/ClusterPilot-Node-darwin-arm64-12.tar.gz) | 可生成 LaunchAgent，尚未做 Apple 公证 |
 
-### 按前端任务选文档
+[整包 SHA-256](deploy/node/releases/12/SHA256SUMS) · [发行公钥指纹](deploy/node/releases/12/RELEASE-PIN.txt) · [随包中文手册](deploy/node/GUIDE.txt) · [验收记录](docs/delivery/results.md#公开归档复核)
 
-- 画场景时看[视觉与灯光](docs/frontend/visual-design.md)，做可展开的模型时看[设备库与交付规范](docs/frontend/device-library.md)。
-- 实现设备选择、项目排序和返回时看[空间交互](docs/frontend/spatial-interaction.md)。接入目录和请求时看[数据模型](docs/frontend/data-model.md)与[组件分工](docs/frontend/frontend-architecture.md)。
-- 体验离线空间示例、改名、设备摆放和跨客户模拟时看[空间交互样例](docs/frontend/implementation.md#空间交互样例)。安排后续工作、复现异常和记录性能时看[实施计划](docs/frontend/implementation.md)。
+### 第一次让两台设备互认
 
-### 复查历史证据
+1. **各装一次。** 在两端按[下载和安装](docs/operations/node-install.md#下载和安装)核对来源、校验归档并运行安装命令。`doctor` 应显示版本 12 和 `bundle_verified: true`。
+2. **首台建网。** 选一个不冲突的私有网段，以及第二台能访问的 TCP 联系地址。执行 `create` 和 `start`，保存网络身份和所有者资料。
+3. **第二台申请。** 用 `join` 生成申请。首台核对指纹后批准，第二台接收签名记录。完整命令见[两台机器互认](docs/operations/node-install.md#让两台机器互认)。
+4. **分别验收。** 两台都执行 `verify`，确认 `connected`、同一版成员记录和一致的路径。入网后，文件、终端和项目读取仍需各自的授权。
 
-按问题选择[发布与异地验证](docs/delivery/archive-releases.md)、[本地与隔离验证](docs/delivery/archive-trials.md)或[原两轮 MVP](docs/delivery/archive-original.md)。发布前统一核对[正式版本](docs/operations/runbook.md#常驻中继和调用端恢复)。
+> [!IMPORTANT]
+> 试用版只用于新建隔离网络。首台默认兼任管理机、联系点和资格发布者。只有一台时，它离线会影响新成员加入和冷启动。网络发布有效期最长 7 天，建议第 5 天由管理机执行 `renew`。[升级、回退和退出](docs/operations/node-install.md#升级与退出时保护什么)需单独核对设备身份和服务权限。
 
-## 常用入口
+## 你可以怎样管理这张网
 
-- [用户展示与交互页 · 地球预览](https://cluster.aglearn.ai/) · [设备管理](https://cluster.aglearn.ai/?view=devices) · [首次登录与常用操作](docs/frontend/current-page.md#快速上手)
-- [运行本地回归](docs/network/peer-trial.md#一次跑完本地回归) · [核对第三阶段源码与回归](docs/delivery/results.md#第三阶段源码和回归) · [构建前端离线演示](docs/frontend/current-page.md#本地构建与演示)
-- 修改文档后，在仓库根目录运行 [`python3 -B scripts/check_docs.py`](scripts/check_docs.py) 检查分类索引、相对链接和标题锚点。
+- **自己选管理机。** 服务器或终端都可以担任。任一管理机受理一次批准，管理组自动核对。三台需要两台确认，两台需要两台确认。离线成员恢复联系后补齐签名记录。
+- **看清当前连接。** `discovery` 检查联系点和路由，`verify` 核对双方身份与路径。目标可以临时允许一台指定设备读取固定样本，两端用同一个请求编号核对结果。
+- **逐台维护。** 支持签名升级、回退、修复、换址和同名换机。移除设备前先交接它的职责。卸载程序保留私有状态，撤权还要在其余设备上复查。
 
-## 已定方向
+[网络层说明](docs/network/network-layer.md)区分管理机、资格发布者、联系点与中继。[连接排查表](docs/operations/node-install.md#连不上时按哪一层查)解释为什么本机已启动，另一端仍可能连不上。
 
-**集中管理，分布式执行。** 管理机 A 负责成员、授权和记录汇总。来源节点按已知服务位置发起请求，目标节点在本机验权和执行。EasyTier 优先直连，无法直连时经可用中继转发。只要原授权仍有效、服务和路径可用，A 离线后成员仍能发起新调用。低风险只读授权从 A 最近一次签发且已被目标接受的确认起最多继续 7 天。新增设备和授权等 A 恢复。管理节点备份与接管留待以后。
+<details>
+<summary><strong>查看用户展示与交互页的模拟地球</strong></summary>
 
-**任一普通服务器或 Mac 都能退出。** 无关工作继续，不取消、不重复执行。移除前验证备用路径、服务容量和数据交接。突然失去唯一副本时，单独报告和处理受影响的工作。详见 [节点移除方案](docs/network/member-lifecycle.md) 和 [移除预演示意图](docs/frontend/user-experience.md#3d-资源视图)。
+独立部署的[用户展示与交互页](docs/frontend/current-page.md)用地球展示设备和路径。下图使用模拟数据。节点试用包只提供命令行入口。
+
+![模拟地球上的两处设备和示例连接](docs/frontend/figures/web-desktop-globe-2026-12-14.png)
+
+</details>
 
 ## 当前进度
 
-| 进度 | 接手时可以依赖什么 |
-| --- | --- |
-| 已上线 | [B、C、Mac 的 Rust 目标和 A 的新版页面](docs/delivery/archive-releases.md#2026-12-13-只读服务与跨地域互调)，以及 [浏览器免登录与通行密钥](docs/delivery/archive-releases.md#受信任浏览器和通行密钥)。A 暂停主服务期间，已验证 B 重启本机调用端后读取 C。另用 [B 临时本地模型](docs/delivery/archive-releases.md#香港本地模型与独立调用) 选择动作并发起新请求。可按线程、架构、内存及磁盘余额筛选设备。执行服务仍独立处理新机引导 |
-| 网络与权限 | [常开 Mac 备用发布已上线](docs/delivery/results.md#常开-mac-正式发布和双故障复验)。A 与香港 B 同停，东京重启后与 Mac 经土耳其 D 的原网路径有连续观察记录。[后续临时读取](docs/delivery/results.md#p7-原网临时读取)经 D 成功过，最新东京冷启动未通过。正式授权不变。D 只转发，退网仍只可预演 |
-| 隔离验证 | [第三阶段 M1–M5](docs/delivery/results.md#第三阶段逐台退出和任务交接)覆盖五种角色计划和突然退出、来源离线后换入口、无 A 换中继、东京到香港固定任务交接、旧端重启和单节点回退。另见[异地直连](docs/delivery/archive-releases.md#异地普通成员与双联系点)、[两层 NAT](docs/delivery/archive-trials.md#两个独立-nat-下的-udp-打洞)和[分步撤权](docs/delivery/results.md#分步撤权与旧身份返回) |
+| 范围 | 已验证 | 仍需验证 |
+| --- | --- | --- |
+| 基础互调 | [两地节点独立只读调用](docs/delivery/archive-releases.md#2026-12-13-只读服务与跨地域互调) | 更多业务动作需单独授权 |
+| 分布式网络 | [双平台安装与维护](docs/delivery/results.md#独立节点包验收)、[多管理机同步](docs/delivery/results.md#多管理机与全网同步) | 两台实体设备的试验借用了维护通道。还要验证独立出口和[正式网冷启动](docs/delivery/results.md#额外一次冷启动窗口) |
+| 退出与隔离 | [固定样本交接](docs/delivery/results.md#第三阶段逐台退出和任务交接)、隔离网换址和撤权 | [旧连接仍可能继续传输](docs/delivery/results.md#发布点实际加载与已建立连接)，要复验独立主机换角色与旧机返回 |
+| 项目、资源和 Agent | 现有只读查询与演示 | 真实项目迁移、客户隔离和多人协作仍在规划 |
 
 ## 下一步
 
-**当前优先级是第 2、3 阶段。** 按[四组剩余工作](docs/product/roadmap.md#第二和第三阶段还要做什么)先让新设备在服务运行时获批加入，再依次轮换角色、验证冷启动、复验自由退出与隔离。[本机随机身份验证](docs/delivery/results.md#通用节点与换路回归)已覆盖先获批后上线和运行中追加成员。正式管理流程尚未接入新名册。线上仍使用原 v1 名单，保留正式权限和 D 纯转发。[P7 正式网冷启动](docs/delivery/results.md#额外一次冷启动窗口)未通过。[M1–M5](docs/delivery/results.md#第三阶段逐台退出和任务交接)已通过固定样本，正式退网仍限[只读复核](docs/network/contact-order.md#复核刚才的预演)。前端会话负责 P9。第 4 阶段新增真实项目能力暂缓。
+第 2、3 阶段仍在验证。先复现偶发冷启动超时，在独立主机上逐台换角色，验证旧连接撤权时其他请求仍能完成。最后由所有者指定正式管理机，按[切换与回退条件](docs/delivery/acceptance.md#多管理机正式切换)迁移。[四项工作的优先级](docs/product/roadmap.md#第二和第三阶段还要做什么)和[逐项证据](docs/delivery/results.md#第二三阶段逐项核对)可供接手时核对。
 
-**前端入口。** 登录后默认打开地球，设备和项目为模拟样本。左上角「设备管理」进入真实目录。按[世界 → 节点 → 空间或项目](docs/frontend/implementation.md#三个关键画面)评审层级、地球 360 度旋转、落地服务器和视觉方向。维护现行版本从[页面操作](docs/frontend/current-page.md#现行页面)开始，部署和回退见[运行说明](docs/operations/runbook.md)。
+## 项目文档
 
-**网络回归。** 准备 Rust、Go、Python、Node.js 22.18 及以上、OpenSSL 和官方 EasyTier。按[单独验证后端和网络](docs/network/peer-trial.md#单独验证后端和网络)安装 `pi`、`ui` 的测试依赖，设置 `EASYTIER_BIN` 并运行 `bash scripts/check_local.sh --network`。任务交接测试会生成临时预览输入，无需浏览器，不修改线上页面或访问正式网。
+开发 Agent 从[开发约定](AGENTS.md)、[本次网络修改](docs/delivery/results.md#本次网络修改的交接范围)和[Git 交接范围](docs/delivery/results.md#git-交接范围)开始。正式网仍沿用原管理入口。公开节点试用包与现有部署的区别见[哪些已经在用](docs/network/network-layer.md#哪些已经在用)。
 
-**本地复现。** 先核对[Git 交接范围](docs/delivery/results.md#git-交接范围)与[地球首页发布说明](docs/operations/runbook.md#地球首页的静态更新)，再按[常用入口](#常用入口)安装依赖和回归。正式网关沿用 web11，仓库里较新的后端源码单独验证。
+| 要做的事 | 从这里开始 |
+| --- | --- |
+| 确认产品范围和优先级 | [项目愿景](docs/product/vision.md) · [开发路线](docs/product/roadmap.md) · [一人公司与团队](docs/product/company-operations.md) |
+| 确认权限和组件职责 | [系统架构](docs/architecture/system.md) · [Go 与 Rust 分工](docs/architecture/go-rust.md) · [上游设计参考](docs/architecture/references.md) |
+| 接入、换路、退网 | [网络层](docs/network/network-layer.md) · [节点互调试点](docs/network/peer-trial.md) · [主备设置与退网预演](docs/network/contact-order.md) · [移除与隔离](docs/network/member-lifecycle.md) |
+| 安装、升级、排障 | [节点维护与构建](docs/operations/node-install.md) · [English quick start](docs/operations/quickstart-en.md) · [原部署运行说明](docs/operations/runbook.md) |
+| 确认交付和验收 | [MVP 方案](docs/delivery/mvp.md) · [验收标准](docs/delivery/acceptance.md) · [当前验证结果](docs/delivery/results.md) |
+| 复查历史试验 | [发布与异地验证](docs/delivery/archive-releases.md) · [本地与隔离验证](docs/delivery/archive-trials.md) · [原两轮 MVP](docs/delivery/archive-original.md) |
+
+### 按前端任务选文档
+
+- 维护[用户展示与交互页](docs/frontend/user-experience.md)时，先核对[现行页面与操作](docs/frontend/current-page.md)及[实施计划](docs/frontend/implementation.md)。
+- 设计场景或设备时看[视觉与灯光](docs/frontend/visual-design.md)、[设备库与交付规范](docs/frontend/device-library.md)和[空间交互](docs/frontend/spatial-interaction.md)。
+- 接入真实目录与请求时核对[数据模型](docs/frontend/data-model.md)和[前端组件分工](docs/frontend/frontend-architecture.md)。
+
+### 本地复验
+
+在仓库根目录按[网络回归准备](docs/network/peer-trial.md#单独验证后端和网络)配置工具链、依赖及 `EASYTIER_BIN`。只检查文档时执行第一行即可。
+
+```sh
+python3 -B scripts/check_docs.py
+go test -race ./deploy/node ./cmd/cpilot
+bash scripts/check_local.sh --network
+```
+
+[含页面的完整回归](docs/network/peer-trial.md#一次跑完本地回归) · [独立节点包黑盒测试](docs/operations/node-install.md#怎样复验) · [构建下一版](docs/operations/node-install.md#维护者怎样构建下一版)
+
+包内使用未修改的 [EasyTier 2.6.4](https://github.com/EasyTier/EasyTier/releases/tag/v2.6.4)。[对应源码](https://github.com/EasyTier/EasyTier/archive/refs/tags/v2.6.4.tar.gz)及 [EasyTier 许可](deploy/node/EasyTier.LICENSE)也在包内 `NOTICE.txt` 中注明。

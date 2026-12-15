@@ -116,6 +116,9 @@ func run() error {
 		return errors.New("owner credential unavailable")
 	}
 	gate := newGateway(localUI, secret)
+	// Optional comparison channel, independent of the live v1 pilot.
+	gate.roster = loadRoster("/etc/clusterpilot/roster-pin.json",
+		"/var/lib/clusterpilot-web/roster-state.json", "/etc/clusterpilot/roster-next.signed")
 	registry := "/etc/clusterpilot/links-registry.json"
 	if _, statErr := os.Lstat(registry); !errors.Is(statErr, os.ErrNotExist) {
 		// A problem with link management must not take down login or queries.

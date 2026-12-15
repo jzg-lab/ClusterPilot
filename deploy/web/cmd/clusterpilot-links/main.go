@@ -39,8 +39,12 @@ func post(path string, src, dst any) bool {
 		return false
 	}
 	defer res.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(res.Body, 1025))
-	return err == nil && res.StatusCode == 200 && len(data) <= 1024 && mesh.Decode(data, dst) == nil
+	limit, decode := int64(1024), mesh.Decode
+	if path == mesh.RosterEndpoint {
+		limit, decode = mesh.RosterLimit, mesh.DecodeRoster
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	return err == nil && res.StatusCode == 200 && int64(len(data)) <= limit && decode(data, dst) == nil
 }
 
 type send func(string, any, any) bool
@@ -60,8 +64,11 @@ func syncOrder(r mesh.Report, key ed25519.PrivateKey, exchange send, save func(m
 }
 
 func readPrivate(file string) ([]byte, error) {
+	return readBoundedPrivate(file, 2048)
+}
+func readBoundedPrivate(file string, limit int64) ([]byte, error) {
 	fi, err := os.Lstat(file)
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > 2048 {
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > limit {
 		return nil, unavailable
 	}
 	// systemd 257 may expose the read-only endpoint inventory via a
@@ -90,6 +97,9 @@ func savePolicy(p mesh.Policy) error {
 		return unavailable
 	}
 	raw, _ := json.Marshal(p)
+	return saveLocal("order.json", raw)
+}
+func saveLocal(file string, raw []byte) error {
 	dir, err := os.Open(".")
 	if err != nil {
 		return err
@@ -109,13 +119,24 @@ func savePolicy(p mesh.Policy) error {
 	if err != nil {
 		return err
 	}
-	if err = os.Rename(tmp.Name(), "order.json"); err != nil {
+	if err = os.Rename(tmp.Name(), file); err != nil {
 		return err
 	}
 	return dir.Sync()
 }
 
 func run(args []string) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case "roster-bootstrap", "roster-propose":
+			return proposeRoster(args, os.Stdin, os.Stdout)
+		case "roster-prepare", "roster-sync", "roster-local", "roster-inspect", "roster-compare":
+			return localRoster(args, post, os.Stdout)
+		}
+	}
+	if len(args) == 1 && (args[0] == "member-keygen" || args[0] == "member-public") {
+		return memberKey(args[0] == "member-keygen", os.Stdout)
+	}
 	if len(args) == 1 && args[0] == "proof" {
 		return proof()
 	}

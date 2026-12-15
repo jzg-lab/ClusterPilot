@@ -83,6 +83,44 @@ func (h harness) packet(id string, at time.Time) mesh.Packet {
 
 const switchOrder = `{"primary":"D","standby":"B","revision":1}`
 
+func TestRouteDuringPolicyChange(t *testing.T) {
+	h := makeNet(t)
+	n, now := h.g.network, time.Now()
+	current := mesh.Initial()
+	newOrder := mesh.Policy{Primary: "D", Standby: "B", Revision: 2}
+	publish := func(id string, p mesh.Policy, offset int) {
+		t.Helper()
+		r := h.packet(id, now.Add(time.Duration(offset)*time.Millisecond)).Report
+		r.Policy = p
+		if _, ok := n.receive(r.Sign(h.keys[id]), now); !ok {
+			t.Fatal(id)
+		}
+	}
+	check := func(expect string) {
+		t.Helper()
+		for _, path := range n.view(now).Paths {
+			if path.From == "A" && path.To == "C" {
+				if path.Via != expect {
+					t.Errorf("expected %s, got %s", expect, path.Via)
+				}
+				return
+			}
+		}
+		t.Fatal("pair absent")
+	}
+	publish("C", current, 0)
+	publish("A", current, 0)
+	check("direct")
+	h.call(t, editPath, switchOrder, h.login, origin, 200)
+	check("unknown")
+	publish("C", newOrder, 1)
+	check("unknown")
+	publish("A", newOrder, 1)
+	check("direct")
+	publish("C", mesh.Policy{Primary: "B", Standby: "D", Revision: 2}, 2)
+	check("unknown")
+}
+
 func TestNetworkAccessAndDecisions(t *testing.T) {
 	h := makeNet(t)
 	for _, path := range []string{statusPath, editPath, previewPath} {

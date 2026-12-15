@@ -102,6 +102,7 @@ type connector struct {
 	Status *int `json:"status"`
 }
 type peer struct {
+	ID   string `json:"id"`
 	IP   string `json:"ipv4"`
 	Name string `json:"hostname"`
 	Cost string `json:"cost"`
@@ -130,8 +131,12 @@ func links(cli rpc, contacts map[string]string) (map[string]string, bool) {
 				id = k
 			}
 		}
-		if id == "" || result[id] != "missing" || row.Status == nil {
+		if id == "" {
 			return nil, false
+		}
+		if result[id] != "missing" || row.Status == nil {
+			result[id] = "unknown"
+			continue
 		}
 		result[id] = "down"
 		if *row.Status == 0 {
@@ -139,6 +144,14 @@ func links(cli rpc, contacts map[string]string) (map[string]string, bool) {
 		}
 	}
 	return result, true
+}
+
+func sameOverlayAddress(candidate, expected string) bool {
+	if addr, err := netip.ParseAddr(candidate); err == nil {
+		return addr.Is4() && addr.String() == expected
+	}
+	prefix, err := netip.ParsePrefix(candidate)
+	return err == nil && prefix.Addr().Is4() && prefix.Addr().String() == expected
 }
 
 func (inv inventory) peers(cli rpc, role string) (map[string]peer, bool) {
@@ -160,7 +173,7 @@ func (inv inventory) peers(cli rpc, role string) (map[string]peer, bool) {
 			}
 		}
 		for k, ip := range inv.ips {
-			if p.IP == ip {
+			if sameOverlayAddress(p.IP, ip) {
 				id = k
 			}
 		}
@@ -169,7 +182,10 @@ func (inv inventory) peers(cli rpc, role string) (map[string]peer, bool) {
 		}
 		if id != "" {
 			if _, found := result[id]; found {
-				return nil, false
+				// Retain an ambiguous entry so that its absence cannot be
+				// inferred. A conflict on our own ID still fails the whole read.
+				result[id] = peer{}
+				continue
 			}
 			result[id] = p
 		}
@@ -191,7 +207,10 @@ func (inv inventory) routes(cli rpc, r *mesh.Report, known map[string]peer) {
 			continue
 		}
 		if _, ok := table[ip]; ok {
-			return
+			// A stale route during replacement invalidates this destination
+			// only. Do not discard observations of independent paths.
+			table[ip] = hop{}
+			continue
 		}
 		table[ip] = h
 	}
@@ -231,10 +250,11 @@ func observe(role string, policy mesh.Policy, contacts, ips map[string]string, c
 
 func observeWithPhysical(role string, policy mesh.Policy, contacts, ips map[string]string, cli rpc, repair, physical bool) mesh.Report {
 	inv := inventory{mesh.Pilot(), ips, map[string]string{"D": "PublicServer_CP-D"}}
-	return inv.observe(role, policy, contacts, cli, repair, physical)
+	r, _ := inv.observe(role, policy, contacts, cli, repair, physical)
+	return r
 }
 
-func (inv inventory) observe(role string, policy mesh.Policy, contacts map[string]string, cli rpc, repair, physical bool) mesh.Report {
+func (inv inventory) observe(role string, policy mesh.Policy, contacts map[string]string, cli rpc, repair, physical bool) (mesh.Report, map[string]peer) {
 	t := inv.topology
 	r := mesh.Report{Node: role, Policy: policy, Links: map[string]string{}, Paths: map[string]string{}}
 	expected := 0
@@ -253,18 +273,19 @@ func (inv inventory) observe(role string, policy mesh.Policy, contacts map[strin
 	}
 	if !t.Allows(policy) || !t.Member(role) || !inv.valid() || len(contacts) != expected ||
 		(!t.IsPilot() && (repair || physical)) {
-		return r
+		return r, nil
 	}
 	if expected == 2 && contacts[policy.Primary] == contacts[policy.Standby] {
-		return r
+		return r, nil
 	}
 	for _, k := range []string{policy.Primary, policy.Standby} {
 		if k != role && contacts[k] == "" {
-			return r
+			return r, nil
 		}
 	}
-	if _, ok := inv.peers(cli, role); !ok {
-		return r
+	initial, ok := inv.peers(cli, role)
+	if !ok {
+		return r, nil
 	}
 	targets := map[string]string{}
 	for k, v := range contacts {
@@ -272,7 +293,7 @@ func (inv inventory) observe(role string, policy mesh.Policy, contacts map[strin
 	}
 	if physical {
 		if role != "Mac" {
-			return r
+			return r, nil
 		}
 		for k, v := range sockets {
 			targets["physical-"+k] = "tcp://" + v
@@ -280,19 +301,22 @@ func (inv inventory) observe(role string, policy mesh.Policy, contacts map[strin
 	}
 	states, ok := links(cli, targets)
 	if !ok {
-		return r
+		return r, nil
 	}
 
 	// Both contacts stay warm. Repair in approved order; do not wait for a
 	// failed primary to come up, stop a session or alter the network file.
 	if repair {
 		for _, k := range []string{policy.Primary, policy.Standby} {
+			if p, exists := initial[k]; exists && p == (peer{}) {
+				continue
+			}
 			for _, which := range []string{"physical-" + k, k} {
 				if states[which] == "missing" && (which == k || listening[k].Load()) {
 					cli(nil, "connector", "add", targets[which])
 					states, ok = links(cli, targets)
 					if !ok {
-						return r
+						return r, nil
 					}
 				}
 			}
@@ -300,7 +324,19 @@ func (inv inventory) observe(role string, policy mesh.Policy, contacts map[strin
 	}
 	live, ok := inv.peers(cli, role)
 	if !ok {
-		return r
+		return r, nil
+	}
+	// A read-only roster sample cannot span two different peer identities.
+	// Preserve evidence for unaffected destinations.
+	if !t.IsPilot() {
+		points := t.Contacts()
+		for _, id := range append(t.Members(), points[:]...) {
+			before, had := initial[id]
+			after, has := live[id]
+			if had != has || before != after {
+				live[id] = peer{}
+			}
+		}
 	}
 	for id := range contacts {
 		v := states[id]
@@ -309,7 +345,9 @@ func (inv inventory) observe(role string, policy mesh.Policy, contacts map[strin
 			if repair && !listening[id].Load() {
 				alt = "missing"
 			}
-			if alt == "up" || v == "missing" {
+			if v == "unknown" || alt == "unknown" {
+				v = "unknown"
+			} else if alt == "up" || v == "missing" {
 				v = alt
 			}
 		}
@@ -319,7 +357,7 @@ func (inv inventory) observe(role string, policy mesh.Policy, contacts map[strin
 		r.Links[id] = v
 	}
 	inv.routes(cli, &r, live)
-	return r
+	return r, live
 }
 
 func printReport(r mesh.Report) {

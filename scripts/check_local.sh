@@ -50,6 +50,7 @@ cargo build --locked --manifest-path node-rs/Cargo.toml --target-dir "$LAB_DIR" 
 export CP_RUST_NODE="$LAB_DIR/debug/clusterpilot-node"
 export CP_MEMBERSHIP="$LAB_DIR/debug/clusterpilot-membership"
 export CP_DEVICE="$LAB_DIR/debug/clusterpilot-device"
+export CP_NETWORK="$LAB_DIR/debug/clusterpilot-network"
 python3 -B tests/admission_renewal.py
 python3 -B tests/device_release_test.py
 python3 -B tests/preview_handoff.py
@@ -69,8 +70,13 @@ if [[ "${1:-}" == --mesh || "${1:-}" == --network ]]; then
   python3 -B tests/easytier_contact.py
   python3 -B tests/easytier_retirement.py
   if [[ "${1:-}" == --network ]]; then
+    export CP_LINKS="$LAB_DIR/clusterpilot-links"
+    (cd deploy/web && go build -o "$CP_LINKS" ./cmd/clusterpilot-links)
+    python3 -B tests/network_managers.py
+    python3 -B tests/easytier_network.py
     python3 -B tests/easytier_rotation.py
     python3 -B tests/easytier_rotation.py --live-enrollment
+    python3 -B tests/easytier_replacement.py
     python3 -B tests/easytier_retirement.py --warm
     python3 -B tests/easytier_independent.py
     (cd deploy/web && CP_PUBLISHER_LAB=1 go test -race -count=1 -run TestRealPublisherOffline ./cmd/clusterpilot-publisher)

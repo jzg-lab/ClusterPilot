@@ -91,7 +91,7 @@ func TestPhysicalContactInventory(t *testing.T) {
 	}
 	put(c.contacts()["B"], 1)
 	put(c.contacts()["D"], 1)
-	peers := []peer{{addresses["Mac"], "me", "Local"}, {addresses["B"], "b", "p2p"}, {"", "PublicServer_CP-D", "p2p"}}
+	peers := []peer{{"", addresses["Mac"], "me", "Local"}, {"", addresses["B"], "b", "p2p"}, {"", "", "PublicServer_CP-D", "p2p"}}
 	rpc := func(dst any, args ...string) bool {
 		switch args[0] {
 		case "connector":

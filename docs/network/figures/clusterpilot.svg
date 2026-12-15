@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1240" height="316" viewBox="0 0 1240 316" role="img" aria-labelledby="title desc">
+  <title id="title">ClusterPilot</title>
+  <desc id="desc">A server and a laptop can communicate directly, or through a relay if needed.</desc>
+  <defs>
+    <linearGradient id="paper" x2="1" y2=".38">
+      <stop stop-color="#faf6ef"/><stop offset=".62" stop-color="#fffaf5"/><stop offset="1" stop-color="#faeee0"/>
+    </linearGradient>
+    <linearGradient id="metal" x2=".95" y2=".3">
+      <stop stop-color="#fffdf7"/><stop offset="1" stop-color="#e6d9cd"/>
+    </linearGradient>
+    <linearGradient id="side" x2=".6" y2="1">
+      <stop stop-color="#d9c7b5"/><stop offset="1" stop-color="#b39e89"/>
+    </linearGradient>
+    <linearGradient id="panel" x2=".2" y2="1">
+      <stop stop-color="#534c43"/><stop offset="1" stop-color="#2a2826"/>
+    </linearGradient>
+    <radialGradient id="shadow">
+      <stop stop-color="#a5774c" stop-opacity=".35"/><stop offset="1" stop-color="#a5774c" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="92" height="46" patternUnits="userSpaceOnUse">
+      <path d="M0 0 92 46M92 0 0 46" stroke="#bc926a" opacity=".18" fill="none"/>
+      <circle cx="46" cy="23" r="1.8" fill="#d0aa86" opacity=".5"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".46" stop-color="#fff"/>
+    </linearGradient>
+    <mask id="faded"><path d="M504 0h736v316H504z" fill="url(#fade)"/></mask>
+    <g id="server" stroke-linejoin="round" stroke-width="1.2">
+      <path d="M-45 0 5 24V4L-45-20Z" fill="url(#metal)" stroke="#d8c9bc"/>
+      <path d="M5 24 45 4v-20L5 4Z" fill="url(#side)" stroke="#c6b3a5"/>
+      <path d="M-45-20-5-40 45-16 5 4Z" fill="#fffdf8" stroke="#e6dbd0"/>
+      <path d="M-39-12-17-1M-39-8-17 3" stroke="#766659" stroke-width="2.5" stroke-linecap="round"/>
+      <ellipse cx="-5" cy="9" rx="2.8" ry="3.3" fill="#10957e"/>
+    </g>
+    <g id="plinth">
+      <ellipse cy="14" rx="101" ry="32" fill="url(#shadow)"/>
+      <ellipse rx="75" ry="32" cy="6" fill="#d3bda5"/>
+      <ellipse rx="75" ry="32" fill="#fffcf6" stroke="#e0cbb8"/>
+      <ellipse rx="68" ry="27" fill="#faf2e7" stroke="#edddce"/>
+    </g>
+  </defs>
+  <rect width="1240" height="316" rx="24" fill="url(#paper)"/>
+  <rect x="504" width="736" height="316" rx="24" fill="url(#grid)" mask="url(#faded)"/>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif">
+    <g fill="#f37025">
+      <path d="m67 116 35-18 35 18-35 18z"/>
+      <path d="m67 132 9-5 26 13 26-13 9 5-35 18z"/>
+      <path d="m67 148 9-5 26 13 26-13 9 5-35 18z"/>
+    </g>
+    <text x="155" y="158" fill="#29251f" font-size="75" font-weight="750" letter-spacing="-3.5">ClusterPilot</text>
+    <text x="67" y="216" fill="#6b594b" font-size="26" letter-spacing="-.15">A private mesh for your servers and Macs</text>
+    <path d="M679 209 888 91 1100 209" fill="none" stroke="#d6833f" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 9"/>
+    <path d="M692 209H1100" stroke="#188871" stroke-width="4" stroke-linecap="round"/>
+    <g fill="#fffaf4" stroke="#188871" stroke-width="3">
+      <circle cx="787" cy="209" r="5.5"/><circle cx="994" cy="209" r="5.5"/>
+    </g>
+    <g font-size="17" font-weight="700" letter-spacing="2.8" text-anchor="middle">
+      <text x="890" y="239" fill="#186c5b">DIRECT</text>
+      <text x="890" y="151" fill="#a55320">RELAY</text>
+    </g>
+    <g transform="translate(890 88)">
+      <use xlink:href="#plinth" transform="scale(.8)"/>
+      <use xlink:href="#server" transform="translate(0 -8) scale(.71)"/>
+      <use xlink:href="#server" transform="translate(0 -25) scale(.71)"/>
+      <path d="m-11-45 9-5 11 5-9 5Z" fill="#ee7e37"/>
+    </g>
+    <g transform="translate(679 209)">
+      <use xlink:href="#plinth"/>
+      <use xlink:href="#server" y="-10"/>
+      <use xlink:href="#server" y="-34"/>
+      <use xlink:href="#server" y="-58"/>
+      <path d="m-13-87 20 10m-26-7 20 10m-26-7 20 10" fill="none" stroke="#e6dace" stroke-linecap="round" stroke-width="2.4"/>
+    </g>
+    <g transform="translate(1100 209)" stroke-linejoin="round">
+      <use xlink:href="#plinth"/>
+      <path d="M-56-11 0 18 58-11 1-39Z" fill="#bba893" stroke="#bba893" stroke-width="4"/>
+      <path d="M-58-15 0 14 60-15 2-44Z" fill="url(#metal)" stroke="#d5c8bb"/>
+      <path d="M-34-21 7 0 50-21 10-42Z" fill="#b6a79b"/>
+      <path d="M-49-81-58-15 0 14 9-52Z" fill="#d5c7ba" stroke="#b6a695" stroke-width="2" transform="translate(60 -29)"/>
+      <path d="M0-44 59-15 69-82 10-111Z" fill="url(#panel)" stroke="#bcae9e" stroke-width="3" transform="translate(0 0)"/>
+      <path d="M-60-15 0 15 59-15 0-44Z" fill="url(#metal)" stroke="#d5c8bb"/>
+      <path d="M-33-23 13 0 48-17 2-40Z" fill="#aa9b90"/>
+      <path d="M-31-12-11-2 0-8-19-18Z" fill="none" stroke="#beaea1"/>
+      <path d="m17-85 10 5 10 5m-22-1 35 17m-36-8 22 11" stroke-linecap="round" stroke-width="4" stroke="#a2e8ce"/>
+      <path d="m13-57 9 4" stroke-linecap="round" stroke-width="4" stroke="#ff9e62"/>
+    </g>
+  </g>
+</svg>

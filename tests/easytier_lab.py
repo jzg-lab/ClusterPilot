@@ -149,7 +149,7 @@ class Lab:
         return cost(self.origin, self.dest), cost(self.dest, self.origin)
 
     def launch_apps(self, task_mode=False, target_ip=LOOP, dial_ip=LOOP, legacy_target=False,
-                    origin=None, dest=None, discard_idle=False):
+                    origin=None, dest=None, discard_idle=False, allow_hostname=True):
         d = self.directory
         self.origin = origin = origin or self.origin
         self.dest = dest = dest or self.dest
@@ -170,7 +170,7 @@ class Lab:
                         "-keyout", "test.key", "-out", "test.pem"], check=True, cwd=d, capture_output=True)
         node = dict(listen=f"{target_ip}:{self.target}", cert_file="test.pem", key_file="test.key",
                     audit_file="rust.jsonl", node=dest, version=1,
-                    callers=[dict(source=origin, agent="build", token_file=service, read_hostname=True)])
+                    callers=[dict(source=origin, agent="build", token_file=service, read_hostname=allow_hostname)])
         if task_mode:
             node["lab_task_dir"] = "receipts"
             node["callers"][0]["lab_submit"] = True

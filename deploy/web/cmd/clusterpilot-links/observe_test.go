@@ -18,7 +18,7 @@ func TestConverge(t *testing.T) {
 	rows := []connector{}
 	ok := 0
 	put := func(url string) { var x connector; x.URL.URL = url; x.Status = &ok; rows = append(rows, x) }
-	peers := []peer{{addresses["C"], "jp", "Local"}, {addresses["A"], "mgr", "relay(2)"}, {addresses["B"], "hk", "p2p"}, {"", "PublicServer_CP-D", "p2p"}}
+	peers := []peer{{"", addresses["C"], "jp", "Local"}, {"", addresses["A"], "mgr", "relay(2)"}, {"", addresses["B"], "hk", "p2p"}, {"", "", "PublicServer_CP-D", "p2p"}}
 	hops := []hop{{addresses["B"] + "/24", "hk", 1, "DIRECT", ""}, {"", "PublicServer_CP-D", 1, "DIRECT", ""}, {addresses["A"] + "/24", "mgr", 2, "", "PublicServer_CP-D"}}
 	cli := func(dst any, args ...string) bool {
 		switch args[0] {
@@ -49,15 +49,31 @@ func TestConverge(t *testing.T) {
 		t.Fatal("inspect mutates")
 	}
 	r := run(want, true)
-	peers = append(peers, peer{"", "PublicServer_CP-D", "relay(3)"})
+	peers = append(peers, peer{"", "", "PublicServer_CP-D", "relay(3)"})
 	if x := run(want, true); x.Links["D"] != "up" || x.Paths["B"] != "direct" {
 		t.Fatal("remote relay label hid local peers")
 	}
-	peers = append(peers, peer{"", "PublicServer_CP-D", "p2p"})
-	if x := run(want, true); x.Links["D"] != "unknown" {
+	peers = append(peers, peer{"", "", "PublicServer_CP-D", "p2p"})
+	if x := run(want, true); x.Links["D"] != "unknown" || x.Paths["A"] != "unknown" ||
+		x.Links["B"] != "up" || x.Paths["B"] != "direct" {
 		t.Fatal("ambiguous direct relay")
 	}
 	peers = peers[:len(peers)-1]
+	hops = append(hops, hops[2])
+	if x := run(want, false); x.Paths["A"] != "unknown" || x.Paths["B"] != "direct" {
+		t.Error("one duplicate route hid an unrelated direct path")
+	}
+	hops = hops[:len(hops)-1]
+	peers = append(peers, peers[1])
+	if x := run(want, false); x.Paths["A"] != "unknown" || x.Paths["B"] != "direct" || x.Links["D"] != "up" {
+		t.Error("one conflicting member hid other peers")
+	}
+	peers = peers[:len(peers)-1]
+	put(endpoints["D"])
+	if x := run(want, true); x.Links["D"] != "unknown" || x.Paths["A"] != "unknown" || x.Paths["B"] != "direct" || len(added) != 2 {
+		t.Error("duplicate connector should only affect its own contact")
+	}
+	rows = rows[:len(rows)-1]
 	if !slices.Equal(added, []string{endpoints["D"], endpoints["B"]}) || r.Paths["A"] != "D" || r.Paths["B"] != "direct" || r.Paths["Mac"] != "absent" {
 		t.Fatal("repair and routes", r)
 	}
@@ -178,8 +194,8 @@ func TestObservationUsesRegisteredRoles(t *testing.T) {
 			*dst.(*[]connector) = connections
 		case "peer":
 			*dst.(*[]peer) = []peer{
-				{ips["node7"], "client", "Local"}, {ips["node31"], "gateway", "p2p"},
-				{ips["hub"], "owner", "relay(2)"}, {"", "external-14", "p2p"},
+				{"", ips["node7"], "client", "Local"}, {"", ips["node31"], "gateway", "p2p"},
+				{"", ips["hub"], "owner", "relay(2)"}, {"", "", "external-14", "p2p"},
 			}
 		case "route":
 			*dst.(*[]hop) = []hop{{ips["hub"], "owner", 2, next, name}, {ips["node31"], "gateway", 1, "DIRECT", ""}}
@@ -188,7 +204,10 @@ func TestObservationUsesRegisteredRoles(t *testing.T) {
 		}
 		return true
 	}
-	observeNow := func() mesh.Report { return inv.observe("node7", topology.Initial(), contacts, fake, false, false) }
+	observeNow := func() mesh.Report {
+		r, _ := inv.observe("node7", topology.Initial(), contacts, fake, false, false)
+		return r
+	}
 	if v := observeNow(); v.Paths["hub"] != "node14" || v.Paths["node31"] != "direct" || len(v.Paths) != 2 {
 		t.Fatal("relay path", v)
 	}
@@ -203,5 +222,26 @@ func TestObservationUsesRegisteredRoles(t *testing.T) {
 	ips["node31"] = ips["hub"]
 	if v := observeNow(); v.Links["node14"] != "unknown" || v.Paths["hub"] != "unknown" {
 		t.Fatal("duplicate address accepted")
+	}
+}
+
+func TestPeerAddressPrefixNormalization(t *testing.T) {
+	inv := inventory{topology: mesh.Pilot(), ips: addresses, relayNames: map[string]string{"D": "PublicServer_CP-D"}}
+	var rows []peer
+	cli := func(dst any, args ...string) bool {
+		if args[0] != "peer" {
+			t.Fatal("unexpected RPC")
+		}
+		rows = []peer{{IP: addresses["C"] + "/24", Name: "jp", Cost: "Local", ID: "2001"},
+			{IP: addresses["B"] + "/24", Name: "hk", Cost: "p2p", ID: "2002"}}
+		*dst.(*[]peer) = rows
+		return true
+	}
+	got, ok := inv.peers(cli, "C")
+	if !ok || got["C"].ID != "2001" || got["B"].Cost != "p2p" {
+		t.Fatalf("prefixed EasyTier peers not matched: %+v", got)
+	}
+	if sameOverlayAddress("::ffff:10.0.0.1/128", addresses["C"]) || sameOverlayAddress("10.0.0.1/24", addresses["C"]) {
+		t.Fatal("unexpected overlay address accepted")
 	}
 }

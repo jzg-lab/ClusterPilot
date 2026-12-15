@@ -1,0 +1,169 @@
+ClusterPilot Node · 独立建网试用版 · 操作手册 2
+适用于 Linux x86_64、macOS Apple Silicon。发布序号由 doctor 显示。
+
+本包用于新建隔离网络，包含 cpilot、Rust 网络程序、原版 EasyTier 2.6.4 和许可证。
+目标机不需要源码、编译工具、Pi、网页、模型、原管理机或外部安装脚本。
+示例使用两台获准操作的机器。命令在各自设备上执行。请先替换大写占位符及示例地址。
+安装、批准加入、任命管理者、持有发布凭据和允许服务读取是五件要分别确认的事。
+
+1  校验和安装，每台都做
+
+从独立可信渠道取得本平台压缩包的 SHA-256 和发布者公钥指纹 PIN。两项都是 64 位十六进制。
+先在本机用 sha256sum ARCHIVE.tar.gz 或 shasum -a 256 ARCHIVE.tar.gz 核对整包。
+同目录的 SHA256SUMS 便于检查传输，单凭它不能证明来源。摘要不符立即停止。
+用 uname -sm 选择 Linux x86_64 或 Darwin arm64 的包，保留原包以便修复。
+在新的空目录内解包。此 Mac 试用版未做 Apple 公证，受管设备请走本单位的软件审批。
+不要关闭系统安全功能。使用将来运行服务的同一账号，安装目标及所有者目录须全新。
+
+    umask 077
+    tar -xzf ARCHIVE.tar.gz
+    ./clusterpilot-node/cpilot install "$HOME/Pilot" PIN
+    P="$HOME/Pilot/cpilot"
+    "$P" doctor
+
+出现 installed 和 bundle_verified 为 true 后再继续。重新开终端要再次设置 P。
+程序用私有目录保存状态。不要分发安装后的目录或用它制作多机镜像。
+
+2  首台建网，由网络所有者执行一次
+
+选不与现有局域网、VPN 或容器网络重叠的私有 /24，各机使用不同的 .1 至 .254。
+设备名、网络名和站点名用英文字母或数字开头，可加点、下划线、短横线，最长 64 位。
+站点标记实际共同故障域。不要把同机的实例当成独立备份。各端时钟须同步。
+将 192.168.1.20:20110 换成首台真实拥有且其他设备可到达的 IPv4 和可用 TCP 端口。
+以下命令只在该地址监听 EasyTier。需要经过出口映射时先确认其他设备能到达该地址。
+
+    "$P" create studio first home 10.213.54.1 192.168.1.20:20110 "$HOME/studio-owner"
+    "$P" start
+    "$P" status
+
+记下 network_pin。首台兼任管理机、联系点和资格发布者，单机仍会失去这些能力。
+将 studio-owner 单独离线保管，指定角色时才由所有者提供给本机命令。另保护发布凭据、
+节点身份、签名历史和本机审计。所有者目录不能代替管理机投票记录。
+已有网络用 join 或修复。重复 create 不会重置身份。切勿复制别人的设备目录。
+
+3  第二台申请加入，只交换明确列出的两份文件
+
+在第二台也完成第 1 步。通过可信渠道核对 NETWORK_PIN 完整值，包括网络名和所有者公钥。
+
+    "$P" join NETWORK_PIN second office 10.213.54.2
+    "$P" status
+
+此时为 pending_approval。仅将结果中 request 指向的 application.json 交给现任管理机。
+从申请设备屏幕另行核对完整 fingerprint。不得发送密钥或整个目录。未获准前不能接入。
+未批准的申请 10 分钟后过期。先向管理机查证是否已批准，确认未批准后可用 "$P" reissue。
+在任一现任管理机查看申请，核对身份、代次、站点、地址和期限后再批准。
+
+    "$P" inspect APPLICATION FINGERPRINT
+    "$P" approve APPLICATION FINGERPRINT "$HOME/studio-admission.json"
+    "$P" publications
+
+文件名须未被占用。批准超时先查 status。有效期内重复批准同一身份只返回已有决定。
+确认已批准但结果丢失时用 "$P" export NEW_FILE 导出最新历史，独立核对最新 head。
+将历史文件安全交给第二台，另行核对完整 head。文件含成员及地址，不宜公开。
+在第二台执行
+
+    "$P" accept HISTORY HEAD
+    "$P" start
+    "$P" verify first
+
+在首台执行 "$P" verify second。两端都应看到 connected、相同的 head 和路径。
+ready_local 只说明本机已启动。等待网络稳定后复查。verify 不授予任何业务权限。
+两端状态不同先用 "$P" status 查看 membership.pending、版本及到期时间，必要时用
+"$P" sync。失联时可以在已登记设备上用 "$P" import HISTORY HEAD 导入核对过的新历史。
+所有者公钥、发布公钥指纹、申请指纹、批准摘要各有用途，不能互换。
+
+连不上时用 "$P" discovery 逐端核对 contact_sessions 和 member_routes。前者显示本机主动
+连接过且本次仍能观察到的联系点，后者显示与名单相符的路由。两者都不能代替 verify。
+若只有中继在线而发布者全停，普通成员可能只看得到自己。先恢复一个可信发布者。
+只主动连接的普通成员在冷启动时，连续多次看不到任何成员且联系点响应，最多本机重试两次。
+可查 events.jsonl 的 retry_discovery。无路时保留身份和历史，不修改授权。
+
+4  验证服务和路径
+
+目标 first 可暂时只允许 second 读固定测试字符串。默认拒绝。最多 600 秒，同时限一个来源。
+在 first 执行 "$P" allow-sample second 60。在 second 执行 "$P" sample first。
+比对两端 device/network/last-sample-received.json 和 last-sample-sent.json 的 request_id。
+在 first 执行 "$P" allow-sample second 0 撤回，然后在 second 再读应失败。
+结果失败时保留上次成功记录。授权样本不会开放文件、终端、项目或正式业务访问。
+在来源用 "$P" sample-status 查看最近发出的样本尝试和上次成功的目标、时间及编号。
+denied 表示目标拒绝，unconfirmed 表示尚无本次可信回执。不要把历史记录当作当前结果。
+
+默认无 TUN。私网同步端口为 TCP 17412，本机回环保留 17412、17413、17500 至 17755。
+create 或 join 末尾可用 port=N，改用 N、N+1 和 N+2 至 N+257。不要公开回环端口。
+Linux 可在 create 或 join 末尾加 tun，需要 TUN、/usr/sbin/nft 和相应系统权限。
+该模式创建独立虚拟网卡和专属 nftables 表，只允许有效来源访问同步端口及已建立连接的回包。
+不要在未确认路由冲突或没有独立维护入口的生产机器上试用。
+
+普通成员默认只主动连接。若设备允许直连，可先 stop，再用 "$P" listener LOCAL_IP:PORT
+选择本机可达的实际 IPv4 与空闲 TCP 端口，再 start。在两端按需配置后通过 verify 查看
+via 为 direct 或中继 ID。恢复仅主动连接时先停机，用 "$P" listener off，再启动。
+联系点列表由管理机用 "$P" contacts FILE 修改，文件是有序 JSON 数组，示例为
+[{"id":"first","domain":"home","endpoint":"192.168.1.20:20110","relay_only":false}]
+修改前先启用并确认替代入口。签名列表不会替其他设备决定在其系统上绑定新端口。
+纯中继使用独立部署的转发服务，relay_only 为 true，不登记为普通成员。
+
+5  常驻和日常维护
+
+手工方式用 start、status、doctor、restart、stop。run 保持前台运行，适合由系统接管。
+两种方式选一种。要切换到系统管理，先用 "$P" stop，再用 "$P" service-file NEW_FILE。
+它只生成配置，返回 service_name。下文将 NAME 替换成完整的 service_name，含后缀。
+生成后检查程序路径和账号。服务路径使用英文字母、数字、点、短横线、下划线或空格。
+
+Linux 由有权管理 systemd 的人员安装。不要对已存在的同名服务执行以下安装命令。
+
+    sudo install -m 0644 NEW_FILE "/etc/systemd/system/NAME"
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now NAME
+    sudo systemctl status NAME
+
+Mac 使用已登录用户的 LaunchAgent，登录后启动，退出登录时不保证在线。
+
+    mkdir -p "$HOME/Library/LaunchAgents"
+    plutil -lint NEW_FILE
+    install -m 0600 NEW_FILE "$HOME/Library/LaunchAgents/NAME"
+    launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/NAME"
+
+系统接管后由系统负责起停，仍用 "$P" doctor 和 "$P" verify PEER 核实。
+排障查看安装目录内的 events.jsonl 和 status。不要把整个状态目录发给他人。
+
+6  任命、续期和换机
+
+管理角色由所有者另行签署。在现任管理机上指定完整的管理机名单，参数为已入网设备 ID。
+例如三台都已加入且能互验，再执行 "$P" managers OWNER_DIRECTORY first second third。
+三台需两台确认，两台需两台确认。换届需原组和新组各自多数。用户只批准一次。
+用 status 核对 managers、required、saved 和 pending。卸任后可保留普通成员身份。
+任命不需要重装或增加公网管理端口。没有多数时暂停新决定，保护现有有效权限。
+
+用 "$P" publishers OWNER_DIRECTORY first third 指定完整发布者名单。先保留可用的旧发布者。
+新发布者的资格文件与网络身份分开。所有者通过专用保密通道，在新发布者本机执行
+"$P" provision-publisher HEAD < PROTECTED_INPUT，输入仅为原发布者的网络身份材料。
+不接受终端手输，不通过聊天、命令参数、名单、Pi 或普通共享目录传递。
+用 publications 核对所有实例，再分别验证实际路径和重启。丢失共享发布凭据须另行处置。
+撤任或卸载不能保证旧设备持有的秘密已经清除。
+
+网络发布最长 7 天。status 中 renewal_due 为 true 时不足两天。建议在第 5 天由现任管理机
+运行 "$P" renew，核对全员版本和发布者装载。此命令不会延长成员密钥或业务授权。
+成员资格从生成起 365 天，实际有效期取两者较早值。不要等全部过期才处理，届时多管理机
+可能无法重新组成多数。角色、样本授权和正式业务各自独立。到期不会自动放宽。
+
+换私网地址时先停待迁移设备。在管理机上用 "$P" move second 10.213.54.23 并 export 最新历史。
+该设备用 import 导入后，执行 "$P" adopt-address HEAD，再 start 和 verify。保持原有身份。
+退网先更换它承担的角色并处理服务授权。管理机执行 "$P" retire ID，随后核对保存回执、
+publications、retirement ID GENERATION 和旧机回归拒绝。仍看到旧地址时保持待核实。
+同名换新设备要用新目录和新密钥，在 join 末尾加 generation=2，以后每次递增一代。
+
+7  升级、恢复和卸载
+
+保留原包与设备状态。先在另一空目录中按第 1 步核对并解开同平台、同发布者、更高序号的新包。
+在已安装设备用 "$P" upgrade /absolute/new/clusterpilot-node。它会验签、自检，切换运行版本。
+正在运行的节点有短时重连。健康检查失败时回到原版本。停机升级只检查包，启动后要再次验收。
+先逐台验证 doctor、verify、publications 和受限读取，再更新下一台。不能同时停掉管理多数、
+唯一联系点或全部发布者。升级、回退不恢复旧名单或旧权限。
+需要手动回退用 "$P" rollback。修复用 "$P" repair /absolute/same/clusterpilot-node。
+若本机程序丢失或损坏，从已核验的相同版本原包再次执行第 1 步 install，沿用原安装目录。
+若身份或签名历史受损，停止使用该节点。保留现场，经现任管理机核实后按替换流程处理。
+
+卸载前 Linux 用 sudo systemctl disable --now NAME，移走该单元并执行 sudo systemctl daemon-reload。
+Mac 用 launchctl bootout "gui/$(id -u)" "$HOME/Library/LaunchAgents/NAME"，移走该 plist。
+手工启动的设备用 "$P" stop。然后运行 "$P" uninstall keep-state。它移除本机程序，
+保留私有身份、历史和审计，方便原机修复。卸载结果不能证明退网，切勿用旧磁盘副本恢复投票。

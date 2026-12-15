@@ -114,7 +114,15 @@ func (t Topology) Verify(p Packet, boot string, key ed25519.PublicKey, now time.
 // Both peers emit the same bounded, canonical JSON. Reject aliases, duplicate
 // keys, unknown options, missing fields and a second JSON document.
 func Decode(data []byte, dst any) error {
-	if len(data) <= 8192 && json.Unmarshal(data, dst) == nil {
+	return decode(data, dst, 8192)
+}
+
+func DecodeRoster(data []byte, dst any) error {
+	return decode(data, dst, RosterLimit)
+}
+
+func decode(data []byte, dst any, limit int) error {
+	if len(data) <= limit && json.Unmarshal(data, dst) == nil {
 		if b, err := json.Marshal(dst); err == nil && bytes.Equal(b, bytes.TrimSpace(data)) {
 			return nil
 		}
