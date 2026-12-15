@@ -1,4 +1,4 @@
-"""Black-box acceptance of two signed releases. No sources or compilers on target.
+"""Black-box acceptance of a public bundle or an upgrade between two signed releases.
 
 Only execute in a disposable test environment. The default mode uses
 loopback and unprivileged ports. Linux modes use private network namespaces
@@ -281,6 +281,49 @@ with socket.socket() as s:
           "identity changed during health failure")
     wait_for("peer after failed upgrade", lambda: n.cp("verify", lab.first.name))
     output("failed health restored", release=after["release"], request=n.sample(lab.first))
+
+
+def smoke(lab):
+    """Reproduce the public quick start on one host, without a previous release."""
+    first, second = lab.first, lab.node()
+    second.site = first.site
+    try:
+        forward = second.join(lab.netpin, first, lab.root)
+        reverse = wait_for("reverse verification", lambda: second.cp("verify", first.name))
+    except (AssertionError, RuntimeError, subprocess.TimeoutExpired):
+        for node in (first, second):
+            try:
+                state = node.cp("status")
+                view = node.cp("discovery")
+                output("connection incomplete", name=node.name, state=state["state"],
+                       version=state["membership"]["head"]["version"],
+                       contacts=len(view["contact_sessions"]), routes=len(view["member_routes"]))
+            except (RuntimeError, KeyError, TypeError, subprocess.TimeoutExpired):
+                output("observation unavailable", name=node.name)
+        raise
+    for result in (forward, reverse):
+        check(result["state"] == "connected" and result["both_credentials_observed"],
+              "handshake was not verified")
+        check(not result["service_verified"], "connection granted service access")
+    check(forward["head"] == reverse["head"] and forward["via"] == reverse["via"],
+          "peers disagree on membership or route")
+    check("not authorized" in second.cp("sample", first.name, fail=True),
+          "initial sample did not return a refusal")
+    first.cp("allow-sample", second.name, "60")
+    try:
+        request = second.sample(first)
+    finally:
+        first.cp("allow-sample", second.name, "0")
+    check("not authorized" in second.cp("sample", first.name, fail=True),
+          "sample was still authorized after withdrawal")
+    check(second.cp("sample-status")["last_attempt"]["outcome"] == "denied",
+          "withdrawal did not produce an explicit refusal")
+    output("verified both peers and withdrew sample", path=forward["via"], request=request,
+           version=forward["head"]["version"], release=first.cp("doctor")["release"])
+    for node in (second, first):
+        node.cp("stop")
+        node.cp("uninstall", "keep-state")
+        check(not node.exe.exists(), "uninstall did not remove binaries")
 
 
 def lifecycle(lab):
@@ -641,23 +684,33 @@ def failover(lab):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("first", type=Path)
-    p.add_argument("upgrade", type=Path)
+    p.add_argument("upgrade", type=Path, nargs="?", help="second archive, omitted for --smoke")
     p.add_argument("pin")
     p.add_argument("--mode", choices=("loopback", "userspace", "tun"), default="loopback")
     scenarios = p.add_mutually_exclusive_group()
+    scenarios.add_argument("--smoke", action="store_true", help="one archive, two temporary nodes")
     scenarios.add_argument("--failover", action="store_true")
     scenarios.add_argument("--routes", action="store_true")
     scenarios.add_argument("--discovery", action="store_true")
     p.add_argument("--repeats", type=int, choices=range(1,7), default=1)
     p.add_argument("--systemd", action="store_true")
-    p.add_argument("--sha256", nargs=2, required=True, metavar=("FIRST", "UPGRADE"),
-                   help="independently supplied trusted SHA-256 values for the two archives")
+    p.add_argument("--sha256", nargs="+", required=True, metavar="DIGEST",
+                   help="supply one independently trusted SHA-256 digest per archive, in order")
     args = p.parse_args()
-    args.first = args.first.resolve()
-    args.upgrade = args.upgrade.resolve()
+    if args.smoke:
+        if args.upgrade or args.mode == "tun" or args.systemd or args.repeats != 1:
+            p.error("--smoke takes a single archive and uses loopback or userspace mode")
+        keys, run = ("first",), smoke
+    else:
+        if not args.upgrade:
+            p.error("provide two archives, or use --smoke with a single archive")
+        keys = ("first", "upgrade")
+        run = discovery if args.discovery else routes if args.routes else failover if args.failover else lifecycle
+    if len(args.sha256) != len(keys):
+        p.error("supply exactly one SHA-256 digest per archive")
     with tempfile.TemporaryDirectory(prefix="cp-node-test-") as root, ExitStack() as stack:
-        for key, checksum in zip(("first", "upgrade"), args.sha256):
-            archive = getattr(args, key)
+        for key, checksum in zip(keys, args.sha256):
+            archive = getattr(args, key).resolve()
             path = Path(root) / (key + "-pkg")
             path.mkdir(mode=0o700)
             # Extract the exact bytes just verified in a fresh directory.
@@ -666,7 +719,6 @@ def main():
             (path / "bundle.tar.gz").write_bytes(data)
             command(["tar", "-xzf", path / "bundle.tar.gz", "-C", path])
             setattr(args, key, path / "clusterpilot-node")
-        run = discovery if args.discovery else routes if args.routes else failover if args.failover else lifecycle
         run(Lab(stack, Path(root), args))
     output("clean exit", mode=args.mode)
 

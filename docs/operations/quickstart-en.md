@@ -10,7 +10,7 @@ Use Linux x86_64 or macOS on Apple Silicon. Keep both clocks in sync. Pick a pri
 
 | Output of `uname -sm` | Signed bundle |
 | --- | --- |
-| `Linux x86_64` | [Download for Linux](https://github.com/jzg-lab/ClusterPilot/releases/download/node-v0.1.0-preview.12/ClusterPilot-Node-linux-amd64-12.tar.gz) |
+| `Linux x86_64` | [Download for native Linux x86_64](https://github.com/jzg-lab/ClusterPilot/releases/download/node-v0.1.0-preview.12/ClusterPilot-Node-linux-amd64-12.tar.gz) · Installation crashed under x86_64 emulation on ARM. Use native hardware. |
 | `Darwin arm64` | [Download for macOS](https://github.com/jzg-lab/ClusterPilot/releases/download/node-v0.1.0-preview.12/ClusterPilot-Node-darwin-arm64-12.tar.gz) · This preview has no Apple notarization. Keep system protections enabled and follow your organization's software approval process. |
 
 Confirm the [archive hash](../../deploy/node/releases/12/SHA256SUMS) and [publisher key fingerprint](../../deploy/node/releases/12/RELEASE-PIN.txt) through a trusted channel before running anything. A checksum downloaded alongside the file only checks for transfer errors. The commands below download one package, verify its hash and install it for the current user. Run them **once on each new machine** with `curl`, `tar` and your platform's checksum utility. Start with unused `~/Pilot` and `~/Pilot-download-12` paths.
@@ -107,3 +107,7 @@ A successful connection grants no file, shell or project access. To test a singl
 - For a manual trial, run `"$P" stop` on each device when finished. `"$P" uninstall keep-state` removes local programs and keeps private state. Removal from a network requires a separate membership decision and checks on the other machines.
 
 This pre-release is for isolated trials. Multi-host cold starts and withdrawal of established connections still need testing on independent networks. See the [test evidence](../delivery/results.md#独立节点包验收) and the [full Chinese manual](../../deploy/node/GUIDE.txt) for service registration, changing roles, replacement and recovery.
+
+## Optional single-host check
+
+The [smoke test on main](node-install.md#只用公开的第-12-版) uses one public archive and two disposable identities. It checks both directions and confirms a sample read is denied after withdrawal. On one Linux host the default loopback test timed out even though both nodes were ready locally. Tests in separate Linux network namespaces passed. See the [post-release results](../delivery/results.md#发布后从公开入口复验). The script is optional for normal two-device use.

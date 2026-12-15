@@ -8,7 +8,7 @@
 
 | 设备 | 直接下载 | 服务管理与限制 |
 | --- | --- | --- |
-| Linux x86_64 | [linux-amd64 · 12](https://github.com/jzg-lab/ClusterPilot/releases/download/node-v0.1.0-preview.12/ClusterPilot-Node-linux-amd64-12.tar.gz) | 默认无 TUN，可选独立虚拟网卡和专用 nftables 表。支持生成 systemd 系统单元 |
+| 原生 Linux x86_64 | [linux-amd64 · 12](https://github.com/jzg-lab/ClusterPilot/releases/download/node-v0.1.0-preview.12/ClusterPilot-Node-linux-amd64-12.tar.gz) | 默认无 TUN，可选独立虚拟网卡和专用 nftables 表。支持生成 systemd 系统单元。ARM 模拟 x86_64 曾出现安装崩溃 |
 | Apple Silicon Mac | [darwin-arm64 · 12](https://github.com/jzg-lab/ClusterPilot/releases/download/node-v0.1.0-preview.12/ClusterPilot-Node-darwin-arm64-12.tar.gz) | 无 TUN，支持生成登录用户的 LaunchAgent。尚未做 Apple 公证，受管设备请按本单位流程审批，不关闭系统防护 |
 
 **先核对来源。** 通过可信渠道核对本平台[整包 SHA-256](../../deploy/node/releases/12/SHA256SUMS)和[试用发行公钥指纹](../../deploy/node/releases/12/RELEASE-PIN.txt)。Release 上的 [SHA256SUMS](https://github.com/jzg-lab/ClusterPilot/releases/download/node-v0.1.0-preview.12/SHA256SUMS) 和 [RELEASE-PIN.txt](https://github.com/jzg-lab/ClusterPilot/releases/download/node-v0.1.0-preview.12/RELEASE-PIN.txt) 可查传输错误，同站下载的文件无法独立证明发布者身份。公开包与先前本地试验包的摘要不同，原因见[公开归档记录](../delivery/results.md#公开归档复核)。
@@ -121,6 +121,28 @@ P="$HOME/Pilot/cpilot"
 - `uninstall keep-state` 仅卸载本机程序。先撤销服务许可、交接职责，再用 `retire` 移出成员并验证各发布点与接收端。被移除设备带旧状态回来时，旧地址仍可能可见。核对 `retirement`、实际拒绝、已有连接及无关请求，不能凭移除命令宣布全网撤权。共享发布凭据已泄露时需另行轮换。详见[退网验收](../network/member-lifecycle.md#撤权怎样才算生效)。
 
 ## 怎样复验
+
+### 只用公开的第 12 版
+
+在 [main 分支](../../README.md)的仓库根目录用 [node_package.py](../../tests/node_package.py) 复验。此选项在发布标签之后补充。只需一个核验过的归档、Python 3 和 `tar`。下例沿用[安装步骤](#下载和安装)留下的文件，测试另建临时目录，不读取 `~/Pilot` 中的身份，不需要旧版本或正式网络。
+
+```sh
+case "$(uname -sm)" in
+  "Darwin arm64") platform=darwin-arm64 ;;
+  "Linux x86_64") platform=linux-amd64 ;;
+  *) echo "Unsupported platform" >&2; exit 1 ;;
+esac
+file="ClusterPilot-Node-$platform-12.tar.gz"
+pin=$(cat deploy/node/releases/12/RELEASE-PIN.txt)
+sha=$(awk -v file="$file" '$2 == file {print $1}' deploy/node/releases/12/SHA256SUMS)
+python3 -B tests/node_package.py --smoke "$HOME/Pilot-download-12/$file" "$pin" --sha256 "$sha"
+```
+
+默认在同机回环启动两个节点，检查新建、申请、批准、两端互认、首次拒绝、临时读取、撤回后明确拒绝和卸载。成功输出 `verified both peers and withdrew sample`、对应请求编号和 `clean exit`。仅验证两个临时节点，不能据此判定跨机网络可靠。
+
+Linux 同机测试若超时，先看两端的 `contacts` 和 `routes` 计数。在[已获准的隔离测试机](../delivery/results.md#发布后从公开入口复验)上可在 `--smoke` 后加 `--mode userspace`，要求 root 和 iproute2。此模式在两个独立的网络命名空间内复现无 TUN 配对，没有默认路由。它与宿主网络上的回环试验分别记录。日常安装和两台实体机器间的配对不需要测试脚本或这些额外权限。
+
+### 用两版归档复验升级
 
 [黑盒脚本](../../tests/node_package.py)只依赖受信的两个压缩包、独立校验值和测试环境工具。Python、网络命名空间工具及 systemd 测试工具只供验收使用。日常运行无需 Python。使用全新的临时目录、随机设备 ID 和隔离网段。Linux 模式限获准的测试机，要求 root、iproute2、TUN 和 nftables。不要指向正式实例。
 

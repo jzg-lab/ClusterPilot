@@ -67,6 +67,21 @@
 
 Mac 以第 11 版本地包和第 12 版公开包重跑[回环黑盒试验](../../tests/node_package.py)。初次直连读取 `P0AvKyxVLtG3kxK3OJsl+YA27VXfArg4xIYX1DQf7UE=`，中断恢复后保持第 11 版。两端分别重启、换届和换址后，升级、回退、修复的读回为 `X0OSBXvcGsFEEABCYhUzWoWdGVK0pKAEgovnXK3rf5Y=`，同名换机读回 `C7W5xpd5jBVWS3ZApi927nv8MRsYiZJW8jFMx9ecJkM=`，离线移除、重装和卸载全部通过。另用一次性测试签名从源码构建 Mac 包，解包后安装自检通过，Go 安装程序与验收版字节一致。测试签名不用于发行。
 
+### 发布后从公开入口复验
+
+北京时间 2026-12-15 13:48，GitHub 公开 [Node 0.1.0 Preview 12](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12)，标签对应源码 [071b0f6](https://github.com/jzg-lab/ClusterPilot/commit/071b0f63a7eda15680a23226a478588d03576e1b)。开发 Agent 未使用 GitHub 登录态下载全部五个附件，逐项核对 GitHub 提供的摘要和本地原件，内容全部相同。在 Apple Silicon Mac 和所有者指定的新机模拟服务器上，均从全新目录运行[安装页](../operations/node-install.md#下载和安装)同一段命令，`doctor` 显示 `release=12` 和 `bundle_verified=true`。Linux x86_64 共五次新装、自检、卸载，通过 5 / 5。未登记常驻服务，试验结束后移除服务器上的临时目录。
+
+发布后在 main 补充[单包复验](../operations/node-install.md#只用公开的第-12-版)，不改标签和安装包。两临时成员在同一站点核对第 2 版名册，双方确认直连。读取固定样本前先确认拒绝，临时批准后核对同一请求编号，随即撤回并复查明确拒绝。以下均为单机内的不同环境。
+
+| 环境 | 实测结果与证据 |
+| --- | --- |
+| Mac 默认回环 | 通过，末次请求 `lbWzp1DZNG0bDKV8kNnNQ718k3KDuh7fcMztoQb3T7I=`。错误参数、错误摘要与不符指纹等 10 项输入均被拒绝。原 11 到 12 升级、回退、修复流程另行复跑通过 |
+| Linux 原生主机的共享回环 | 首次 35 秒未收到对端确认。额外 3 轮延长到 75 秒仍失败。首轮诊断网络 `cpd99815`，两端均为 `ready_local`、第 2 版，发布者字段相符，采样未见联系会话或成员路由。原因待查 |
+| 同一 Linux 主机，单独网络命名空间中只启用回环 | 连续 3 / 3 通过。末次请求 `QB50VTgJS3CFvvJYc1C3tmm60lA5x2TFiHMVIwQQ3Xs=` |
+| 同一 Linux 主机，两个节点分别使用独立网络命名空间，默认无 TUN | 连续 3 / 3 通过。末次请求 `9pgtpKjtLbT/vqlQZDx1nO9Il46O/RCG+vGca+dJ6KI=`。两个命名空间无默认路由，结束已清理 |
+
+**平台边界。** 在 Apple Silicon 上的 ARM Linux 虚拟机中模拟 x86_64 运行同一包，默认配置重复出现安装进程崩溃。原生 x86_64 安装通过。暂不支持跨架构模拟运行，故障原因未确定。以上结果不替代独立出口的多机复验。下轮应对照同一设备的共享回环和独立网络环境，记录联系点连接、首次有效握手及成员路由的时间，不把超时记作已连接。
+
 ### 早期本地试验归档
 
 本地制品在 `artifacts/node/`。11 随附手册 1，12 随附手册 2，内含 EasyTier 2.6.4。两平台均使用同一试验发行公钥，SHA-256 指纹为 `9b2e60b5417f9b0378f09f9d77d6732639c7a809fc3ebde8040fe21e81751229`。这些值只核验本次试用发行。
