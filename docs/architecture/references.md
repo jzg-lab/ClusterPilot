@@ -20,8 +20,8 @@
 ## NetBird Agent Network：区分机器和调用者
 
 - **上游做法。** 它在 NetBird 私网上区分 Agent 和使用者身份。模型请求经识别调用者身份的代理，代理执行策略并在服务侧使用供应商密钥；内部服务另可经受策略约束的节点连接访问。[GitHub 设计说明](https://github.com/netbirdio/netbird/tree/main/agent-network)
-- **对应我们的愿景。** 同机的甲项目开发 Agent 和乙项目临时 Agent 可能使用同一条网络路径，权限却不同。给服务或受控入口一个可验证的调用者身份，结合当前组、项目和动作判断；已批准的组内调用无需再打扰用户。管理凭据不随授权交给模型。审计记录谁、对哪个项目、做了什么和结果，不把记忆正文写进日志。
-- **取舍与验证。** 借身份和权限设计，不引入 NetBird 的组网、模型预算或全流量代理。项目记忆隔离是 ClusterPilot 自己的要求，不是 NetBird 提供的记忆系统。用同机两个 Agent 调同一服务，验证仅获准者成功；再单独验证调用权不附带项目记忆读取权。
+- **对应我们的愿景。** 同机的甲项目开发 Agent 和乙项目临时 Agent 可能使用同一条网络路径，权限却不同。给服务或受控入口一个可验证的调用者身份，结合当前组、项目和动作判断；已批准的组内调用无需再打扰用户。管理凭据不随授权交给模型。审计记录谁、对哪个项目、做了什么和结果，不把私有正文写进日志。
+- **取舍与验证。** 只借鉴可验证身份和权限分离。用同机两个 Agent 调同一服务，验证仅获准者成功。调用服务不能附带读取项目文件的权限。
 
 ## T3 Code：让人看清工作并接管
 
@@ -32,9 +32,9 @@ ClusterPilot 参考 T3 Code 中查看远端执行位置、确认待批准操作�
 | 将分散机器组为 AI 可用的内网 | 不提供通用节点组网底座；T3 Connect 解决 T3 应用端点访问，Linked environments 的 beta 支持配对 T3 环境中的编码任务委派 | 由 ClusterPilot 的连接底座负责节点入网、命名、连接维护和获批资源访问，独立于 T3 Code |
 | 在内网上连接远端编码环境 | 桌面端利用已有 SSH 连接启动或复用远端 T3 服务并转发端口，远端 Agent 和工作区仍在目标主机 | 借鉴选择远端环境与显示连接状态的交互；中控负责通用设备授权、登记、接入和身份回验 |
 | 从不同设备派活、看进度和审批 | 界面展示线程、子任务与待审批。外部 Agent 可使用文档化 MCP 查询和启动线程 | 页面展示本次请求的进度和待确认的操作。编码任务可附相关差异或 PR 供用户核对 |
-| 新 Agent 凭项目名接手 | 项目可关联不同环境的 checkout。Portable handoffs 传递选取的旧会话内容 | 中控提供独立可读的项目资料和交接，支持无旧会话的接续验收 |
+| 换 Agent 后核对同一任务 | 项目可关联不同环境的 checkout。Portable handoffs 可传递选取的旧会话内容 | ClusterPilot 提供获准的副本、任务状态和结果，外部框架负责会话交接 |
 
-**取舍与验证。** 用户询问构建结果时，页面应给出执行设备、对应的项目副本和产物证据。若构建还在等待用户批准，则说明要批准的具体操作。项目组内的新 Agent 则从项目资料接手，不靠转发旧线程。验证时不给接手者旧会话访问权，只授予本项目所需的读记忆、执行与追加交接权限。
+**取舍与验证。** 用户询问构建结果时，页面应给出执行设备、项目副本和产物证据。若仍在等待批准，则说明需要批准的操作。更换 Agent 后用独立身份核对同一任务，验证不依赖旧会话，且查看结果不会触发重复执行。
 
 **移动与网页交互。** T3 Code `v0.1.10` 支持手机访问保持在线的主机：已有私网路径时，用一次性链接或二维码配对远端环境；也可启用 T3 Connect，用同一账号选择环境并按需审批新设备。托管网页本身不能让不可达的后端变得可达。[上游远程访问说明](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/user/remote-access.md)。ClusterPilot 的用户在手机上登录同一网址，按当前权限找回电脑上发起的请求，查看进度或接管。
 
@@ -43,5 +43,5 @@ ClusterPilot 参考 T3 Code 中查看远端执行位置、确认待批准操作�
 - 远端编码环境需要已有可用 SSH、受支持的远端平台以及相应的 Agent。T3 环境互调需要可达的应用端点并按文档启用、配对。 [远程访问](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/user/remote-access.md) · [远端架构](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/internals/remote.md) · [T3 Connect](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/internals/t3-connect.md)
 - 设计编码任务的结果展示和审批时，可查阅 T3 Code 对应功能的文档。 [线程侧栏](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/user/thread-sidebar.md) · [审批模式](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/user/permission-modes.md) · [Git 工作流](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/user/source-control.md)
 - T3 内运行的 Pi 属于编码环境。若后续独立立项集成，应评估公开 MCP 接口的授权范围，外部会话的可写权限可能覆盖环境内多个项目。中控 Pi、项目授权和机器凭据仍按自有权限边界管理。 [外部 Agent 接口](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/user/outside-agents.md) · [Pi 集成](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/user/providers-pi.md)
-- 以新 Agent 能从项目资料读到目标、位置、已验证结果、未决问题和下一步作为本项目交接要求。 [项目设置](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/user/project-settings.md) · [会话交接](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/user/portable-handoffs.md)
+- 参考从项目定位到执行环境的方式，记忆与历史决策由用户的外部框架管理。 [项目设置](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/user/project-settings.md) · [会话交接](https://github.com/pingdotgg/t3code/blob/v0.1.10/docs/user/portable-handoffs.md)
 - MCP 集成、部署、fork 与源码复用是独立决策。复制或分发上游软件的实质性部分时保留版权和 MIT 许可声明。 [许可证](https://github.com/pingdotgg/t3code/blob/v0.1.10/LICENSE)
