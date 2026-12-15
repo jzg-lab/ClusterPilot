@@ -12,7 +12,15 @@
 
 > 帮我做个官网预览。我想带走这台 Mac，先别发布。
 
-AI 先看到官网需要哪个版本、哪些服务能构建。若唯一一份改动还在 Mac 上，它会指出需要先交接什么。等东京的机器核对完输入并接单，系统确认后续工作可以独立进行，你就能合上电脑。换个获准的入口，仍能查到同一次构建的进度和结果。
+你和刚接入的 AI 都应该能从 ClusterPilot 得到[三个问题的答案](docs/product/vision.md#三个核心问题)。
+
+| 问题 | 这一次，系统应该告诉你什么 |
+| --- | --- |
+| **我有什么？** | 官网在 Mac 和东京各有一份。今天改的首页还只在 Mac 上 |
+| **我能做什么？** | 这个 AI 可以请东京生成预览。先交接首页改动，发布仍需你批准 |
+| **这样做会发生什么？** | 东京收齐输入并独立接单后，合盖不会中断这次预览。但 Mac 还在为另一台设备中继，先验证备用路径 |
+
+等其他依赖也核对完，你就能放心合盖。稍后换一台获准的设备，仍能按原任务编号取回预览。
 
 在[用户展示与交互页](docs/frontend/user-experience.md)，你可以从地球上找到东京，点开服务器看它关联的项目。你和 AI 各自在授权范围内查看同一批资源事实。
 
@@ -55,6 +63,8 @@ AI 先看到官网需要哪个版本、哪些服务能构建。若唯一一份�
 ## 建设顺序
 
 先让用户独立建网和维护设备，再做集群资源管理。接着用真实 AI 验证信息组织方式，逐步开放更多调用接口。可视化贯穿各阶段。详见[开发路线](docs/product/roadmap.md#现在的开发顺序)和[当前进度](#当前进度)。
+
+**开发语言以 Rust 为主。** 现有自研后端、设备端和命令行工具将[全面迁到 Rust](docs/architecture/go-rust.md)，包括互联层。浏览器和 3D 展示继续使用 Web 技术。当前版本仍有 Go 和 Python 实现。
 
 ## 下载节点试用版
 
@@ -108,7 +118,8 @@ AI 先看到官网需要哪个版本、哪些服务能构建。若唯一一份�
 | 了解设计 | 从这里开始 |
 | --- | --- |
 | 理解项目目标和取舍 | [项目愿景](docs/product/vision.md) · [工程原则](docs/product/vision.md#工程原则) · [一人公司与团队](docs/product/company-operations.md) |
-| 分清三层职责与权限 | [系统架构](docs/architecture/system.md) · [Go 与 Rust 分工](docs/architecture/go-rust.md) · [上游设计参考](docs/architecture/references.md) |
+| 分清三层职责与权限 | [系统架构](docs/architecture/system.md) · [Rust 迁移范围](docs/architecture/go-rust.md) · [上游设计参考](docs/architecture/references.md) |
+| 在新窗口接手本轮代码改造 | [Rust 全面迁移与架构改造任务书](docs/delivery/rust-refactor.md) · [交付验收](docs/delivery/acceptance.md#rust-整体替换验收) |
 | 为新接入的 AI 组织资源 | [信息与资源组织](docs/architecture/resource-model.md) · [对照试验](docs/architecture/resource-model.md#如何比较两种组织方式) |
 | 设计用户展示与交互页 | [体验与操作](docs/frontend/user-experience.md) · [数据模型](docs/frontend/data-model.md) · [实施计划](docs/frontend/implementation.md) |
 
