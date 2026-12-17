@@ -159,12 +159,16 @@ fn handle_inner(
     let Some(caller) = service.identify(&headers) else {
         return Ok(error(StatusCode::UNAUTHORIZED, "unauthenticated"));
     };
-    if caller
-        .expires_unix
-        .is_some_and(|t| t <= OffsetDateTime::now_utc().unix_timestamp())
-        || (create && !caller.lab_submit)
-        || (!create && !caller.lab_read)
-    {
+    if !service.allows_job(
+        caller,
+        create,
+        if create {
+            caller.lab_submit
+        } else {
+            caller.lab_read
+        },
+        OffsetDateTime::now_utc().unix_timestamp(),
+    ) {
         return Ok(error(StatusCode::FORBIDDEN, "forbidden"));
     }
     if !valid_hex(&id, 32) || id.bytes().any(|b| b.is_ascii_uppercase()) {

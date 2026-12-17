@@ -171,7 +171,7 @@ pub async fn handshake(
     let state = tls.get_ref().1;
     if state.alpn_protocol() != Some(b.alpn.as_slice())
         || state.protocol_version() != Some(rustls::ProtocolVersion::TLSv1_3)
-        || !state.peer_certificates().is_some_and(|v| v.len() == 1)
+        || state.peer_certificates().is_none_or(|v| v.len() != 1)
     {
         return Err(bad("wrong device context"));
     }

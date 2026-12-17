@@ -90,8 +90,18 @@ def trial(stack, root, forwarded=False):
 
     def verified(label, via):
         hop = "DIRECT" if via == "direct" else "PublicServer_" + via
-        wait_for(label + " route", lambda: lab.path_ready(hop), 45)
-        proof = group.call("probe", source, target)
+        def current_proof():
+            if not lab.path_ready(hop):
+                return None
+            observation = group.call("path", source, target)
+            if observation["state"] == "unknown":
+                print(label, "waiting for both signed observations", observation["reason"], flush=True)
+                return None
+            check(observation["state"] == ("direct" if via == "direct" else "relay"),
+                  label + " inconsistent classification")
+            return observation
+
+        proof = wait_for(label + " signed path", current_proof, 45)
         check(proof["via"] == via and proof["head"] == group.head and proof["both_credentials_observed"]
               and not proof["service_verified"], label + " wrong evidence")
         raw = json.dumps(proof)
@@ -221,6 +231,9 @@ def trial(stack, root, forwarded=False):
         stop(lab.procs[via])
         wait_for("lost all approved paths", lambda: lab.paths() == (None, None), 45)
         group.call("probe", source, target, fail=True)
+        unknown = group.call("path", source, target)
+        check(unknown["state"] == "unknown" and "via" not in unknown and
+              not unknown["service_verified"], "loss retained a verified path")
         lost = lab.query()
         check(lost.get("error") == "unreachable" and lost.get("last_success_at") == last["sampled_at"]
               and "hostname" not in lost, "stale result during partition")

@@ -11,14 +11,9 @@ for bin in easytier-core easytier-cli; do
   cp "$EASYTIER_BIN/$bin" "$stage/$bin"
 done
 (cd "$stage" && shasum -a 256 -c "$OLDPWD/deploy/peer/mac-easytier.sha256.in")
-target_dir="${CARGO_TARGET_DIR:-$PWD/node-rs/target}"
-cargo build --offline --locked --release --target-dir "$target_dir" --manifest-path node-rs/Cargo.toml --bin clusterpilot-membership
-cp "$target_dir/release/clusterpilot-membership" "$stage/"
-cp deploy/peer/publisher_mac.py "$stage/"
-(
-  cd deploy/web
-  CGO_ENABLED=1 go build -trimpath -buildvcs=false -mod=readonly -ldflags '-s -w' -o "$stage/clusterpilot-publisher" ./cmd/clusterpilot-publisher
-)
+source deploy/peer/rust-build.sh
+cp_build_binaries node-rs mac "$stage" clusterpilot-membership
+cp_build_binaries web-rs mac "$stage" clusterpilot-publisher
 (
   cd "$stage"
   codesign --force --sign - --identifier org.clusterpilot.publisher --timestamp=none clusterpilot-publisher

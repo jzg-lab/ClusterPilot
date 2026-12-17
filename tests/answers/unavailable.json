@@ -1,0 +1,174 @@
+[
+  {
+    "schema": 1,
+    "source": "Mac",
+    "agent": "builder",
+    "policy_version": 11,
+    "evidence_version": 21,
+    "as_of": "2026-12-16T00:00:00Z",
+    "valid_until": "2026-12-16T00:00:30Z",
+    "complete": true,
+    "copies": [
+      {
+        "node": "Studio",
+        "generation": 3,
+        "project": "website",
+        "reference": "f17d2520312ecea797ae95abcf61fa5286899f520e3995baa080a8e5585974e8",
+        "reachable": true,
+        "read_revision": true,
+        "read_capacity": true,
+        "capacity_state": "current",
+        "revision_state": "unknown",
+        "capacity": {
+          "request_id": "22222222222222222222222222222222",
+          "at": "2026-12-15T23:59:58Z",
+          "sampled_at": "2026-12-15T23:59:57Z",
+          "value": {
+            "os": "linux",
+            "arch": "x86_64",
+            "cpu_threads": 8,
+            "memory_total_bytes": 8589934592,
+            "memory_available_bytes": 6442450944,
+            "disk_total_bytes": 68719476736,
+            "disk_available_bytes": 17179869184
+          }
+        },
+        "revision": null,
+        "preview": "denied",
+        "publish": false
+      },
+      {
+        "node": "Tokyo",
+        "generation": 3,
+        "project": "website",
+        "reference": "993bef249d6322a399612b9d2e3fa95415e952febea96cdb7a344d0343543b18",
+        "reachable": false,
+        "read_revision": true,
+        "read_capacity": true,
+        "capacity_state": "expired",
+        "revision_state": "current",
+        "capacity": {
+          "request_id": "11111111111111111111111111111111",
+          "at": "2026-12-15T23:59:58Z",
+          "sampled_at": "2026-12-15T23:57:00Z",
+          "value": {
+            "os": "linux",
+            "arch": "x86_64",
+            "cpu_threads": 8,
+            "memory_total_bytes": 8589934592,
+            "memory_available_bytes": 6442450944,
+            "disk_total_bytes": 68719476736,
+            "disk_available_bytes": 17179869184
+          }
+        },
+        "revision": {
+          "request_id": "33333333333333333333333333333333",
+          "at": "2026-12-15T23:59:58Z",
+          "sampled_at": "2026-12-15T23:59:57Z",
+          "value": {
+            "branch": "main",
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "preview": "unreachable",
+        "publish": false
+      }
+    ],
+    "counts": {
+      "denied": 1,
+      "unreachable": 1
+    },
+    "versions": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        "993bef249d6322a399612b9d2e3fa95415e952febea96cdb7a344d0343543b18"
+      ]
+    },
+    "impact": null
+  },
+  {
+    "schema": 1,
+    "source": "Mac",
+    "agent": "builder",
+    "policy_version": 11,
+    "evidence_version": 21,
+    "as_of": "2026-12-16T00:00:00Z",
+    "valid_until": "2026-12-16T00:00:30Z",
+    "complete": true,
+    "copies": [
+      {
+        "node": "Studio",
+        "generation": 3,
+        "project": "website",
+        "reference": "f17d2520312ecea797ae95abcf61fa5286899f520e3995baa080a8e5585974e8",
+        "reachable": true,
+        "read_revision": true,
+        "read_capacity": true,
+        "capacity_state": "current",
+        "revision_state": "unknown",
+        "capacity": {
+          "request_id": "22222222222222222222222222222222",
+          "at": "2026-12-15T23:59:58Z",
+          "sampled_at": "2026-12-15T23:59:57Z",
+          "value": {
+            "os": "linux",
+            "arch": "x86_64",
+            "cpu_threads": 8,
+            "memory_total_bytes": 8589934592,
+            "memory_available_bytes": 6442450944,
+            "disk_total_bytes": 68719476736,
+            "disk_available_bytes": 17179869184
+          }
+        },
+        "revision": null,
+        "preview": "denied",
+        "publish": false
+      },
+      {
+        "node": "Tokyo",
+        "generation": 3,
+        "project": "website",
+        "reference": "4eb8d84d7847ed7a4080754a8480f90d0ad0f789f143b5f77937075da2c09305",
+        "reachable": true,
+        "read_revision": true,
+        "read_capacity": true,
+        "capacity_state": "expired",
+        "revision_state": "current",
+        "capacity": {
+          "request_id": "11111111111111111111111111111111",
+          "at": "2026-12-15T23:59:58Z",
+          "sampled_at": "2026-12-15T23:57:00Z",
+          "value": {
+            "os": "linux",
+            "arch": "x86_64",
+            "cpu_threads": 8,
+            "memory_total_bytes": 8589934592,
+            "memory_available_bytes": 6442450944,
+            "disk_total_bytes": 68719476736,
+            "disk_available_bytes": 17179869184
+          }
+        },
+        "revision": {
+          "request_id": "33333333333333333333333333333333",
+          "at": "2026-12-15T23:59:58Z",
+          "sampled_at": "2026-12-15T23:59:57Z",
+          "value": {
+            "branch": "main",
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "preview": "expired",
+        "publish": false
+      }
+    ],
+    "counts": {
+      "denied": 1,
+      "expired": 1
+    },
+    "versions": {
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+        "4eb8d84d7847ed7a4080754a8480f90d0ad0f789f143b5f77937075da2c09305"
+      ]
+    },
+    "impact": null
+  }
+]

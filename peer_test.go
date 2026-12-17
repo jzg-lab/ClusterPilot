@@ -32,11 +32,17 @@ func TestPeerContract(t *testing.T) {
 			t.Fatalf("%s: %v\n%s", cmd, err, out)
 		}
 	}
-	t.Run("read_windows", func(t *testing.T) { windowTrial(t, goBin) })
-	t.Run("project_copies", func(t *testing.T) { projectTrial(t, goBin) })
-	t.Run("without_A", func(t *testing.T) { peerTrial(t, goBin, "B", "C", false) })
-	t.Run("reverse_grant", func(t *testing.T) { peerTrial(t, goBin, "C", "B", false) })
-	t.Run("legacy_A", func(t *testing.T) { peerTrial(t, goBin, "A", "C", true) })
+	// Run exactly the same scenarios against both sources. For the legacy
+	// fallback always start the real Go target, never the Rust "node" shim.
+	for _, source := range []struct{ name, bin string }{{"rust", "node-rs/target/debug/clusterpilot"}, {"go", goBin}} {
+		t.Run(source.name, func(t *testing.T) {
+			t.Run("read_windows", func(t *testing.T) { windowTrial(t, source.bin) })
+			t.Run("project_copies", func(t *testing.T) { projectTrial(t, source.bin) })
+			t.Run("without_A", func(t *testing.T) { peerTrial(t, source.bin, goBin, "B", "C", false) })
+			t.Run("reverse_grant", func(t *testing.T) { peerTrial(t, source.bin, goBin, "C", "B", false) })
+			t.Run("legacy_A", func(t *testing.T) { peerTrial(t, source.bin, goBin, "A", "C", true) })
+		})
+	}
 }
 
 func peerCheck(t *testing.T, err error) {
@@ -101,7 +107,7 @@ func startPeer(t *testing.T, bin, role, addr, dir string, config any) func() {
 	return nil
 }
 
-func peerTrial(t *testing.T, goBin, src, dst string, legacy bool) {
+func peerTrial(t *testing.T, controllerBin, goBin, src, dst string, legacy bool) {
 	local, remote := t.TempDir(), t.TempDir()
 	hostname, err := os.Hostname()
 	peerCheck(t, err)
@@ -167,7 +173,7 @@ func peerTrial(t *testing.T, goBin, src, dst string, legacy bool) {
 	startTarget := func() func() {
 		return startPeer(t, "node-rs/target/debug/clusterpilot-node", "node", addr, remote, node)
 	}
-	startSource := func() func() { return startPeer(t, goBin, "controller", cfg.Listen, local, cfg) }
+	startSource := func() func() { return startPeer(t, controllerBin, "controller", cfg.Listen, local, cfg) }
 	stopTarget := startTarget()
 	stopSource := startSource()
 	client := &http.Client{Timeout: 12 * time.Second}

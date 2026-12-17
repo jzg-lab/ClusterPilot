@@ -18,7 +18,7 @@ import (
 
 // Use the default binaries, a real local Git checkout, and a new TLS identity.
 // Only the Git fixture writer invokes git. Neither ClusterPilot service needs it.
-func projectTrial(t *testing.T, goBin string) {
+func projectTrial(t *testing.T, controllerBin string) {
 	local, remote := t.TempDir(), t.TempDir()
 	checkout, err := filepath.EvalSymlinks(t.TempDir())
 	peerCheck(t, err)
@@ -69,7 +69,7 @@ func projectTrial(t *testing.T, goBin string) {
 	cfg.Nodes = map[string]nodeConfig{"Mac": up}
 	const binary = "node-rs/target/debug/clusterpilot-node"
 	startTarget := func() func() { return startPeer(t, binary, "node", addr, remote, node) }
-	startSource := func() func() { return startPeer(t, goBin, "controller", cfg.Listen, local, cfg) }
+	startSource := func() func() { return startPeer(t, controllerBin, "controller", cfg.Listen, local, cfg) }
 	stopTarget, stopSource := startTarget(), startSource()
 	root := "http://" + cfg.Listen + "/v1/"
 	type response struct {

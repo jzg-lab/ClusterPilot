@@ -38,7 +38,9 @@ type snapshot struct {
 		Contacts   []struct{ ID, Endpoint string }
 		Network    string
 		Devices    []device
+		Managers   []string
 		Publishers []string
+		Expires    int64 `json:"expires_unix"`
 	}
 	Status struct {
 		Head     head
@@ -50,6 +52,15 @@ type snapshot struct {
 		IPv4    string
 		Sources []source
 	}
+}
+
+func (s snapshot) manager() bool {
+	for _, id := range s.Plan.Managers {
+		if id == s.Status.Device {
+			return true
+		}
+	}
+	return false
 }
 
 func (s snapshot) publisher() bool {
@@ -179,6 +190,11 @@ func (p profile) digest() string {
 	return sha(b)
 }
 
+func (p profile) transportDigest() string {
+	p.Forwards = nil
+	return p.digest()
+}
+
 func (a app) meshCommand(c config, s snapshot, p profile, run string) (*exec.Cmd, error) {
 	key, err := readFile(a.path("device", "mesh.key"), 64)
 	if err != nil {
@@ -248,6 +264,7 @@ type process struct {
 }
 
 func launch(cmd *exec.Cmd) (*process, error) {
+	bindChildLifetime(cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -282,9 +299,30 @@ func (p *process) stop() {
 // One service session owns the process handles, a private working directory
 // and (in optional Linux native mode only) its own overlay filter.
 type session struct {
-	mesh, engine *process
-	run, profile string
-	filter       guard
+	mesh, engine           *process
+	run, profile           string
+	transport, appliedHead string
+	filter                 guard
+}
+
+// Only a change to the local no-TUN forwarding set can be applied live.
+// Rust derives both sets from signed history and checks EasyTier readback.
+// On any discrepancy the normal restart path tears down partial changes.
+func (a app) refreshForwards(t *session, c config, s snapshot, p profile) bool {
+	if c.Native || c.Instance == "" || p.Publisher || t.appliedHead == "" ||
+		t.transport != p.transportDigest() || !t.mesh.alive() || !t.engine.alive() {
+		return false
+	}
+	r, err := a.engine(a.netdir(), "refresh-forwards", c.Instance, t.appliedHead, s.Status.Head.Digest)
+	ok := err == nil && currentStatusHead(r) == s.Status.Head.Digest && t.mesh.alive() && t.engine.alive()
+	fields := report{"version": s.Status.Head.Version, "confirmed": ok}
+	if ok {
+		fields["added"], fields["removed"] = r["added"], r["removed"]
+		t.profile = p.digest()
+		t.appliedHead = s.Status.Head.Digest
+	}
+	_ = a.audit("refresh_forwards", fields)
+	return ok
 }
 
 func (t *session) stop() {
@@ -383,5 +421,7 @@ func (a app) spawn(t *session, c config, s snapshot, p profile) error {
 		}
 	}
 	t.profile = p.digest()
+	t.transport = p.transportDigest()
+	t.appliedHead = s.Status.Head.Digest
 	return nil
 }

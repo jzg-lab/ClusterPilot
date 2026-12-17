@@ -3,6 +3,8 @@
 
 /ui/node_modules/
 /node-rs/target/
+/web-rs/target/
+/.rust-acceptance.*/
 **/__pycache__/
 
 /pi/node_modules/

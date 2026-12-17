@@ -17,7 +17,10 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from device_publish import FEED, ROOT, ROSTER, SIGNER
+FEED = Path("/var/lib/clusterpilot-device-feed")
+ROOT = Path("/var/lib/clusterpilot-device-authority")
+ROSTER = "current.signed"
+SIGNER = "cp-device-signer"
 from release import BASE, NODES, SYSTEM, arm, check, cmd, disarm, dropin, override, put
 
 RELEASE = Path("/opt/clusterpilot-releases/20261213-r7")

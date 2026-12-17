@@ -23,7 +23,7 @@ from easytier_retirement import records
 from easytier_shared import shared
 
 
-def run(lab, *, integrated=True, previous_node=None, same_port=False):
+def run(lab, *, integrated=True, previous_node=None, same_port=False, direct=False):
     d = lab.directory
     binary = str(Path(os.environ["CP_CONTROLLER"]).resolve())
     devices = Devices(lab, ("B", "C"))
@@ -75,9 +75,13 @@ def run(lab, *, integrated=True, previous_node=None, same_port=False):
             return True
 
     def start():
-        shared(lab)
-        lab.start("B", ["D"], outbound_only=True)
-        lab.start("C", ["D"], outbound_only=True)
+        if direct:
+            lab.start("C")
+            lab.start("B", ["C"], outbound_only=True)
+        else:
+            shared(lab)
+            lab.start("B", ["D"], outbound_only=True)
+            lab.start("C", ["D"], outbound_only=True)
         if not integrated:
             devices.serve("C", profile(False, inner, target, "B"))
         if same_port:
@@ -89,15 +93,17 @@ def run(lab, *, integrated=True, previous_node=None, same_port=False):
         lab.spawn("go", [binary, "controller", "source.json"])
         wait_for("receiver", lambda: ready(target), 8)
         wait_for("caller", lambda: ready(lab.local), 8)
-        wait_for("relay", route_up, 25)
+        wait_for("direct" if direct else "relay", route_up, 25)
 
     def route_up():
+        if direct:
+            return lab.path_ready("DIRECT")
         return (all(any(h["hostname"] == other and h["next_hop_hostname"] == "PublicServer_D"
                         for h in lab.ask(name, "route")) for name, other in [("B", "C"), ("C", "B")])
                 and not lab.ask("D", "credential", "list")["credentials"])
 
     def warm(keep=False):
-        ctx = ssl.create_default_context(cafile=str(d / "test.pem"))
+        ctx = ssl.create_default_context(cafile=str(d / "test-ca.pem"))
 
         def attempt():
             channel = LocalTLS(lab.domain, outer, context=ctx, timeout=3)
@@ -119,7 +125,7 @@ def run(lab, *, integrated=True, previous_node=None, same_port=False):
                    "Authorization": "Bearer " + ((d / "admin-token").read_text() if actor == "A" else lab.mac_service),
                    "X-ClusterPilot-Deadline-Ms": str(int(time.time() * 1000) + 6000)}
         channel = warm(keep=True) if via_device else LocalTLS(
-            lab.domain, target, context=ssl.create_default_context(cafile=str(d / "test.pem")), timeout=3)
+            lab.domain, target, context=ssl.create_default_context(cafile=str(d / "test-ca.pem")), timeout=3)
         try:
             channel.request("GET", "/v1/" + action, headers=headers)
             response = channel.getresponse()
@@ -139,7 +145,7 @@ def run(lab, *, integrated=True, previous_node=None, same_port=False):
 
     def dispatch(artifact, recipients, refused=False):
         cfg = dict(listen=f"{LOOP}:{lab.port()}",audit_file="admin.jsonl",inventory_token_file="owner",
-                   nodes={r:dict(endpoint=f"https://{lab.domain}:{port}", private_ip=LOOP, ca_file="test.pem",
+                   nodes={r:dict(endpoint=f"https://{lab.domain}:{port}", private_ip=LOOP, ca_file="test-ca.pem",
                                  token_file=tok) for r,port,tok in [
                                      ("C",target,"admin-token"), ("B",b_management,"admin-registration")]},
                    device_roster=dict(file=str(artifact),recipients=recipients))
@@ -155,7 +161,10 @@ def run(lab, *, integrated=True, previous_node=None, same_port=False):
             rid=row["request_id"]
             path=d/("rust.jsonl" if row["node"]=="C" else "b-node.jsonl")
             matching=[r for r in records(path) if r["request_id"]==rid]
-            check(len(matching)==1,"missing application receipt")
+            check(len(matching)==1,
+                  f"missing application receipt node={row['node']} id={rid} "
+                  f"controller={row.get('result')} phase={row.get('failure_phase')} "
+                  f"detail={row.get('detail')} target_rows={len(matching)}")
             if refused:
                 check(row["result"]=="unconfirmed" and matching[0]["result"]=="roster_unconfirmed","old roster accepted")
             else:
@@ -165,7 +174,7 @@ def run(lab, *, integrated=True, previous_node=None, same_port=False):
             print("roster",row["node"],row["device_roster"]["version"],row["result"],rid,flush=True)
 
     def decide(withdraw):
-        endpoint = dict(endpoint=f"https://{lab.domain}:{target}", private_ip=LOOP, ca_file="test.pem")
+        endpoint = dict(endpoint=f"https://{lab.domain}:{target}", private_ip=LOOP, ca_file="test-ca.pem")
         plan = dict(source="B", node="C", agent="observer", version=node["version"], read_hostname=True,
                     read_resources=True, withdraw=withdraw)
         cfg = dict(listen=f"{LOOP}:{lab.port()}", audit_file="admin.jsonl", inventory_token_file="owner",
@@ -231,7 +240,11 @@ def run(lab, *, integrated=True, previous_node=None, same_port=False):
                   and r.get("sampled_at") == result.get("sampled_at"), "audit mismatch")
         check((expected == "ok") == bool(result.get("sampled_at"))
               and (expected == "ok") == bool(result.get(operation)), "missing result or leaked data")
-        print(operation, expected, rid, flush=True)
+        check(route_up(), "path changed while reading")
+        if right:
+            check(left[0].get("deadline_ms") == right[0].get("deadline_ms") and left[0].get("deadline_ms"),
+                  "deadline changed or missing")
+        print("direct" if direct else "relay", operation, expected, rid, flush=True)
         return True
 
     def read(operation, expected):
@@ -394,9 +407,10 @@ def rollback_checks(lab, node, path, target, ready, entry_check, previous_node):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--previous-node", type=Path, help="locally rebuilt node from before device_reads")
+    parser.add_argument("--direct", action="store_true", help="two real no-TUN peers, no relay process")
     args = parser.parse_args()
-    for mode, same_port in [(True,True),(True,False),(False,False)]:
+    for mode, same_port in ([(True, True)] if args.direct else [(True, True), (True, False), (False, False)]):
         with ExitStack() as stack:
             print("shared listener" if same_port else "integrated target" if mode else "standalone bridge", flush=True)
-            run(Lab(stack, Path(stack.enter_context(tempfile.TemporaryDirectory()))), integrated=mode, same_port=same_port,
+            run(Lab(stack, Path(stack.enter_context(tempfile.TemporaryDirectory()))), integrated=mode, same_port=same_port, direct=args.direct,
                 previous_node=args.previous_node.resolve() if args.previous_node else None)

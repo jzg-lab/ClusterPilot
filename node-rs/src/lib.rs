@@ -60,3 +60,10 @@ pub async fn device_command(args: &[String]) -> Result<Value> {
         )),
     }
 }
+pub mod access;
+pub mod controller;
+pub mod support;
+pub use network::interface;
+pub mod answers;
+pub mod maintenance;
+pub mod operator;

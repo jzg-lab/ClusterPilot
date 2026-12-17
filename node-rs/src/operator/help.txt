@@ -1,0 +1,22 @@
+ClusterPilot Node · offline operator
+  cpilot install ABSOLUTE_DIRECTORY RELEASE_KEY_SHA256
+  cpilot create NETWORK NAME SITE IP CONTACT_IP:PORT ABSOLUTE_OWNER_DIRECTORY [port=N] [tun]
+  cpilot join NETWORK@OWNER_PUBLIC NAME SITE IP [port=N] [tun] [generation=N]
+  cpilot reissue
+  cpilot inspect APPLICATION FINGERPRINT
+  cpilot approve APPLICATION FINGERPRINT NEW_HISTORY_FILE
+  cpilot accept HISTORY HEAD
+  cpilot export NEW_HISTORY_FILE
+  cpilot import HISTORY HEAD
+  cpilot start | run | stop | restart | status | doctor
+  cpilot service-file NEW_FILE
+  cpilot listener LOCAL_IP:PORT | listener off
+  cpilot members | path PEER | verify PEER | confirm PEER | probe PEER | discovery | publications | sync | recover
+  cpilot allow-sample PEER SECONDS | sample PEER | sample-status
+  cpilot managers OWNER_DIRECTORY ID... | publishers OWNER_DIRECTORY ID...
+  cpilot provision-publisher HEAD < PROTECTED_INPUT
+  cpilot contacts JSON_FILE | move ID NEW_IP | adopt-address HEAD | retire ID | renew
+  cpilot retirement ID GENERATION
+  cpilot retirement-receipt NEW_FILE | confirm-retirement ID GENERATION FILE
+  cpilot upgrade BUNDLE | repair BUNDLE | rollback | uninstall keep-state
+See GUIDE.txt for verification, pairing and rollback. Never submit host passwords.

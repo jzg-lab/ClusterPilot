@@ -144,7 +144,7 @@ def trial(lab):
     # Removing a connector does not necessarily close its existing socket.
     # Start only the one member with D to avoid mistaking a retained link for failover.
     lab.start("C", ["D"], credential=issuer.credentials["C"])
-    lab.wait_for_forward("Mac", "PublicServer_D", lab.domain, lab.directory / "test.pem", 35)
+    lab.wait_for_forward("Mac", "PublicServer_D", lab.domain, lab.directory / "test-ca.pem", 35)
 
     # The pooled connection may already be dead. In that case the next
     # distinct read must use a fresh connection without restarting the caller.

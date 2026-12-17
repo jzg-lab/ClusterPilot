@@ -9,6 +9,14 @@ pub(super) struct Fixture {
 
 impl Fixture {
     pub(super) fn new() -> Self {
+        Self::with_publishers(&["host4"])
+    }
+
+    pub(super) fn with_publishers(publishers: &[&str]) -> Self {
+        Self::sized(6, 3, publishers)
+    }
+
+    pub(super) fn sized(count: usize, managers: usize, publishers: &[&str]) -> Self {
         let dir = std::env::temp_dir().join(format!(
             "cp-network-test-{}-{:?}-{}",
             std::process::id(),
@@ -21,7 +29,7 @@ impl Fixture {
         let mut owner = Store::open(&owner).unwrap();
         let mut devices = vec![];
         let mut peers = vec![];
-        for i in 1..=6 {
+        for i in 1..=count {
             let id = format!("host{i}");
             let path = dir.join(&id);
             store::create(&path, "lab", Some((&id, &owner.trust.root))).unwrap();
@@ -46,9 +54,9 @@ impl Fixture {
             version: 1,
             issued_unix: now,
             expires_unix: now + 3600,
-            managers: devices[..3].iter().map(|d| d.id.clone()).collect(),
+            managers: devices[..managers].iter().map(|d| d.id.clone()).collect(),
             contacts: vec![],
-            publishers: vec!["host4".to_owned()],
+            publishers: publishers.iter().map(|id| (*id).to_owned()).collect(),
             devices,
         };
         let signature = owner
@@ -122,6 +130,110 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.dir);
     }
+}
+
+#[test]
+fn automatic_renewal_binds_one_live_parent_and_cannot_recover_a_role_change() {
+    let lab = Fixture::new();
+    let manager = &lab.peers[0];
+    let original = manager.plan().unwrap();
+    let head = &manager.state.head;
+    let now = crate::now();
+    let next = renewal_plan(manager, head, now).unwrap();
+    assert!(only_renews(original, &next));
+    assert_eq!(next.previous, head.digest);
+    assert_eq!(next.expires_unix, now + 604800);
+    assert_eq!(next.devices, original.devices);
+    let mut stale = head.clone();
+    stale.version += 1;
+    assert!(renewal_plan(manager, &stale, now).is_err());
+    stale = head.clone();
+    stale.digest.push('a');
+    assert!(renewal_plan(manager, &stale, now).is_err());
+    assert!(renewal_plan(&lab.peers[3], head, now).is_err());
+    assert!(renewal_plan(manager, head, original.expires_unix).is_err());
+    let mut different = next.clone();
+    different.managers.pop();
+    assert!(!only_renews(original, &different));
+    different = next.clone();
+    different.devices.pop();
+    assert!(!only_renews(original, &different));
+    different = next.clone();
+    different.expires_unix = original.expires_unix;
+    assert!(!only_renews(original, &different));
+    different = next;
+    different.publishers.clear();
+    assert!(!only_renews(original, &different));
+}
+
+#[tokio::test]
+async fn automatic_renewal_leaves_an_accepted_contact_change_for_manual_recovery() {
+    // One voter suffices for this case. Crash after persisting a vote,
+    // before writing the certificate. The next timer must leave it intact.
+    let mut lab = Fixture::sized(1, 1, &["host1"]);
+    let mut next = lab.next();
+    next.contacts.push(Contact {
+        id: "host1".into(),
+        domain: "room1".into(),
+        endpoint: "127.0.0.1:9077".parse().unwrap(),
+        relay_only: false,
+    });
+    let approval = lab.approval(next.clone());
+    let old = lab.owner.plan().unwrap();
+    let head = Head::of(old).unwrap();
+    let prepare = Prepare {
+        parent: head.digest.clone(),
+        ballot: lab.ballot(1),
+    };
+    let mut manager = lab.peers.pop().unwrap();
+    let from = &manager.local.id;
+    let promise = manager
+        .state
+        .slot
+        .promise(from, &prepare, old, &manager.local)
+        .unwrap();
+    let accept = Accept {
+        prepare,
+        promises: vec![promise],
+        approval,
+    };
+    manager
+        .state
+        .slot
+        .accept(from, &accept, old, &manager.local)
+        .unwrap();
+    manager.flush().unwrap();
+    let dir = manager.path.clone();
+    drop(manager);
+    let report = propose(&dir, Proposal::AutoRenew(head.clone()))
+        .await
+        .unwrap();
+    assert_eq!(report["outcome"], "manual_recovery_required");
+    assert_eq!(report["head"], json!(head));
+    assert_eq!(Store::open(&dir).unwrap().plan().unwrap(), old);
+    let recovered = propose(&dir, Proposal::Recover).await.unwrap();
+    assert_eq!(recovered["outcome"], "recovered_previous");
+    assert_eq!(recovered["decided"], json!(Head::of(&next).unwrap()));
+    assert_eq!(Store::open(&dir).unwrap().plan().unwrap(), &next);
+}
+
+#[tokio::test]
+async fn restart_behind_persisted_time_cannot_reopen_a_renewal_window() {
+    let mut lab = Fixture::sized(1, 1, &["host1"]);
+    let mut manager = lab.peers.pop().unwrap();
+    let dir = manager.path.clone();
+    let head = manager.state.head.clone();
+    // Simulate a manager that already reached the signed deadline before
+    // a restart. Use a genuine signed state, without touching the OS clock.
+    manager.state.observed = manager.plan().unwrap().expires_unix;
+    manager.flush().unwrap();
+    drop(manager);
+    let path = dir.join("state.json");
+    let before = fs::read(&path).unwrap();
+    let err = propose(&dir, Proposal::AutoRenew(head)).await.unwrap_err();
+    assert!(err.to_string().contains("clock moved backwards"));
+    assert_eq!(fs::read(path).unwrap(), before);
+    assert!(!dir.join("00000000000000000002.decision").exists());
 }
 
 #[test]

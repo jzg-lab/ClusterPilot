@@ -11,20 +11,25 @@ lab-tasks = []
 preview-jobs = []
 
 [dependencies]
+x25519-dalek = "2"
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+signal-hook = "0.3"
+tempfile = "3"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
 serde = {version="1",features=["derive"]}
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread","macros","time","io-util","net","sync"] }
+tokio = { version = "1", features = ["rt-multi-thread","macros","time","io-util","net","sync","process","signal"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
 hostname = "0.4"
-time = { version = "0.3", features = ["formatting"] }
+time = { version = "0.3", features = ["formatting","parsing"] }
 subtle = "2"
 base64 = "0.22"
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs","process","net"] }
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
-
-[profile.release]
-strip = "symbols"

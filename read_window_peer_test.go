@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-func windowTrial(t *testing.T, goBin string) {
+func windowTrial(t *testing.T, controllerBin string) {
 	admin, source, target := t.TempDir(), t.TempDir(), t.TempDir()
 	cert, key := peerCert(t, target, "cp-window.invalid")
 	addr := peerAddress(t)
@@ -47,7 +47,7 @@ func windowTrial(t *testing.T, goBin string) {
 	transport, err := newUpstream(endpoint, readToken)
 	peerCheck(t, err)
 	cfg := controllerConfig{Listen: peerAddress(t), Source: "B", Audit: filepath.Join(source, "source.jsonl"), Agents: map[string]agentConfig{"observer": {TokenFile: peerWrite(t, source, "observer", []byte(observer)), Nodes: []string{"C"}, ResourceNodes: []string{"C"}}}, Nodes: map[string]nodeConfig{"C": {CAFile: tls, PrivateIP: endpoint.PrivateIP, Endpoint: endpoint.Endpoint, AgentTokens: map[string]string{"observer": peerWrite(t, source, "C", []byte(b))}}}}
-	startPeer(t, goBin, "controller", cfg.Listen, source, cfg)
+	startPeer(t, controllerBin, "controller", cfg.Listen, source, cfg)
 	client := &http.Client{Timeout: 10 * time.Second}
 	check := func(action string, code int, reason string) {
 		t.Helper()
@@ -170,7 +170,7 @@ func windowTrial(t *testing.T, goBin string) {
 		Nodes: map[string]nodeConfig{"B": registration, "C": endpoint}, ReadWindowSeedFile: peerWrite(t, admin, "seed", []byte(hex.EncodeToString(priv.Seed()))),
 		ReadWindows: []windowPlan{{windowScope: scope}},
 	}
-	stopA := startPeer(t, goBin, "controller", aa.Listen, admin, aa)
+	stopA := startPeer(t, controllerBin, "controller", aa.Listen, admin, aa)
 	var report windowReport
 	for end := time.Now().Add(4 * time.Second); time.Now().Before(end); {
 		var inventory []struct {

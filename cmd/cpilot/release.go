@@ -298,6 +298,16 @@ func (a app) maintenance(action, src string) (report, error) {
 		if running {
 			return nil, errors.New("stop the supervised service before uninstall")
 		}
+		// Do not discard the only installed cleanup tool while a crashed
+		// native supervisor may still own an interface or a kernel filter.
+		service, e := lock(a.path("service.lock"))
+		if e != nil {
+			return nil, e
+		}
+		defer service.Close()
+		if e = a.confirmNativeFilterStopped(); e != nil {
+			return nil, e
+		}
 		return a.remove(i)
 	}
 	var m manifest

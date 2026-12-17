@@ -25,16 +25,28 @@ var baseEnv = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "RUST_LOG
 var identifier = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
 
 func (a app) call(dir, action string, args ...string) ([]byte, error) {
+	return a.callContext(context.Background(), dir, action, args...)
+}
+
+func (a app) callContext(parent context.Context, dir, action string, args ...string) ([]byte, error) {
 	timeout := 12 * time.Second
-	if action == "approve" || action == "pair-admit" || action == "recover" {
+	if action == "approve" || action == "pair-admit" || action == "recover" || action == "auto-renew" {
 		timeout = 75 * time.Second
 	}
 	if action == "verify" {
 		timeout = 22 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	c := exec.CommandContext(ctx, a.exe("clusterpilot-network"), append([]string{action, dir}, args...)...)
+	if action == "auto-renew" && runtime.GOOS == "linux" {
+		// The timer runs on a different goroutine from the service loop.
+		// Keep its creating thread alive until the voter has been reaped.
+		// A crashed supervisor must not leave a proposer without its lock.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		bindChildLifetime(c)
+	}
 	c.Env = baseEnv
 	var msg bytes.Buffer
 	c.Stderr = &msg
@@ -55,7 +67,11 @@ func (a app) call(dir, action string, args ...string) ([]byte, error) {
 }
 
 func (a app) engine(dir, action string, args ...string) (report, error) {
-	b, err := a.call(dir, action, args...)
+	return a.engineContext(context.Background(), dir, action, args...)
+}
+
+func (a app) engineContext(ctx context.Context, dir, action string, args ...string) (report, error) {
+	b, err := a.callContext(ctx, dir, action, args...)
 	if err != nil {
 		return nil, err
 	}

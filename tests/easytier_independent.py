@@ -68,7 +68,7 @@ def trial(lab):
     shared(lab)
     lab.launch_apps()
     lab.start("E", ["D"], member_file=root / "E/members.json", outbound_only=True)
-    cmd = [sys.executable, "-IB", ROOT / "deploy/peer/admission_guard.py",
+    cmd = [pub.cli.with_name("clusterpilot-admission-guard"),
            path, store, evidence, "--contact", "F"]
     if os.geteuid() == 0:
         # The provisioned service must not run as root.

@@ -19,6 +19,8 @@ def invoke(p, operation, deny=False, **fields):
     raw = json.dumps(dict(operation=operation, **fields)).encode()
     r = subprocess.run([p.binary, "preview-transfer", "control"], cwd=p.path, input=raw,
                        timeout=12, capture_output=True)
+    if r.returncode and not deny:
+        print("transfer control failed", r.returncode, r.stderr.decode(errors="replace")[:180], flush=True)
     check((r.returncode != 0) == deny and (not deny or not r.stdout), f"{p.name} unexpected {operation}")
     if not deny:
         return json.loads(r.stdout)
@@ -218,7 +220,17 @@ def run(base, stack):
     c.start(stack)
     sealed = invoke(c, "refresh", **plan)
     stop(c.proc)
-    activated = invoke(b, "activate", proof=sealed)
+    # Let the receiver apply the decision, but lose its reply. Query the
+    # original decision before considering any action on the task.
+    with socket.socket(socket.AF_UNIX) as lost:
+        lost.settimeout(4)
+        lost.connect(str(b.path / "control/transfer.sock"))
+        lost.sendall(json.dumps(dict(operation="activate", proof=sealed)).encode())
+        lost.shutdown(socket.SHUT_WR)
+    activated = invoke(b, "status")
+    check(activated["statement"]["stage"] == "active"
+          and activated["statement"]["change"] == plan["change"],
+          "lost receipt was not resolved by decision ID")
     check(invoke(b, "activate", proof=sealed) == activated, "activation was not idempotent")
     restart(b, stack)
     check(invoke(b, "status") == activated and observation(b)["freeSlots"] == 1, "bad active provider")

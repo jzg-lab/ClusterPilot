@@ -77,7 +77,7 @@ def run(lab, warm=False):
 
     def decide(withdraw):
         # Management channel is local, independent of the two test callers.
-        endpoint = dict(endpoint=f"https://{lab.domain}:{lab.target}", private_ip=LOOP, ca_file="test.pem")
+        endpoint = dict(endpoint=f"https://{lab.domain}:{lab.target}", private_ip=LOOP, ca_file="test-ca.pem")
         plan = dict(source="Mac", node="C", agent="build", version=2, read_hostname=True,
                     read_resources=False, withdraw=withdraw)
         config = dict(listen=f"{LOOP}:{lab.port()}", audit_file="admin.jsonl", inventory_token_file="owner",
@@ -148,7 +148,7 @@ def run(lab, warm=False):
     for n in members:
         start(n, "D" if warm else "B")
     for n in ("Peer", "Mac"):
-        lab.wait_for_forward(n, "PublicServer_D" if warm else "B", lab.domain, d / "test.pem")
+        lab.wait_for_forward(n, "PublicServer_D" if warm else "B", lab.domain, d / "test-ca.pem")
         print("initial", n, *read(n), flush=True)
     decide(True)
     denied = read("Mac", False)
@@ -208,7 +208,7 @@ def run(lab, warm=False):
         lab.spawn("go", [str(binary), "controller", "source.json"])
         lab.spawn("control", [str(binary), "controller", "peer.json"])
         hop = "B" if via == "B" else "PublicServer_D"
-        lab.wait_for_forward("Peer", hop, lab.domain, d / "test.pem", 30)
+        lab.wait_for_forward("Peer", hop, lab.domain, d / "test-ca.pem", 30)
         print(via, "retained after restart", *read("Peer"), flush=True)
         check(lab.procs["A"].poll() is not None, "A still running")
         sightings = 0

@@ -192,7 +192,7 @@ if __name__ == "__main__":
     check(sys.platform == "darwin" and os.getuid() != 0, "Mac user only")
     try:
         if args.action == "activate":
-            check(args.stage and args.stage.is_absolute(), "provide build_links.sh mac folder")
+            check(args.stage and args.stage.is_absolute(), "provide build_links_legacy.sh mac folder")
             activate(args.stage)
         elif args.action == "rollback":
             restore()

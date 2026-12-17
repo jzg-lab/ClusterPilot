@@ -4,6 +4,8 @@
 
 先读[开发约定](../../AGENTS.md)、[项目首页](../../README.md)、[本轮范围](mvp.md)和[组件清单](../architecture/go-rust.md#组件选择)。按依赖安排实现次序，完成一项就继续下一项。最终覆盖所有产品入口，包含网络层，不能只交付方案、样例或单接口试点。
 
+**截至 2026-12-17 的本地交付。** [运行入口和状态归属](../architecture/go-rust.md#运行入口和状态归属)逐项列出 Rust 候选和复验入口。开发 Mac arm64、原生 Debian x86_64 隔离网络、Ubuntu x86_64 模拟器和只装有两版节点包的空白容器各有独立记录。十节点 TUN 过滤能阻断旧流，EasyTier 旧路由仍可能在凭据到期前显示。旧 TLS 连接、权限变化、服务升级和手动及定时回退见[实测结果](results.md#rust-迁移当前进展)。[跨实体设备](results.md#2026-12-17-rust-两台实体设备的限时直连)已验证双向直连、更新和回退。退役决定自动送达，当场签名仍缺。后续[无开发工具链的 Linux 安装与延迟签收](results.md#2026-12-17-退役回执与无工具链安装)分别验收。独立 TLS 客户端新连失败、干净 macOS、故障域与正式网的边界见[剩余项](results.md#尚未完成的交付)。
+
 ## 用一个场景检查方向
 
 > 请帮我做个官网预览。我想带走 Mac，先别发布。
@@ -26,15 +28,19 @@
 
 ## 交付一 · 自研后端和设备端全面使用 Rust
 
-按[组件选择与保留行为](../architecture/go-rust.md#组件选择)逐项核对。复用现有 `node-rs`，按实际共享需求组织模块，保留独立运行和最小权限边界。以下清单可用来追踪进度。
+按[组件选择与保留行为](../architecture/go-rust.md#组件选择)逐项核对。复用现有 `node-rs`，按实际共享需求组织模块，保留独立运行和最小权限边界。以下五项跟踪默认源码、候选产品入口和隔离验收。整网、各物理平台和正式切换按[整体验收](acceptance.md#rust-整体替换验收)另行核对，单一平台通过不替代其他平台。
 
-- [ ] **管理端与节点。** 替换根目录的主服务、调用端、成员登记、资源筛选、项目查询、审计和独立引导执行器。核对旧 A、不同主体、限期读取和拒绝路径。
-- [ ] **节点工具与安装包。** 替换 `cmd/cpilot` 和 `deploy/node` 中的自研产品工具，覆盖安装、配对、验签升级与回退、自动续期、状态、系统服务、进程与过滤器生命周期。
-- [ ] **互联与发布服务。** 覆盖 `deploy/web` 下的连接、资格、登记与发布程序，以及 `deploy/peer`、`deploy/bootstrap` 和其他目录中安装、维护、运行必需的自研程序。逐个检查服务定义、定时器及子进程。
-- [ ] **网页后端。** 替换 Go 网关和 `ui/` 下的 Python 服务、Pi 桥接、配置和历史查询。保留登录、通行密钥、会话、权限过滤与错误语义。
-- [ ] **切换实际入口。** 默认构建、安装、启动和回归均指向 Rust。以同一组输入对照新旧结果，完成必要的回退验证后移除被替代的生产路径。保留回归能力，避免 Rust 入口继续转调旧程序。更新构建文档和受影响的源码链接。
+- [x] **管理端与节点。** 替换根目录的主服务、调用端、成员登记、资源筛选、项目查询、审计和独立引导执行器。核对旧 A、不同主体、限期读取和拒绝路径。
+- [x] **节点工具与安装包。** 替换 `cmd/cpilot` 和 `deploy/node` 中的自研产品工具，覆盖安装、配对、验签升级与回退、自动续期、状态、系统服务、进程与过滤器生命周期。
+- [x] **互联与发布服务。** 覆盖 `deploy/web` 下的连接、资格、登记与发布程序，以及 `deploy/peer`、`deploy/bootstrap` 和其他目录中安装、维护、运行必需的自研程序。逐个检查服务定义、定时器及子进程。
+- [x] **网页后端。** 替换 Go 网关和 `ui/` 下的 Python 服务、Pi 桥接、配置和历史查询。保留登录、通行密钥、会话、权限过滤与错误语义。
+- [x] **切换实际入口。** 默认构建、安装、启动和回归均指向 Rust。[管理端候选包](../../deploy/peer/build_project.sh)与[独立引导包](../../deploy/bootstrap/build.sh)分别生成，安装器不接管陌生服务。用相同输入对照新旧结果并验证回退。保留原网所需的历史运维入口，禁止新候选转调旧程序。
 
 浏览器与 3D 继续使用 Web 技术，新增前端优先 TypeScript，保留 Pi 宿主扩展和独立 EasyTier。开发测试、基准、临时运维脚本可以按用途保留。产品运行依赖逐项说明，不以仓库语言占比验收。
+
+历史构建脚本只有在重建 r3–r11 旧包时使用，必须通过 `*_legacy.sh` 或文档明确标出的旧版构建入口调用。当前正式设备仍运行原部署中的部分 Python/Go 服务和维护入口，应继续按[正式运行手册](../operations/runbook.md)操作，直到另行批准并完成可回退的 Rust 切换。新候选的默认构建不得打入 Python 或 Go 产品程序。旧包的回退用途、运行版本和实际使用机器分开记录，不以历史复建脚本代替新候选的安装验收。
+
+本轮新源码与旧部署分别验收。各产品路径均有 Rust 入口，隔离试验中已验证独立节点、管理服务、HTTPS 网关、用户展示与交互页、引导执行器、备用连接和独立转发器。新装管理服务与迁移原网 r11 是两条路径。所有者另行批准后才能在正式设备安排迁移，历史源码和回退工具暂时保留。
 
 ## 交付二 · 同步改造现有调用
 
@@ -60,7 +66,11 @@ git diff --check
 cargo fmt --manifest-path node-rs/Cargo.toml --check
 cargo clippy --locked --manifest-path node-rs/Cargo.toml --all-features --all-targets -- -D warnings
 cargo test --locked --manifest-path node-rs/Cargo.toml --all-features
-cargo build --locked --manifest-path node-rs/Cargo.toml --release
+cargo fmt --manifest-path web-rs/Cargo.toml --check
+cargo clippy --locked --manifest-path web-rs/Cargo.toml --all-features --all-targets -- -D warnings
+cargo test --locked --manifest-path web-rs/Cargo.toml --all-features
+bash scripts/build_rust.sh
+bash scripts/check_answers.sh
 bash scripts/check_network_managers.sh
 bash scripts/check_local.sh --network
 bash scripts/check_local.sh --mesh

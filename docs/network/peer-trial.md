@@ -42,7 +42,7 @@ EASYTIER_BIN=/绝对路径/组网程序目录 bash scripts/check_local.sh --netw
 
 ## 换一批设备验证恢复
 
-用户要求任何一台普通机器均可加入、替换或退出。先做[名册与签名回报测试](../../deploy/web/mesh/topology_test.go)，再做[随机设备试验](../../tests/easytier_rotation.py)。均不需要正式身份。前者验证控制端判断，后者运行独立的组网进程、Go 调用端与 Rust 目标。两套证据不能合并成「正式动态接入已上线」。
+用户要求任何一台普通机器均可加入、替换或退出。先做[名册与签名回报测试](../../deploy/web/mesh/topology_test.go)，再做[随机设备试验](../../tests/easytier_rotation.py)。均不需要正式身份。前者验证控制端判断，后者运行独立的组网进程、Rust `clusterpilot controller` 与 Rust 目标。两套证据不能合并成「正式动态接入已上线」。
 
 1. 在仓库根目录运行 `(cd deploy/web && go test -race -count=1 ./...)`。检查相同版本重复、同版冲突、旧代次、替换与退出、转发角色和目录校验。v1 回报保持原格式。正式发布前还需在受控环境核对新版名单签发、落盘、重启和回滚。
 2. [单独网络回归](#单独验证后端和网络)已包含预先批准和运行中追加名单两种试验。单跑时按[隔离试验](#运行隔离-easytier-试验)准备 `EASYTIER_BIN`、`CP_CONTROLLER`、`CP_RUST_NODE` 和 `CP_MEMBERSHIP`，使用当前工作区构建。执行 `python3 -B tests/easytier_rotation.py`，再运行 `python3 -B tests/easytier_rotation.py --reuse-idle` 核对默认连接行为。
@@ -55,7 +55,7 @@ EASYTIER_BIN=/绝对路径/组网程序目录 bash scripts/check_local.sh --netw
 
 **更换承担网络职责的机器。** `--network` 已包含此项，也可用同一工具链单跑 `python3 -B tests/easytier_replacement.py`。它使用七个随机 ID，先在原转发路径上更换已单独批准的资格发布者，再加入一个从未配置过的转发进程。核对连接建立后撤下原转发进程，仅使用新地址重启发布者和两个成员。旧入口再上线时，检查当前连接和业务回执。只剩旧入口时必须报告本次不可达。恢复新中继后核对无迟到执行。每步预算 45 秒。该独立测试显式提供本机新地址，尚未接到正式自动下发。见[分开替换两种网络角色](../delivery/results.md#分开替换两种网络角色)。
 
-**本地连接选项。** [调用端配置](../../main.go)可在单个目标上设 `discard_idle_before_read=true`。发送主机名、容量、项目版本读取之前，释放该目标上闲置的旧连接，已有执行中的请求继续。既不重发这次读取，也不补授权限。默认关闭，现网未启用。多建连接会增加往返和资源开销，须在真实延迟下比较首次成功、失败率与常态耗时。此选项无法修复没有可用路由或缺少有效身份的情况。
+**本地连接选项。** [Rust 调用端](../../node-rs/src/network/endpoint.rs)默认可复用同一端点、同一身份且空闲不到 30 秒的就绪连接。仅在单个目标设置 `discard_idle_before_read=true` 才强制主机名、容量和项目读取重新建连，发出 `Connection: close`，已有请求继续。为限制本机转发等待释放的套接字，这一模式下对明确回环地址的读取由同一个控制器进程共享每秒 48 次握手的滑动窗口，含额外握手。等待计入原时限。其他进程各自独立，不能据此推算设备总并发。默认复用、DNS、原生私网和写入不受此限。强制新连会增加往返和尾部延迟，不能修复缺失路由或身份。现网未启用。
 
 ## 用已签名名册核对运行时路径
 
@@ -84,13 +84,29 @@ go vet -tags peer ./...
 
 第二条命令为 [慢请求测试](../../timeout_test.go) 准备 Pi 扩展使用的 TypeBox。全量测试通过网页处理器和 Pi 工具同时执行成功、超时、恢复三组请求。工具注册使用本地测试入口，不访问管理 Pi 的模型或真实会话。
 
-## 第一条测试
+## Rust 调用端与 Rust 目标端的主验收
 
-现有 [互调测试](../../peer_test.go) 与 [原有 Go 集成测试](../../service_test.go) 并列。用两个临时目录和不同身份模拟 B、C。只启动 B 的 Go 本地调用服务与 C 的 [Rust HTTPS 节点服务](../../node-rs/src/main.rs)，全程不启动 A。B 以稳定节点 ID 查找 C 的测试地址。让 C 返回本机主机名、采样时间和请求 ID，断言 B、C 的记录能以同一 ID 对齐。再换成 B 上另一名已识别但未获授权的 Agent，确认 C 拒绝且未读取主机名。
+本轮 P1 以 Rust → Rust 为主路径，旧 Go 调用端只作兼容性对照。用 Rust `clusterpilot` 作为来源侧 controller、`clusterpilot-node` 作为目标服务，运行真实 EasyTier 隔离进程和临时身份，不启动 A。先执行一次授权的主机名读取，再换成未授权主体确认目标拒绝；重启来源和目标后用新请求编号再读。要求双方日志中的请求编号相同、目标采样时间一致，且拒绝用例不产生目标读取。
+
+```sh
+cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot --bin clusterpilot-node
+EASYTIER_BIN=/absolute/path/to/easytier \
+  CP_CONTROLLER="$PWD/node-rs/target/debug/clusterpilot" \
+  CP_RUST_NODE="$PWD/node-rs/target/debug/clusterpilot-node" \
+  python3 -B tests/easytier_lab.py explicit
+```
+
+此命令覆盖 Rust 来源服务、Rust 目标和实际 EasyTier 进程。更大范围的登录、资源权限、网络管理、设备退出与任务交接由 `bash scripts/check_local.sh --network` 覆盖。Rust 迁移记录见[当前结果](../delivery/results.md#rust-迁移当前进展)。
+
+## Go 调用端兼容性对照
+
+保留 [旧互调测试](../../peer_test.go) 与 [Go 集成测试](../../service_test.go) 作行为基线。用两个临时目录和不同身份模拟 B、C，只启动 B 的旧 Go 本地调用服务和 C 的 [Rust HTTPS 节点服务](../../node-rs/src/main.rs)，全程不启动 A。B 以稳定节点 ID 查找 C 的测试地址。让 C 返回本机主机名、采样时间和请求 ID，断言 B、C 的记录能以同一 ID 对齐。再换成 B 上另一名已识别但未获授权的 Agent，确认 C 拒绝且未读取主机名。这组对照不能替代上一节的 Rust → Rust 验收。
 
 接着分别重启 B、C，用新请求 ID 再查。测试必须从持久化的服务位置、身份和授权启动，不能依赖前一次连接、进程内缓存或 A 的在线答复。回环测试只证明程序边界，网络路径由后续真机试验判定。
 
-## 最小实现建议
+### 旧 Go 调用端的历史实现说明
+
+下表保留旧 Go 路径的实现位置，供兼容核对。当前 Rust 实现入口与切换状态见[Rust 架构迁移](../architecture/go-rust.md)。
 
 | 改动位置 | 复用内容 | 首次需要补齐的行为 |
 | --- | --- | --- |
@@ -133,37 +149,47 @@ SQLite 保留两端不同条目，按请求 ID 核对。缺端、同侧冲突、
 
 ## 运行隔离 EasyTier 试验
 
-[试验脚本](../../tests/easytier_lab.py) 以多个普通用户进程模拟 B、C、Mac、D。它只使用回环监听和临时身份。使用 EasyTier 2.6.4 的 `easytier-core` 与 `easytier-cli`。设置 `EASYTIER_BIN` 为这两个文件所在目录，`CP_CONTROLLER` 为临时 Go 二进制绝对路径，默认使用仓库内的 Rust 调试构建。
+[试验脚本](../../tests/easytier_lab.py) 以多个普通用户进程模拟 B、C、Mac、D。它只使用回环监听和临时身份。使用 EasyTier 2.6.4 的 `easytier-core` 与 `easytier-cli`。Rust 验收时，`CP_CONTROLLER` 指向 `node-rs` 的 Rust `clusterpilot`，`CP_RUST_NODE` 指向 Rust `clusterpilot-node`。需要 Rust 网络管理 CLI 的回归还要设置 `CP_NETWORK` 为 Rust `clusterpilot-network`。这些变量不应指向旧 Go 可执行文件。
 
 ```sh
-go build -o /absolute/path/to/clusterpilot .
-cargo build --locked --manifest-path node-rs/Cargo.toml
-EASYTIER_BIN=/absolute/path/to/easytier CP_CONTROLLER=/absolute/path/to/clusterpilot \
+cargo build --locked --manifest-path node-rs/Cargo.toml --bins
+EASYTIER_BIN=/absolute/path/to/easytier \
+  CP_CONTROLLER="$PWD/node-rs/target/debug/clusterpilot" \
+  CP_RUST_NODE="$PWD/node-rs/target/debug/clusterpilot-node" \
   python3 -B tests/easytier_lab.py explicit
 ```
 
 最后一个参数可换成 `relay`、`issuer`、`issuer-snapshot` 或 `direct`，分别测试中继移除、原凭证冷启动、备用点在公钥快照下冷启动与撤权、单机自动直连。`direct` 的已知边界见 [本机证据](../delivery/archive-trials.md#本机-easytier-隔离试验)，不纳入默认测试通过要求。每次保留输出中的试验阶段、耗时和请求 ID。正式网络的配置和真实凭据交付保持独立。
 
-验证真实 TUN、不同底层地址和热切换时，在独立的 Linux 测试虚拟机中准备 `ip`、`nft`、`openssl` 和 Python。确保可创建网络命名空间且有 `/dev/net/tun`。将相应架构的 EasyTier 二进制、Go 调用端、两个试验脚本交付到虚拟机，执行以下命令。只在临时命名空间内设置规则，不使用默认路由或外部发现。
+验证真实 TUN、不同底层地址和热切换时，在独立的 Linux 测试虚拟机中准备 `ip`、`nft`、`openssl`、Python 3.12 或更新版本和 `ss`。确保可创建网络命名空间且有 `/dev/net/tun`。将相应架构的 EasyTier 二进制、Rust 控制器/节点程序和试验脚本交付到虚拟机。`easytier_linux_lab.py` 在显式提供 `CP_RUST_NODE` 时使用 Rust 目标；省略它才会进入旧 Go 目标兼容测试。只在临时命名空间内设置规则，不使用默认路由或外部发现。
 
 ```sh
-sudo env EASYTIER_BIN=/absolute/path/to/easytier CP_CONTROLLER=/absolute/path/to/clusterpilot \
+sudo env EASYTIER_BIN=/absolute/path/to/easytier \
+  CP_CONTROLLER=/absolute/path/to/clusterpilot \
+  CP_RUST_NODE=/absolute/path/to/clusterpilot-node \
   python3 -B tests/easytier_linux_lab.py
 ```
 
-未提供 `CP_RUST_NODE` 时，C 使用 Go 兼容目标。要核对 Rust，把该变量指向在 Linux 上构建的默认节点程序。结果记入 [Linux 证据](../delivery/archive-trials.md#linux-隔离网络直连与中继)。此试验不包含跨公网 NAT 打洞。
+为核对 Rust 行为，显式设置 `CP_RUST_NODE`，不要使用旧 Go 兼容目标。结果记入 [Linux 证据](../delivery/archive-trials.md#linux-隔离网络直连与中继)。此试验不包含跨公网 NAT 打洞。
 
-验证[多管理机与退网](network-layer.md)时，使用同一类**独立且可销毁的 Linux 虚拟机**，另备 `ss`。不要在正式机上运行。把 [network_linux.py](../../tests/network_linux.py)、[network_managers.py](../../tests/network_managers.py)、[easytier_lab.py](../../tests/easytier_lab.py)、[easytier_linux_lab.py](../../tests/easytier_linux_lab.py)、[easytier_shared.py](../../tests/easytier_shared.py) 和 [easytier_membership.py](../../tests/easytier_membership.py) 放在同一个 `tests` 目录。用与虚拟机匹配的 Linux 构建。两个 Rust 程序来自 `node-rs` 默认特性，两个 Go 程序分别来自仓库根模块和 `deploy/web` 下的 `./cmd/clusterpilot-links`。
+验证[多管理机与退网](network-layer.md)时，使用同一类**独立且可销毁的 Linux 虚拟机**。不要在正式机上运行。把 [network_linux.py](../../tests/network_linux.py)、[network_managers.py](../../tests/network_managers.py)、[easytier_lab.py](../../tests/easytier_lab.py)、[easytier_linux_lab.py](../../tests/easytier_linux_lab.py)、[easytier_shared.py](../../tests/easytier_shared.py) 和 [easytier_membership.py](../../tests/easytier_membership.py) 放在同一个 `tests` 目录。构建与虚拟机架构匹配的 Rust 控制器、节点、网络管理和连接 CLI。`network_linux.py` 需要 `CP_CONTROLLER`、`CP_RUST_NODE`、`CP_NETWORK` 和 `CP_LINKS` 四个 Rust 二进制路径。
 
 ```sh
-sudo env EASYTIER_BIN=/absolute/path/to/easytier CP_CONTROLLER=/absolute/path/to/clusterpilot \
-  CP_RUST_NODE=/absolute/path/to/clusterpilot-node CP_NETWORK=/absolute/path/to/clusterpilot-network \
-  CP_LINKS=/absolute/path/to/clusterpilot-links python3 -B tests/network_linux.py
+cargo build --locked --manifest-path node-rs/Cargo.toml --bins
+cargo build --locked --manifest-path web-rs/Cargo.toml --bin clusterpilot-links
+sudo env CP_LAB_TCG=1 EASYTIER_BIN=/absolute/path/to/easytier \
+  CP_CONTROLLER=/absolute/path/to/clusterpilot \
+  CP_RUST_NODE=/absolute/path/to/clusterpilot-node \
+  CP_NETWORK=/absolute/path/to/clusterpilot-network \
+  CP_LINKS=/absolute/path/to/clusterpilot-links \
+  python3 -B tests/network_linux.py --follow
 ```
 
-该试验临时建立十个命名空间，先确认管理机分区和换届，再让新设备离线错过撤销。只在测试目标的 `cplab0` 设置限时来源地址过滤，结束销毁命名空间。保存每次冷启动结果、旧地址出现次数、丢弃包计数、对照读数和过期后复测。**脚本跑完不表示旧路由即时消失。** 需检查输出中的 `immediate transport withdrawal` 和[实测结果](../delivery/results.md#linux-私网中的管理同步与退网)，另查旧会话是否终止。
+该试验临时建立十个命名空间，先确认管理机分区和换届，再让新设备离线错过撤销。只在测试目标的 `cplab0` 设置限时来源地址过滤，结束销毁命名空间。保存每次冷启动结果、旧地址出现次数、丢弃包计数、对照读数和过期后复测。**脚本跑完不表示旧路由即时消失。** 需检查输出中的 `immediate transport withdrawal` 和[实测结果](../delivery/results.md#rust-迁移当前进展)，另查旧会话是否终止。
 
-另有两个独立选项，需要 Linux 虚拟机里的 Python 3.12 或更新版本。给 `tests/network_linux.py` 追加 `--warm`，在撤销前建立两条合成 TCP 连接，核对名单保存后和目标应用过滤后的区别。改用 `--follow`，由目标端只读取本机已验签的名单，自主跟进一次变更并回读内核中的地址集合。两种模式都验证旧连接无法继续送入数据、无关连接继续。不要将该测试脚本作为正式防火墙服务部署。
+`CP_LAB_TCG=1` 只用于在 QEMU TCG 下运行的 x86_64 guest。该模式延长试验发布计划和常驻管理身份的有效期，并放宽模拟环境的路径恢复等待；待撤销访客仍使用 600 秒凭据，以便实际走过到期检查。控制读取的 P95、最大间隔及路径恢复耗时在此模式下只作诊断，不作为性能通过条件。原生 Linux 验收必须省略 `CP_LAB_TCG`，使用原有时限和延迟预算。
+
+该试验可用默认模式、`--warm` 或 `--follow`。`--warm` 在撤销前建立两条合成 TCP 连接，核对名单保存后和目标应用过滤后的区别。`--follow` 由目标端只读取本机已验签的名单，自主跟进一次变更并回读内核地址集合。暖态模式验证旧合成连接不能继续送入数据、无关连接仍可通信。它不证明任意应用套接字关闭，也不应将测试脚本部署为正式防火墙服务。
 
 双 NAT 试验需将 [NAT 脚本](../../tests/easytier_nat_lab.py) 一同放在上述两个脚本旁边。测试在独立命名空间内启用两个网关和本地 STUN，不依赖外部服务器。默认用按地址过滤的网关，另有 `port-filter` 和 `port-filter-drop` 两种按端口过滤的条件。若在观察窗口内无法直连，脚本会再次核对经 B 查询并以非零状态退出，注意将中继结果与直连超时分开记录。参考 [双 NAT 的记录](../delivery/archive-trials.md#两个独立-nat-下的-udp-打洞)。
 
@@ -198,7 +224,7 @@ EASYTIER_BIN=/absolute/path/to/easytier CP_CONTROLLER=/absolute/path/to/clusterp
 
 完成上面的本机构建，在同一环境运行 `python3 -B tests/easytier_shared.py`。用非默认构建目录时，另用 `CP_MEMBERSHIP` 指向本地 `clusterpilot-membership`，`CP_RUST_NODE` 指向本地 `clusterpilot-node`。也可直接运行 [整套回归](#一次跑完本地回归)。
 
-[共享中继试验](../../tests/easytier_shared.py)以 Watch 模拟管理机 A，C 和 Mac 为试验成员，D 仅运行 EasyTier 的共享中继。先加第二条连接并重启 C 的组网进程，用独立请求检查 Go 调用端能否丢弃失效的空闲连接。再撤下 B，比较 A 无成员记录、A 持有有效签名清单、A 也离线三种情形。最后恢复 B 并撤下 D。前后用不同请求号，失败的请求不得隐式重发。只测回环、无 TUN 和限定时间内的冷启动。无路是其中两组预期观察，见[实际记录](../delivery/results.md#共享中继的授权与旧连接)。
+[共享中继试验](../../tests/easytier_shared.py)以 Watch 模拟管理机 A，C 和 Mac 为试验成员，D 仅运行 EasyTier 的共享中继。先加第二条连接并重启 C 的组网进程，用独立请求检查 Rust 调用端能否丢弃失效的空闲连接。再撤下 B，比较 A 无成员记录、A 持有有效签名清单、A 也离线三种情形。最后恢复 B 并撤下 D。前后用不同请求号，失败的请求不得隐式重发。只测回环、无 TUN 和限定时间内的冷启动。无路是其中两组预期观察，见[实际记录](../delivery/results.md#共享中继的授权与旧连接)。
 
 ### 把资格发布者和转发分开演练
 
@@ -235,7 +261,7 @@ clusterpilot-membership review SIGNER_DIR contacts.json < observations.json
 
 开发 Agent 在两台有授权的 Linux 试验主机运行 [编排器](../../tests/easytier_regions.py) 与 [受限进程](../../tests/region_member.py)。实际角色为 B/observer → C。A 不加入试验网，原临时签发点关闭，联系点 D、E 分别从离线签名清单启动。Mac 仅为实验提供联系点及管理连接。正式网络身份和配置不参与。
 
-前提是两台机器已部署 r1，来源有 Go 调用端和 EasyTier CLI，目标有 Rust 程序及同版 CLI。检查 [脚本内二进制路径](../../tests/easytier_regions.py) 及版本。目标需有本机可绑定的公网 IPv4，来源出口须与授权地址相同。SSH 别名固定主机公钥，受控反向转发必须仅在回环生效。确认系统支持 systemd 的动态用户、地址与资源限制。测试只在 C 开一处临时、限来源的 TCP 入口。上游防火墙不允许时跳过并记录，禁止修改正式策略以取得结果。
+前提是两台机器已部署 r1，来源有 Rust `clusterpilot controller` 和 EasyTier CLI，目标有 Rust 节点程序及同版 CLI。检查 [脚本内二进制路径](../../tests/easytier_regions.py) 及版本。目标需有本机可绑定的公网 IPv4，来源出口须与授权地址相同。SSH 别名固定主机公钥，受控反向转发必须仅在回环生效。确认系统支持 systemd 的动态用户、地址与资源限制。测试只在 C 开一处临时、限来源的 TCP 入口。上游防火墙不允许时跳过并记录，禁止修改正式策略以取得结果。
 
 ```sh
 EASYTIER_BIN=/absolute/path/to/easytier \
@@ -438,7 +464,7 @@ P7 要验证主入口离线后，成员靠已有身份和备用路径重新建�
 
 ## 进入真机前
 
-现有 [新成员模板](../../deploy/bootstrap/clusterpilot-member-mesh.service) 和 [安装包](../../deploy/bootstrap/prepare.py) 面向原有 A 发起的管理方式。先在隔离测试网比较现行模板和允许自动直连的候选配置，保留原有服务访问边界。针对获准的调用方和动作另行验证服务权限。只改连接参数不能完成业务授权。
+现有 [新成员模板](../../deploy/bootstrap/clusterpilot-member-mesh.service) 和 Rust [安装包生成器](../../node-rs/src/maintenance/bootstrap.rs) 面向原有 A 发起的管理方式。先在隔离测试网比较现行模板和允许自动直连的候选配置，保留原有服务访问边界。针对获准的调用方和动作另行验证服务权限。只改连接参数不能完成业务授权。
 
 [上线记录](../delivery/archive-releases.md#2026-12-13-只读服务与跨地域互调) 采用 B/observer → C 单向查询。以后进行整机离线、联系点或中继变更时，先核对窗口、原管理入口及业务基线，准备恢复上一版配置、授权与服务的办法。原业务异常、身份不符或访问范围扩大时立即停止并恢复，核对原 A → C 路径及原业务。不要重新引导现有 C 来替代升级。
 

@@ -317,12 +317,19 @@ fn handle(
     let Some(c) = caller else {
         return reject(StatusCode::UNAUTHORIZED, "unauthenticated");
     };
-    if c.expires_unix.is_some_and(|t| t <= at.unix_timestamp())
-        || !(match action {
-            Action::Submit => c.preview_submit,
-            _ => c.preview_read,
-        })
-    {
+    let allowed = |time| {
+        service.allows_job(
+            c,
+            action == Action::Submit,
+            if action == Action::Submit {
+                c.preview_submit
+            } else {
+                c.preview_read
+            },
+            time,
+        )
+    };
+    if !allowed(at.unix_timestamp()) {
         return reject(StatusCode::FORBIDDEN, "forbidden");
     }
     if request.is_empty() || !lower_hex(id, 32) {
@@ -420,7 +427,7 @@ fn handle(
         return reject(StatusCode::INSUFFICIENT_STORAGE, "disk");
     }
     let accepted = millis();
-    if c.expires_unix.is_some_and(|v| v <= accepted / 1000) {
+    if !allowed(accepted / 1000) {
         return reject(StatusCode::FORBIDDEN, "forbidden");
     }
     let cutoff = cutoff.min(

@@ -170,6 +170,7 @@ impl Accept<TcpStream, Router> for Gate {
     fn accept(&self, mut stream: TcpStream, management: Router) -> Self::Future {
         let gate = self.clone();
         Box::pin(async move {
+            stream.set_nodelay(true)?;
             if gate.shared
                 && !timeout(SETUP, is_device(&mut stream))
                     .await

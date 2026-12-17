@@ -117,14 +117,39 @@ class Management:
         return self.call("status", name)["head"] == self.head
 
     def converged(self, managers, timeout=20):
+        busy = 0
+
         def complete():
+            nonlocal busy
             for manager in managers:
-                s = self.call("status", manager)
+                try:
+                    s = self.call("status", manager)
+                except RuntimeError as error:
+                    if "network operation failed (WouldBlock)" not in str(error):
+                        raise
+                    busy += 1
+                    return False
                 if s["head"] != self.head or s["pending"]:
                     return False
                 check(len(s["saved"]) == len(self.plan["devices"]), "receipt count")
             return True
-        wait_for("all signed receipts on each manager", complete, timeout)
+        try:
+            wait_for("all signed receipts on each manager", complete, timeout)
+            if busy:
+                print("manager status lock contention retries", busy, flush=True)
+        except TimeoutError as error:
+            evidence = {}
+            for manager in managers:
+                try:
+                    status = self.call("status", manager)
+                    evidence[manager] = {
+                        "head": status.get("head"),
+                        "pending": status.get("pending"),
+                        "saved_receipts": len(status.get("saved", [])),
+                    }
+                except (RuntimeError, KeyError, TypeError, ValueError) as detail:
+                    evidence[manager] = {"unavailable": type(detail).__name__}
+            raise TimeoutError(f"{error}; manager convergence snapshot={evidence}") from error
 
 
 def trial(stack, root):
@@ -140,6 +165,12 @@ def trial(stack, root):
     for name in ids[:5]:
         group.start(name)
     group.converged(original)
+    initial = group.call("members", first)
+    def changes(device, head):
+        return group.call("members-since", device, str(head["version"]), head["digest"])
+    check(changes(first, initial)["changes"] == [], "duplicate changed membership")
+    for version, digest in [("0", initial["digest"]), ("2", initial["digest"]), ("1", "mismatch")]:
+        group.call("members-since", first, version, digest, fail=True)
     status = group.call("status", first)
     check(status["required"] == 2 and status["survives_one_manager_domain_loss"], "failure domain")
     group.stop(first)
@@ -160,6 +191,9 @@ def trial(stack, root):
     report = group.approve(second, change)
     check(set(report["pending"]) == {first, watcher, extra}, "incorrect offline receipts")
     check(group.caught_up(laptop) and group.caught_up(third), "missing push")
+    update = changes(third, initial)
+    check(not update["missed"] and "snapshot" not in update and
+          {"device": extra, "kind": "joined"} in update["changes"], "missing enrollment change")
     group.install(extra, group.export(second))
     group.start(extra)
     group.call("install", extra, genesis, group.head["digest"], fail=True)
@@ -172,6 +206,11 @@ def trial(stack, root):
     group.start(watcher)
     wait_for("catch up across two versions", lambda: group.caught_up(first) and group.caught_up(watcher), 20)
     group.converged(change["managers"])
+    gap = changes(first, initial)
+    check(gap["missed"] and gap["snapshot"] == group.call("members", first) and
+          not gap["snapshot"]["members"][first]["manager"], "missed change not recovered")
+    check(changes(first, gap)["changes"] == [], "same head must be idempotent")
+    group.call("members-since", first, "2", gap["digest"], fail=True)
     print("original manager offline during replacement, missed versions recovered", flush=True)
 
     change = group.candidate()
@@ -222,6 +261,12 @@ def trial(stack, root):
     group.install(watcher, approved)
     group.start(watcher)
     group.install("retired", approved)
+    replacement_view = changes(second, initial)
+    check({"device": watcher, "kind": "replaced"} in replacement_view["changes"] and
+          replacement_view["snapshot"]["members"][watcher]["generation"] == 2,
+          "reinstallation reused the old identity")
+    group.call("members-since", watcher, "1", initial["digest"], fail=True)
+    group.call("members-since", "retired", "1", initial["digest"], fail=True)
     check(not group.call("status", "retired")["enrolled"], "old keys inherited the new membership")
     group.call("sync", "retired", fail=True)
     group.converged(change["managers"])

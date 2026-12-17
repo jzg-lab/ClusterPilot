@@ -23,6 +23,11 @@ unset CP_PREVIEW_OUT CP_UI_HTTP
 cargo fmt --manifest-path node-rs/Cargo.toml --check
 cargo clippy --locked --manifest-path node-rs/Cargo.toml --all-features --all-targets -- -D warnings
 cargo test --locked --manifest-path node-rs/Cargo.toml --all-features
+bash scripts/check_answers.sh
+cargo fmt --manifest-path web-rs/Cargo.toml --check
+cargo clippy --locked --manifest-path web-rs/Cargo.toml --all-targets -- -D warnings
+cargo test --locked --manifest-path web-rs/Cargo.toml
+bash scripts/build_rust.sh
 go vet -tags peer ./...
 go test -race -tags peer -count=1 ./...
 python3 -B -m unittest discover -s scripts
@@ -35,6 +40,7 @@ if [[ "${1:-}" != --network ]]; then
   npm run concept --prefix ui
   node tests/check_concept.cjs
   npm run build:web --prefix ui
+  cargo test --locked --manifest-path web-rs/Cargo.toml --lib browser_login -- --ignored --nocapture
   export CP_WEB_BROWSER=1
 fi
 (cd deploy/web && go mod verify && go vet ./... && go test -race -count=1 ./...)
@@ -46,11 +52,17 @@ if [[ "$LAB_DIR" == "$(cd node-rs/target && pwd -P)" ]]; then
   printf 'Choose a separate CP_TEST_BUILD_DIR for experimental features.\n' >&2
   exit 2
 fi
-cargo build --locked --manifest-path node-rs/Cargo.toml --target-dir "$LAB_DIR" --all-features
+cargo build --locked --manifest-path node-rs/Cargo.toml --target-dir "$LAB_DIR" --all-features --bins
+export CP_CONTROLLER="$LAB_DIR/debug/clusterpilot"
 export CP_RUST_NODE="$LAB_DIR/debug/clusterpilot-node"
+export CP_NETWORK="$LAB_DIR/debug/clusterpilot-network"
+cargo build --locked --manifest-path web-rs/Cargo.toml --bin clusterpilot-links --bin clusterpilot-peer-snapshot --bin clusterpilot-standby --bin clusterpilot-relay-maintenance
+export CP_LINKS="${CARGO_TARGET_DIR:-$PWD/web-rs/target}/debug/clusterpilot-links"
 export CP_MEMBERSHIP="$LAB_DIR/debug/clusterpilot-membership"
 export CP_DEVICE="$LAB_DIR/debug/clusterpilot-device"
-export CP_NETWORK="$LAB_DIR/debug/clusterpilot-network"
+python3 -B tests/controller_transport.py "$CP_CONTROLLER"
+python3 -B tests/controller_transport.py "$CP_CONTROLLER" --reuse
+python3 -B tests/compat_membership.py "$CP_MEMBERSHIP"
 python3 -B tests/admission_renewal.py
 python3 -B tests/device_release_test.py
 python3 -B tests/preview_handoff.py
@@ -58,8 +70,9 @@ python3 -B tests/preview_inventory.py
 python3 -B tests/preview_transfer.py
 python3 -B tests/preview_deadlines.py
 if [[ "${1:-}" == --mesh || "${1:-}" == --network ]]; then
-  export CP_CONTROLLER="$LAB_DIR/clusterpilot"
-  go build -o "$CP_CONTROLLER" .
+  for path_kind in direct relay; do
+    python3 -B tests/controller_transport.py "$CP_CONTROLLER" --node "$CP_RUST_NODE" --path "$path_kind" --count 40
+  done
   python3 -B tests/device_links.py
   python3 -B tests/device_window.py
   python3 -B tests/easytier_lab.py explicit
@@ -70,10 +83,11 @@ if [[ "${1:-}" == --mesh || "${1:-}" == --network ]]; then
   python3 -B tests/easytier_contact.py
   python3 -B tests/easytier_retirement.py
   if [[ "${1:-}" == --network ]]; then
-    export CP_LINKS="$LAB_DIR/clusterpilot-links"
-    (cd deploy/web && go build -o "$CP_LINKS" ./cmd/clusterpilot-links)
     python3 -B tests/network_managers.py
+    python3 -B tests/automatic_renewal.py
     python3 -B tests/easytier_network.py
+    python3 -B tests/easytier_roster_paths.py
+    python3 -B tests/network_publications.py
     python3 -B tests/easytier_rotation.py
     python3 -B tests/easytier_rotation.py --live-enrollment
     python3 -B tests/easytier_replacement.py

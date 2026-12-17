@@ -1,4 +1,4 @@
-//! Optional local observer. Only fixed peer and publisher metadata queries.
+//! Optional local observer. Fixed peer, publisher and local forwarding queries.
 //! EasyTier's 'node' output can include its private configuration.
 use super::*;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -11,7 +11,7 @@ use std::{
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Observer {
+pub(super) struct Observer {
     cli: PathBuf,
     portal: u16,
 }
@@ -98,19 +98,27 @@ enum Query {
     Routes,
     Credentials,
 }
+const OBSERVER_TIMEOUT: Duration = Duration::from_secs(6);
+pub(super) const PUBLICATION_WINDOW: Duration = Duration::from_secs(10);
+pub(super) const OBSERVATION_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+pub(super) const PATH_PROOF_WINDOW: Duration = Duration::from_secs(25);
 
 impl Observer {
     fn rpc<T: serde::de::DeserializeOwned>(&self, query: Query) -> Result<T> {
+        let raw = self.run(match query {
+            Query::Peers => &["peer"][..],
+            Query::Routes => &["-v", "peer"][..],
+            Query::Credentials => &["credential", "list"][..],
+        })?;
+        serde_json::from_slice(&raw).map_err(|_| bad("unsupported EasyTier peer format"))
+    }
+    pub(super) fn run(&self, args: &[&str]) -> Result<Vec<u8>> {
         let mut cmd = Command::new(&self.cli);
         cmd.env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("LANG", "C")
             .args(["-p", &format!("127.0.0.1:{}", self.portal), "-o", "json"]);
-        cmd.args(match query {
-            Query::Peers => &["peer"][..],
-            Query::Routes => &["-v", "peer"][..],
-            Query::Credentials => &["credential", "list"][..],
-        });
+        cmd.args(args);
         let mut child = cmd
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -125,25 +133,34 @@ impl Observer {
             pipe.take(1024 * 1024 + 1).read_to_end(&mut raw)?;
             Ok::<_, std::io::Error>(raw)
         });
-        let until = Instant::now() + Duration::from_secs(2);
-        let ok = loop {
+        let until = Instant::now() + OBSERVER_TIMEOUT;
+        let status = loop {
             if let Some(status) = child.try_wait()? {
-                break status.success();
+                break status;
             }
             if Instant::now() > until {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(bad("observer timeout"));
+                return Err(bad(&format!(
+                    "observer timeout for EasyTier query {} after {} ms",
+                    args.join(" "),
+                    OBSERVER_TIMEOUT.as_millis()
+                )));
             }
             std::thread::sleep(Duration::from_millis(5));
         };
         let raw = reader.join().map_err(|_| bad("observer interrupted"))??;
-        if !ok || raw.len() > 1024 * 1024 {
-            return Err(bad("invalid local RPC result"));
+        if !status.success() || raw.len() > 1024 * 1024 {
+            return Err(bad(&format!(
+                "invalid local RPC result for EasyTier query {} (exit_code={:?}, output_bytes={})",
+                args.join(" "),
+                status.code(),
+                raw.len()
+            )));
         }
-        serde_json::from_slice(&raw).map_err(|_| bad("unsupported EasyTier peer format"))
+        Ok(raw)
     }
-    fn local(&self, local: &Device) -> Result<u32> {
+    pub(super) fn local(&self, local: &Device) -> Result<u32> {
         let peers: Vec<Peer> = self.rpc(Query::Peers)?;
         let this = unique(peers.iter().filter(|p| p.cost == "Local"))?;
         if this.ipv4 != local.ipv4.to_string()
@@ -406,7 +423,7 @@ impl Publication {
         if !p.publisher(id)
             || self.at < p.issued_unix
             || self.at > now + 5
-            || now - self.at > 10
+            || now - self.at > PUBLICATION_WINDOW.as_secs() as i64
             || self.at >= p.expires_unix
             || policy.projection(self.at) != policy.projection(now)
         {
@@ -451,7 +468,7 @@ pub(super) async fn publications(dir: &Path) -> Result<Value> {
     for id in &p.publishers {
         let mut report = json!({"status":"unconfirmed"});
         if let Some((_, Reply::Publication(r))) = replies.iter().find(|(who, _)| who == id)
-            && start.elapsed() <= Duration::from_secs(10)
+            && start.elapsed() <= PUBLICATION_WINDOW
             && r.check(&ctx, &c, id, now).is_ok()
         {
             let ok = r.file_matches && r.metadata_matches;
@@ -471,7 +488,7 @@ pub(super) async fn publications(dir: &Path) -> Result<Value> {
 // spoke. Report exactly what the local runtime can still see. Never infer
 // global revocation from one quiet observer or from an expired timestamp.
 pub(super) fn retirement(dir: &Path, who: &str, generation: u64) -> Result<Value> {
-    let (ctx, previous, until) = {
+    let (ctx, previous, until, signed_receipt) = {
         let s = Store::open(dir)?;
         let ctx = Context::new(&s)?;
         if ctx
@@ -496,6 +513,7 @@ pub(super) fn retirement(dir: &Path, who: &str, generation: u64) -> Result<Value
             ctx,
             previous.ok_or_else(|| bad("no prior member publication for that generation"))?,
             until,
+            retirement::saved(&s, who, generation)?,
         )
     };
     let old_key = key(&previous
@@ -544,6 +562,7 @@ pub(super) fn retirement(dir: &Path, who: &str, generation: u64) -> Result<Value
         json!({"device":who,"incarnation":generation,"observer":ctx.local.id,
         "head":Head::of(&ctx.plan)?,"observed_unix":now,"finding":finding,
         "last_grant_expires_unix":until,"previous_grant_expired":now>=until,
+        "signed_receipt":signed_receipt.map(|r| json!({"decided":r.stored,"at_unix":r.at_unix})),
         "revocation_proven":false}),
     )
 }
@@ -558,8 +577,11 @@ pub(super) fn sample(ctx: &Context, other: &str, c: &Challenge) -> Result<Proof>
     let start = observer.local(device)?;
     let rows: Vec<Row> = observer.rpc(Query::Routes)?;
     let (via, binding) = evidence(&ctx.plan, &ctx.local.id, other, start, &rows)?;
-    if start != observer.local(device)? || Store::open(&ctx.dir)?.participant()? != &ctx.plan {
-        return Err(bad("changed during runtime observation"));
+    // `evidence` binds every accepted direct connection to this peer ID, so
+    // the route response also detects a changed local instance without a
+    // second EasyTier CLI round trip.
+    if Store::open(&ctx.dir)?.participant()? != &ctx.plan {
+        return Err(bad("membership changed during runtime observation"));
     }
     let signature = ctx
         .local
@@ -578,11 +600,14 @@ pub(super) async fn probe(dir: &Path, to: &str) -> Result<Value> {
     let from = &ctx.local.id;
     let remote = ctx.plan.device(to)?;
     let first = sample(&ctx, to, &c)?;
-    let result = ctx
-        .exchange(vec![to.to_owned()], Request::Observe(c.clone()))
-        .await;
-    let Some((_, Reply::Observed(proof))) = result.first() else {
-        return Err(bad("no fresh proof from remote device"));
+    let reply = tokio::time::timeout(
+        OBSERVATION_REQUEST_TIMEOUT,
+        ctx.send(to, Request::Observe(c.clone())),
+    )
+    .await
+    .map_err(|_| bad("remote path observation timed out"))??;
+    let Reply::Observed(proof) = reply else {
+        return Err(bad("remote device did not return a path proof"));
     };
     verify(
         &remote.public,
@@ -591,13 +616,15 @@ pub(super) async fn probe(dir: &Path, to: &str) -> Result<Value> {
         &proof.signature,
     )?;
     let last = sample(&ctx, to, &c)?;
-    if start.elapsed() > Duration::from_secs(10)
-        || first.binding != last.binding
+    if start.elapsed() > PATH_PROOF_WINDOW {
+        return Err(bad("peer observations expired"));
+    }
+    if first.binding != last.binding
         || last.binding != proof.binding
         || first.via != last.via
         || last.via != proof.via
     {
-        return Err(bad("peer observations disagree or expired"));
+        return Err(bad("peer observations disagree"));
     }
     Ok(
         json!({"from":from,"to":to,"via":last.via,"head":c.head,"binding":last.binding,

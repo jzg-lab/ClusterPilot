@@ -26,7 +26,7 @@ test "$(cat "$state/started")" = "$1"
 if ! getent passwd cp-member-node >/dev/null; then useradd --system --user-group --no-create-home --shell /usr/sbin/nologin cp-member-node; fi
 install -d -m 0755 "$base"
 install -d -m 0750 -g cp-member-node "$cfg"
-install -m 0755 easytier-core clusterpilot "$base"
+install -m 0755 easytier-core clusterpilot-node "$base"
 install -m 0600 mesh.toml filter.nft credential.env "$cfg"
 install -m 0640 -g cp-member-node settings.json node.token tls.key tls.pem "$cfg"
 install -m 0644 clusterpilot-member-*.service /etc/systemd/system/

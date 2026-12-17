@@ -122,7 +122,7 @@ async function liveSurface(browser) {
   const page=await browser.newPage({viewport:{width:1280,height:900}});
   const errors=[];
   page.on("pageerror",reason=>errors.push(String(reason)));
-  await page.goto(process.env.CP_UI_HTTP+"#local-demo");
+  await page.goto(process.env.CP_UI_HTTP+"#"+(process.env.CP_UI_TOKEN||"local-demo"));
   await page.locator("#detail-name").waitFor();
   assert.equal(await page.locator("#demo").isHidden(),true);
   assert.equal(await page.locator("#source").isEnabled(),true);

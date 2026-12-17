@@ -25,10 +25,22 @@ GENERIC = "clusterpilot-links.service"
 DROPIN = SYSTEM / (GENERIC + ".d") / "80-clusterpilot-observation.conf"
 OVERRIDE = ("[Service]\nExecStart=\nExecStart=" + str(BASE) +
             "/clusterpilot-links serve /opt/clusterpilot-links/easytier-cli\n").encode()
-if __name__ == "__main__":
-    sys.path.insert(0, str(BASE))
+STATE = Path("/var/lib/clusterpilot-admission-monitor")
+CONTROL = BASE / "clusterpilot-admission-monitor"
 
-from admission_source import require, canonical, unique
+
+def require(condition):
+    if not condition:
+        raise ValueError("review admission release")
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+
+
+def unique(rows):
+    require(len(rows) == len(dict(rows)))
+    return dict(rows)
 
 
 def run(*args, payload=b""):
@@ -67,7 +79,7 @@ def start_b(action):
     if action == "prepare":
         require(not DROPIN.exists() and not (SYSTEM / SOURCE).exists())
         run("systemctl", "is-active", GENERIC)
-        run("/usr/bin/python3", "-IB", BASE / "admission_source.py", "check")
+        run(BASE / "clusterpilot-admission-source", "check")
         DROPIN.parent.mkdir(exist_ok=True, mode=0o755)
         DROPIN.parent.chmod(0o755)
         install(SYSTEM / SOURCE, (BASE / SOURCE).read_bytes())
@@ -85,7 +97,7 @@ def start_b(action):
     require(DROPIN.read_bytes() == OVERRIDE)
     path = Path("/run/clusterpilot-admission-source/commitment")
     require(time.time() - path.stat().st_mtime < 45)
-    require(path.read_bytes() == run("/usr/bin/python3", "-IB", BASE / "admission_source.py", "commitment").strip())
+    require(path.read_bytes() == run(BASE / "clusterpilot-admission-source", "commitment").strip())
 
 
 def config_a():
@@ -110,45 +122,35 @@ def config_a():
 
 
 def start_a(action):
-    import admission_monitor as monitor
     if action == "prepare":
         conf = config_a()
-        require(monitor.proof() is not None)
         require(not any(os.path.lexists(p) for p in (
-            SYSTEM / PUBLISHER, SYSTEM / MONITOR, monitor.STATE, "/var/lib/clusterpilot-admission-publisher",
+            SYSTEM / PUBLISHER, SYSTEM / MONITOR, STATE, "/var/lib/clusterpilot-admission-publisher",
             "/var/lib/private/clusterpilot-admission-publisher",
         )))
         snapshot = json.loads(sys.stdin.buffer.read(8193), object_pairs_hook=unique)
         require(set(snapshot) == {"observed_unix", "members"})
         for row in snapshot["members"]:
             require(set(row) == {"id", "pubkey", "created_at_unix", "expiry_unix"})
-        monitor.STATE.mkdir(mode=0o700)
-        monitor.initialize(conf["network"], snapshot)
-        monitor.atomic(monitor.STATE / "publisher.json", canonical(conf))
-        monitor.atomic(monitor.STATE / "identity.env",
-                       b"ET_LOCAL_PRIVATE_KEY=" + base64.b64encode(secrets.token_bytes(32)) + b"\n")
+        STATE.mkdir(mode=0o700)
+        run(CONTROL, "initialize", conf["network"], payload=canonical(snapshot))
+        (STATE / "publisher.json").write_bytes(canonical(conf))
+        (STATE / "identity.env").write_bytes(b"ET_LOCAL_PRIVATE_KEY=" + base64.b64encode(secrets.token_bytes(32)) + b"\n")
         install(SYSTEM / MONITOR, (BASE / MONITOR).read_bytes())
         install(SYSTEM / PUBLISHER, (BASE / (PUBLISHER + ".in")).read_text().replace(
             "@RELAY@", conf["relay"]).encode())
         run("systemctl", "daemon-reload")
         return
     if action == "activate":
-        policy, _ = monitor.latest()
-        evidence = monitor.proof()
-        require(evidence and evidence[0] == monitor.commitment(policy["members"]))
-        require(config_a() == json.loads((monitor.STATE / "publisher.json").read_bytes()))
+        run(CONTROL, "preflight")
+        require(config_a() == json.loads((STATE / "publisher.json").read_bytes()))
         safety("A")
         run("systemctl", "enable", "--now", MONITOR)
         return
     run("systemctl", "is-active", MONITOR)
     run("systemctl", "is-active", PUBLISHER)
-    policy, raw = monitor.latest()
-    require(not monitor.STOP.exists() and (monitor.STATE / "current.signed").read_bytes() == raw)
-    require(monitor.online(policy) == "running")
-    require(monitor.command("latest", monitor.SIGNER)["version"] == policy["version"])
-    status = json.loads((monitor.RUN / "status.json").read_bytes())
-    require(status["state"] == "running" and 0 <= time.time() * 1000 - status["observedAtMs"] < 40000)
-    print("verified publisher generation", policy["version"], "members", len(policy["members"]))
+    status = json.loads(run(CONTROL, "verify"))
+    print("verified publisher generation", status["version"], "members", status["members"])
 
 
 def main(role, action):

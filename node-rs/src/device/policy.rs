@@ -131,7 +131,7 @@ impl Publication {
         if let Some(old) = prev {
             retired.clone_from(&old.retired);
             for d in &old.roster.devices {
-                if !roster.member(&d.id).is_some_and(|m| m.public == d.public) {
+                if roster.member(&d.id).is_none_or(|m| m.public != d.public) {
                     retired.insert(d.public.clone());
                 }
             }

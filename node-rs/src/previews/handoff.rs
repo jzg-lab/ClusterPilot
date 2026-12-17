@@ -152,7 +152,7 @@ pub(crate) fn inspect(source: &Path, backup: &Path, expected: Option<&str>) -> i
             } else {
                 "expired_receipt_missing"
             }
-        } else if r.state != "done" || !r.finished_ms.is_some_and(|t| t >= r.accepted_ms) {
+        } else if r.state != "done" || r.finished_ms.is_none_or(|t| t < r.accepted_ms) {
             "unresolved"
         } else {
             let data = regular(&source.join(format!("{id}.html")), MAX_BYTES)?;

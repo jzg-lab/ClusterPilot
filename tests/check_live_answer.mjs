@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {AnswerView} from "../ui/answer-view.ts";
+
+const answer = JSON.parse(readFileSync(0,"utf8"));
+const t = Date.parse(answer.as_of);
+const view = new AnswerView();
+assert(view.replace(answer,t));
+const {list,space,complete} = view.locate(t);
+assert.equal(complete,false);
+assert.deepEqual(list.map(x=>x.id),["Studio"]);
+assert.deepEqual(space.map(x=>x.reference),[list[0].reference]);
+const row = view.detail(list[0].reference,t);
+assert.deepEqual(row.capacity.value,list[0].resources);
+assert.equal(row.revision.value.branch,"main");
+assert.equal(row.revision.value.commit,"a".repeat(40));
+assert.equal(row.publish,false);
+assert.equal(row.preview,"unsupported");
+assert.equal(answer.impact,null);
+assert.equal(view.locate(Date.parse(answer.valid_until)),null);
+console.log("Live read contract passed",row.capacity.request_id,row.revision.request_id);

@@ -1,0 +1,21 @@
+table inet clusterpilot_member {{}}
+flush table inet clusterpilot_member
+table inet clusterpilot_member {{
+ chain input {{
+  type filter hook input priority -5; policy accept;
+  iifname "cp-et0" ip saddr {controller} ip daddr {ip} tcp dport {{ 22, 7411 }} accept
+  iifname "cp-et0" ip saddr {controller} ip daddr {ip} ip protocol icmp accept
+  iifname "cp-et0" ip saddr {cidr} ip daddr {ip} meta l4proto tcp ct direction reply ct state established accept
+  iifname "cp-et0" drop
+  ip daddr {ip} tcp dport 7411 drop
+ }}
+ chain forward {{
+  type filter hook forward priority -5; policy accept;
+  iifname "cp-et0" drop
+  oifname "cp-et0" drop
+ }}
+ chain output {{
+  type filter hook output priority -5; policy accept;
+  oifname "lo" ip daddr 127.0.0.1 tcp dport 17458 meta skuid != 0 reject
+ }}
+}}

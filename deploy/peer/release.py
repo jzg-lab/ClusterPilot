@@ -77,12 +77,16 @@ def service_commands(name):
     unit = NODES[name][0]
     if name == "A":
         return {unit: f"{BASE}/clusterpilot controller {BASE}/settings.json",
-                "clusterpilot-ui": f"/usr/bin/python3 -B {BASE}/ui/server.py"}
+                "clusterpilot-ui": f"{BASE}/clusterpilot-ui"}
     return {unit: f"{BASE}/clusterpilot-node {BASE}/settings.json"}
 
 
 def dropin(line):
     return f"[Service]\nExecStart=\nExecStart={line}\n".encode()
+
+
+def ui_dropin(base):
+    return dropin(f"{base}/clusterpilot-ui") + f"Environment=CLUSTERPILOT_UI_ASSET_DIR={base}/ui\n".encode()
 
 
 def pi_paths():
@@ -126,8 +130,8 @@ def stage(name):
         os.chown(peer, 0, gid)
         peer.chmod(0o640)
     if name == "A":
-        for f in ("ui/server.py", "ui/static/app.js", "ui/static/scene.js", "ui/index.html", "ui/style.css",
-                  "ui/pi_config.py", "ui/pi_chat.py", "ui/peer_history.py", "clusterpilot"):
+        for f in ("clusterpilot-ui", "ui/static/app.js", "ui/static/scene.js", "ui/index.html", "ui/style.css",
+                  "clusterpilot"):
             check((BASE / f).is_file(), "incomplete release")
         prepare_pi()
     else:
@@ -141,14 +145,15 @@ def switch(name, forward):
     touched = []
     for unit, line in commands.items():
         path = override(unit)
+        content = ui_dropin(BASE) if unit == "clusterpilot-ui" else dropin(line)
         if forward:
             check(not path.exists(), "already installed")
             path.parent.mkdir(mode=0o755, exist_ok=True)
-            put(path, dropin(line))
+            put(path, content)
         elif not path.exists():
             continue
         else:
-            check(path.read_bytes() == dropin(line), "different release active")
+            check(path.read_bytes() == content, "different release active")
             path.unlink()
         touched.append(unit)
     if name == "A" and not forward:
@@ -207,7 +212,8 @@ def main():
             raise
     elif args.action == "confirm":
         for unit, line in service_commands(name).items():
-            check(override(unit).read_bytes() == dropin(line), "unexpected unit override")
+            expected = ui_dropin(BASE) if unit == "clusterpilot-ui" else dropin(line)
+            check(override(unit).read_bytes() == expected, "unexpected unit override")
             cmd("systemctl", "is-active", unit)
         disarm(name)
     else:

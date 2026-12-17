@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from contextlib import ExitStack
+from local_tls import make_identity
 
 ROOT = Path(__file__).resolve().parents[1]
 LOOP = "127.0.0.1"
@@ -165,9 +166,7 @@ class Lab:
         self.watch_service = secrets.token_hex(32)
         service = put("target-identity", self.mac_service)
         watcher = put("watch-identity", self.watch_service)
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                        "-subj", "/CN=" + self.domain, "-addext", "subjectAltName=DNS:" + self.domain,
-                        "-keyout", "test.key", "-out", "test.pem"], check=True, cwd=d, capture_output=True)
+        make_identity(d, self.domain)
         node = dict(listen=f"{target_ip}:{self.target}", cert_file="test.pem", key_file="test.key",
                     audit_file="rust.jsonl", node=dest, version=1,
                     callers=[dict(source=origin, agent="build", token_file=service, read_hostname=allow_hostname)])
@@ -183,7 +182,7 @@ class Lab:
         source = dict(source=origin, listen=f"{LOOP}:{self.local}", audit_file="go.jsonl",
                       agents=dict(build=dict(token_file=self.token_file, nodes=[dest])),
                       nodes={dest: dict(endpoint=f"https://{self.domain}:{self.forward}",
-                                        private_ip=dial_ip, ca_file="test.pem",
+                                        private_ip=dial_ip, ca_file="test-ca.pem",
                                         agent_token_files={"build": service})})
         if discard_idle:
             source["nodes"][dest]["discard_idle_before_read"] = True
@@ -210,7 +209,7 @@ class Lab:
 
 
     def task_connection(self, port):
-        ctx = ssl.create_default_context(cafile=str(self.directory / "test.pem"))
+        ctx = ssl.create_default_context(cafile=str(self.directory / "test-ca.pem"))
         return LocalTLS(self.domain, port, context=ctx, timeout=4)
 
     def task(self, port, token, verb, task, expected, *, prepared=None):
@@ -440,7 +439,7 @@ def job_trial(lab):
     if primary == "D":
         lab.start("Watch", ["B"])
     lab.verify("original task path", primary)
-    lab.wait_for_forward("Watch", spare, lab.domain, lab.directory / "test.pem")
+    lab.wait_for_forward("Watch", spare, lab.domain, lab.directory / "test-ca.pem")
     task = secrets.token_hex(16)
     received = job(lab.forward, lab.mac_service, "POST", task, 202)
     check(received["state"] == "accepted" and received["steps"] == 0, "invalid receipt")

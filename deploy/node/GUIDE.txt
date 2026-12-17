@@ -72,6 +72,12 @@ ready_local 只说明本机已启动。等待网络稳定后复查。verify 不�
 "$P" sync。失联时可以在已登记设备上用 "$P" import HISTORY HEAD 导入核对过的新历史。
 所有者公钥、发布公钥指纹、申请指纹、批准摘要各有用途，不能互换。
 
+本机读取已验证的名单用 "$P" members。保存返回的 version 和 digest 后，
+用 "$P" members-since VERSION DIGEST 复查变化。重复核对同一版不产生新决定。
+若 missed 为 true，丢弃旧缓存，使用返回的完整 snapshot。单版变化也要重新读取
+members 核对角色与地址。旧摘要冲突、版本超前、身份换代或本机退役时停止使用旧数据。
+用 "$P" path second 看有时限的路径证据，unknown 不能当作直连或服务已获授权。
+
 连不上时用 "$P" discovery 逐端核对 contact_sessions 和 member_routes。前者显示本机主动
 连接过且本次仍能观察到的联系点，后者显示与名单相符的路由。两者都不能代替 verify。
 若只有中继在线而发布者全停，普通成员可能只看得到自己。先恢复一个可信发布者。

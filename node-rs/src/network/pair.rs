@@ -130,7 +130,7 @@ pub(super) async fn admit(dir: &Path, path: &Path, expected: &str) -> Result<Val
         let hash = validate(&s, &next, None)?;
         (next, hash)
     };
-    propose(dir, Some((draft, hash, None))).await
+    propose(dir, Proposal::Reviewed(Box::new(draft), hash, None)).await
 }
 
 pub(super) fn accept(dir: &Path, path: &Path, expected: &str, application: &Path) -> Result<Value> {

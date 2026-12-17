@@ -6,7 +6,7 @@ Wants=time-sync.target
 [Service]
 Type=exec
 User=root
-ExecStart=/usr/bin/python3 -IB /opt/clusterpilot-admission/admission_monitor.py
+ExecStart=/opt/clusterpilot-admission/clusterpilot-admission-monitor
 RuntimeDirectory=clusterpilot-admission-monitor
 RuntimeDirectoryMode=0755
 StateDirectory=clusterpilot-admission-monitor

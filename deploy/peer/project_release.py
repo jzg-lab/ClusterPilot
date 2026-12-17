@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from owner_view import TURNS, publish
-from release import BASE, SYSTEM, arm, check, cmd, disarm, dropin, override, pi_paths, put, switch_pi
+from release import BASE, SYSTEM, arm, check, cmd, disarm, dropin, override, pi_paths, put, switch_pi, ui_dropin
 
 OLD = BASE.with_name("20261213-r1")
 OLD_UI = BASE.with_name("20261213-r2")
@@ -26,7 +26,7 @@ SWITCHES = {
     override(CONTROLLER).with_name("80-clusterpilot-project.conf"):
         dropin(f"{BASE}/clusterpilot controller {BASE}/settings.json"),
     override(UI).with_name("80-clusterpilot-project.conf"):
-        dropin(f"/usr/bin/python3 -B {BASE}/ui/server.py"),
+        ui_dropin(BASE),
 }
 
 

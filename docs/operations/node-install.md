@@ -109,7 +109,7 @@ P="$HOME/Pilot/cpilot"
 | `sample-status` | 本机最近一次已发起的合成读取，以及上次已确认成功。两条记录可能对应不同目标 | 只认本次目标和编号。无应答保留 `unconfirmed`，明确拒绝为 `denied`。历史不能充当在线证明 |
 | `expired`、`retired` | 本机发现期限失效或当前身份已退出 | 不绕过校验。通过有效管理组核对、续期或按新代次申请。旧机离线时本地可能仍保留上一版 |
 
-**端口与路径。** 管理机复用成员同步端口。默认无 TUN，私网服务经本机回环转发。首台明确选择可达的联系入口，普通成员只主动连接。互相直连需要可达入口，按需在成员本机启用 `listener`。禁止把 RPC 端口、私网同步服务或旧执行服务直接暴露到公网。试用包关闭 UPnP、外部 STUN 和 TCP、UDP 自动打洞。不能推断任意两台 NAT 后的机器都能直连。签名的 `contacts` 列表只指定候选，实际路径由 EasyTier 选择后双端核对。
+**端口与路径。** 管理机复用成员同步端口。默认无 TUN，当前只把签名管理同步端口逐设备转发到本机回环；这不提供通用私网 IP 路由或全系统代理。Linux 可选专用 TUN 与 nftables 过滤，Mac 试用包目前没有通用 IP 数据面。首台明确选择可达的联系入口，普通成员只主动连接。互相直连需要可达入口，按需在成员本机启用 `listener`。禁止把 RPC 端口、私网同步服务或旧执行服务直接暴露到公网。试用包关闭 UPnP、外部 STUN 和 TCP、UDP 自动打洞。不能推断任意两台 NAT 后的机器都能直连。签名的 `contacts` 列表只指定候选，实际路径由 EasyTier 选择后双端核对。
 
 **冷启动。** [本机恢复逻辑](../../cmd/cpilot/discovery.go)只作用于启动阶段仅主动连接的非发布成员。联系点有会话或其指定 TCP 端口响应，且连续三次观测没有任何成员路由时，再复查同一版本，最多两次重新启动本机连接进程。已观察到其他成员路由、发布者、监听者不会触发这项重试。重试不签发资格，不能替代发布者。核对本机事件 `retry_discovery`、`discovery` 及新的双端请求。原网故障按[原网 P7 顺序](../network/peer-trial.md#原网冷启动的排查顺序)单独处理。
 
@@ -117,8 +117,17 @@ P="$HOME/Pilot/cpilot"
 
 - 发布版本保存在 `releases/`，`current` 指向运行版本，`install.json` 记录最近已经确认的版本及最高序号。验签、文件校验和启动自检通过后才切换。节点正在运行时还要等本地健康回报。安装程序在确认前中断，守护进程或后续维护命令会按已提交记录恢复。终端超时先查 `doctor`、`status` 和 `verify`。
 - [回退与修复](../../cmd/cpilot/release.go)只更新程序文件。升级目录不能替代设备目录。保留设备身份、撤权记录和投票历史，避免两台系统用同一个设备目录投票。离线安装的版本需启动后另验。当前只验证相同状态格式的版本互退。
-- 当前发布期限最长七天，按 `status` 的到期时间在第 5 天安排管理机主动 `renew`。程序在不足两天时提示 `renewal_due`，没有自动永久续签。成员凭据自生成起 365 天，实际期限取两者较早值。原 A 的低风险业务授权独立计算。失去多数前要先换届，不能靠复制旧盘补足票数。
+- **公开第 12 版仍需人工续期。** 按 `status` 的到期时间安排现任管理机在第 5 天执行 `renew`。源码版管理机已在短期限隔离网中实测定时续期、少数退避、重启与恢复多数。完整七天、整机睡眠及正式部署仍待验证。源码版的 `status.automatic_renewal` 会显示续期状态、重试时间和固定类别的最近失败原因，字段解释见[验收说明](../delivery/acceptance.md#管理机自动续期)。签名决定最长七天；成员凭据从生成起最多 365 天，实际期限取两者较早值。原 A 的低风险业务授权独立计算。失去多数前要先换届，不能靠复制旧盘补足票数。
 - `uninstall keep-state` 仅卸载本机程序。先撤销服务许可、交接职责，再用 `retire` 移出成员并验证各发布点与接收端。被移除设备带旧状态回来时，旧地址仍可能可见。核对 `retirement`、实际拒绝、已有连接及无关请求，不能凭移除命令宣布全网撤权。共享发布凭据已泄露时需另行轮换。详见[退网验收](../network/member-lifecycle.md#撤权怎样才算生效)。
+
+### 退役设备没有确认怎么办
+
+以下命令适用于当前源码构建的隔离包。公开第 12 版没有签名退役回执。先按[移除条件](../network/member-lifecycle.md#撤权怎样才算生效)核对职责和独立的服务授权。现任管理机执行 `retire ID` 后保存 `decided`、`retirement_delivery` 和本机 `events.jsonl`。对方可能已经保存决定，回包仍可能在断路时丢失。
+
+1. 确认批准的设备 ID 和原代次。检查剩余端 `membership.head`、`saved`、`pending`，检查当前发布者实际加载和目标拒绝。不要等待旧机在线才执行这些步骤。
+2. 使用既有的独立维护通道在旧机核对 `status`。若仍是旧版，由现任管理机 `export NEW_HISTORY_FILE`，独立核对最新摘要及历史内容，在旧机 `import HISTORY HEAD`。仅向仍可管理的原设备交付经过批准的历史。遗失设备保持未确认，不为补送重新入网。
+3. 旧设备显示 `retired` 后，在旧机执行 `retirement-receipt NEW_FILE`，仅交付该签名回执。现任管理机执行 `confirm-retirement ID GENERATION FILE`。它检查旧代次公钥、第一版排除决定、时间和签名，重复导入保留首次验收时间。同名新设备的代次不能替代旧代次。
+4. 在记录回执的管理机运行 `retirement ID GENERATION`。该观察需要本地组网进程，核对 `signed_receipt`、地址及旧握手。签收只证明旧身份确认了指定决定。回执保存在本机，不参与投票、成员回执统计或全网授权。再复查旧端重启、目标拒绝和无关读取。
 
 ## 怎样复验
 
@@ -142,6 +151,51 @@ python3 -B tests/node_package.py --smoke "$HOME/Pilot-download-12/$file" "$pin" 
 
 Linux 同机测试若超时，先看两端的 `contacts` 和 `routes` 计数。在[已获准的隔离测试机](../delivery/results.md#发布后从公开入口复验)上可在 `--smoke` 后加 `--mode userspace`，要求 root 和 iproute2。此模式在两个独立的网络命名空间内复现无 TUN 配对，没有默认路由。它与宿主网络上的回环试验分别记录。日常安装和两台实体机器间的配对不需要测试脚本或这些额外权限。
 
+### Linux 原生 TUN 撤权与恢复
+
+用当前源码构建并单独校验的 Linux 包，在获准的隔离 Linux 主机运行。需要 Python 3.9 或更高版本及内核的 pidfd 支持、root、`iproute2`、`nftables`、TUN 和创建网络命名空间的能力。脚本在没有默认路由的临时命名空间中启动三台节点，不访问主机原有网络服务。
+
+```sh
+python3 -B tests/node_package.py "$LINUX_PACKAGE" "$PIN" --mode tun --shutdown --sha256 "$LINUX_SHA"
+```
+
+该场景会先取得三端的真实 TUN 新读取，再从签名名册移除一台成员。验收核对其来源地址从仍在运行的目标过滤集合消失、该成员的 TUN 与过滤表停止，旧身份重新启动被拒，第三台成员继续双向读取。随后停止并重启一台仍获准的成员，核对过滤表清理、重新建立连接和新的读取编号。日志只输出合成读取编号和节点 ID。退出码为零且出现 `clean exit` 才表示脚本跑完，不代表已在正式网络验收。
+
+还要核对监督进程暂停后内核租约到期、恢复后新读取、两次监督进程异常退出和同名陌生过滤表。测试只对私有命名空间中已核实路径、父子关系和进程句柄的实例发信号。残留网卡存在时，专用允许集合应为空，停止不能报清理成功，重启与卸载应拒绝。陌生表保持原状，先由该表的管理方查明归属。
+
+### 用源码包复验续期和退役
+
+从下文构建步骤取得一个平台匹配的内部测试归档 `NEW`，用可信途径取得发行公钥指纹 `PIN` 和归档摘要 `NEW_SHA`。普通 Mac 只用回环。Linux 的 `userspace` 和 `tun` 仅在获准测试机的独立命名空间运行。公开包无法复现下列新增检查。
+
+```sh
+python3 -B tests/node_package.py "$NEW" "$PIN" --renewal --mode loopback --sha256 "$NEW_SHA"
+python3 -B tests/node_package.py "$NEW" "$PIN" --expiry --mode loopback --sha256 "$NEW_SHA"
+python3 -B tests/node_package.py "$NEW" "$PIN" --churn --mode loopback --sha256 "$NEW_SHA"
+python3 -B tests/node_package.py "$NEW" "$PIN" --renewal --mode tun --sha256 "$NEW_SHA"
+python3 -B tests/node_package.py "$NEW" "$PIN" --expiry --mode tun --sha256 "$NEW_SHA"
+python3 -B tests/node_package.py "$NEW" "$PIN" --churn --mode userspace --sha256 "$NEW_SHA"
+python3 -B tests/node_package.py "$NEW" "$PIN" --churn --mode tun --sha256 "$NEW_SHA"
+for ms in 80 150 200; do
+  python3 -B tests/node_package.py "$NEW" "$PIN" --mode userspace --sha256 "$NEW_SHA" \
+    --delayed-retirement --repeats 6 --uplink-delay-ms "$ms" --require-ack || exit 1
+done
+```
+
+- `--renewal` 用正常投票签出一份 30 分钟初始决定。三台独立实例只留一台，等服务实际触发、持久退避并重启。Linux 原生 TUN 在等待投票期间验证状态可读、重叠提案被拒，分别正常停止和强制结束测试监督进程。两次都需核对续期进程已退出和专用过滤表已清理。恢复多数后检查唯一续期、第三台追赶、新读取和成员凭据期限。完整七天另验。
+- `--expiry` 用两台管理机和一台普通成员签出 65 秒有效的决定，停掉一台管理机。剩余管理机不能单独续期。到期前允许的固定样本到期后应拒绝，旧授权不能再发，三台设备都不能重启恢复。原生 TUN 模式还要核对网卡和专用过滤表清理。全程不改系统时钟。
+- `--churn` 先取得两端直连证明，再让另一台设备入网、换址、保留状态重装、离线退役并同名换代。单独统计持续读取的失败、重复、p95 和最长间隔。Mac 回环需要将目标已批准的监听地址加入测试联系点。
+- `--delayed-retirement` 另外要求 `tc netem`。仅在无默认路由的隔离接口两端各加指定延迟。`--uplink-delay-ms` 取 1 至 200，默认 80。分别核对接收端保存决定、管理端当场核对、独立签名补验。加 `--require-ack` 时，只要一次当场未确认就判失败。错误设备、代次或损坏签名应拒绝，重复录入不改变历史。此模式无需公网端口。[隔离实测](../delivery/results.md#2026-12-17-退役回执与无工具链安装)不能代替两台实体设备的实测。
+
+验证已完成 TLS 握手的会话时，在受信构建机用同一源码生成测试客户端。下例构建本机目标，Linux 跨编译时按下文配置工具链并在 Cargo 参数中增加 `--target x86_64-unknown-linux-musl`。核对客户端摘要后再交付测试机。测试客户端只在临时目录中暂停首个请求，不打进安装包。
+
+```sh
+PROBE=$(cargo test --manifest-path node-rs/Cargo.toml --locked --lib --no-run --message-format=json |
+  python3 -c 'import json,sys; print(next(v["executable"] for v in map(json.loads,sys.stdin) if v.get("executable")))')
+python3 -B tests/node_package.py "$NEW" "$PIN" --session-probe "$PROBE" --mode loopback --sha256 "$NEW_SHA"
+```
+
+在 Linux 隔离网分别将模式改成 `userspace` 和 `tun`。测试客户端复用本机按成员身份选择端点的逻辑，前者用无 TUN 转发，后者用实际 TUN 地址。仅当正常样本成功、撤权后明确拒绝、退役时连接关闭、目标重启后旧身份仍被拒、第三台仍有新回执时通过。超时单独记录。测试的是已握手的受管 TLS 连接，不覆盖任意常驻应用流。
+
 ### 用两版归档复验升级
 
 [黑盒脚本](../../tests/node_package.py)只依赖受信的两个压缩包、独立校验值和测试环境工具。Python、网络命名空间工具及 systemd 测试工具只供验收使用。日常运行无需 Python。使用全新的临时目录、随机设备 ID 和隔离网段。Linux 模式限获准的测试机，要求 root、iproute2、TUN 和 nftables。不要指向正式实例。
@@ -157,21 +211,29 @@ python3 -B tests/node_package.py "$NEW" "$NEW" "$PIN" --sha256 "$NEW_SHA" "$NEW_
 ```
 
 - 第一个命令适用于 Mac，也可在 Linux 普通用户的隔离回环中执行。后五个只在获准的 Linux 测试环境运行。前两份包必须匹配平台和发行公钥。升级流程起点用第 11 版，后三个网络场景用第 12 版。
+- 两份包均由当前源码构建时，在前三个生命周期命令末尾附加 `--member-changes`。通过 `cpilot members-since` 核对遗漏两次管理角色变化、同版重复、前版摘要与新版版本错配，并检查 `path` 的证据期限和独立业务授权边界。公开旧包没有这个选项对应的命令。
 - `--systemd` 校验生成的单元并在独立网络命名空间启动临时服务，设置运行时限，最后停止。它不登记开机启动。脚本中的重启指进程重启。Mac 只核对生成的 plist 及手工起停。
 - 复验跨主机时，两端各自按手册安装。若用已有维护通道承载试验，首台用回环联系地址并在两端创建和加入命令末尾加 `loopback`，两端用不同 `port=N`。仅转发首台的一个联系端口，保持相同的本机回环地址与端口。仍需分别核实申请、批准、双端路径和新请求。结束立即撤销转发和临时身份。原生出口复验去除回环参数与维护通道转发。
 - 用[验收口径](../delivery/acceptance.md#独立安装与维护)分别记录系统、路径、包摘要、申请指纹前缀、名册版本、两端请求、失败时间和清理。参考[本次结果](../delivery/results.md#独立节点包验收)。
 
+**无开发工具的 Linux 复验。** 在专用的 Linux amd64 Docker 测试环境中，用已独立核对的两版签名归档和同一发行公钥指纹运行下列命令。Python 和 Docker 在驱动端运行。[空白容器用例](../../tests/clean_node.py)只将两份包的七个白名单文件各自写入空文件系统，容器只有回环、无附加能力、只读根目录与空白状态卷。核对错误指纹被拒、自检、建网、在线升级、整容器重启、保留成员身份回退、退出码、卸载和临时资源清理。不要套用到原网。
+
+```sh
+python3 -B tests/clean_node.py "$OLD" "$NEW" "$PIN" --sha256 "$OLD_SHA" "$NEW_SHA"
+```
+
 ## 维护者怎样构建下一版
 
-在可信构建机上使用仓库要求的 Go、Rust 及目标工具链。准备已核验的官方 EasyTier 2.6.4 二进制目录。Linux 目标为 `x86_64-unknown-linux-musl`，Mac 目标为 `aarch64-apple-darwin`。跨平台构建需配置相应的 C 编译器、归档工具和链接器。可在目标平台原生构建。脚本使用 `shasum` 校验上游文件，归档由 Go 标准库生成。
+在可信构建机上使用仓库锁定依赖所需的 Rust 工具链和目标工具链。准备已核验的官方 EasyTier 2.6.4 二进制目录。Linux 目标为 `x86_64-unknown-linux-musl`，Mac 目标为 `aarch64-apple-darwin`。跨平台构建需配置相应的 C 编译器、归档工具和链接器。可在目标平台原生构建。脚本使用 `shasum` 校验上游文件，Rust 打包器离线复核签名、平台、序号和文件摘要。
 
 ```sh
 # 仅为全新的发行渠道创建一次密钥。已有发行渠道沿用受保护的原签名材料
 umask 077
-go run ./cmd/cpilot signing-key /private/issuer/new.seed
+cargo build --locked --release --manifest-path node-rs/Cargo.toml --bin cpilot
+node-rs/target/release/cpilot signing-key /private/issuer/new.seed
 # SEED 是受保护的绝对路径。输出目录必须不存在，序号大于此前已发的最高版本
 EASYTIER_BIN="$LINUX_ET" bash deploy/node/build.sh linux-amd64 "$SERIAL" "$SEED" "$LINUX_OUT"
 EASYTIER_BIN="$MAC_ET" bash deploy/node/build.sh darwin-arm64 "$SERIAL" "$SEED" "$MAC_OUT"
 ```
 
-[构建脚本](../../deploy/node/build.sh)校验固定的上游摘要，生成 Ed25519 签名和公钥指纹。[打包器](../../deploy/node/pack.go)离线复核签名、平台、序号和逐项摘要，按固定顺序与权限写入七个文件，省略本机账号和文件时间。目标归档已存在时停止。私有签名种子仅留在发行端的独立私有目录。正式发行另行建立信任和保管安排，不能沿用试验签名。交付前核对压缩包只有四个程序、说明、许可证和签名清单，独立交付可信摘要与指纹。
+[构建脚本](../../deploy/node/build.sh)校验固定的上游摘要，生成 Ed25519 签名和公钥指纹。[Rust 打包器](../../node-rs/src/operator/release.rs)离线复核签名、平台、序号和逐项摘要，按固定顺序与权限写入六个运行文件及 `release.json`，省略本机账号和文件时间。目标归档已存在时停止。私有签名种子仅留在发行端的独立私有目录。正式发行另行建立信任和保管安排，不能沿用试验签名。交付前核对压缩包只有四个程序、说明、许可证和签名清单，独立交付可信摘要与指纹。

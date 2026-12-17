@@ -126,7 +126,7 @@ with reply:
             p = command("ip", "netns", "exec", self.ns[self.origin], "python3", "-c", python,
                         str(self.local), self.token_file, self.dest)
         except subprocess.CalledProcessError as e:
-            raise ConnectionError("local Go caller unavailable") from e
+            raise ConnectionError("local query caller unavailable") from e
         return json.loads(p.stdout)
 
     def block_direct(self):

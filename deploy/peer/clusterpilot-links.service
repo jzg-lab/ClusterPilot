@@ -31,7 +31,6 @@ LockPersonality=yes
 MemoryMax=96M
 TasksMax=64
 CPUQuota=25%
-Environment=GOMEMLIMIT=40MiB
 Restart=on-failure
 RestartSec=15
 

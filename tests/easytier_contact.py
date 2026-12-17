@@ -122,7 +122,7 @@ def trial(lab):
 
     # Keep the mesh untouched while withdrawing the business authorization.
     revoke_service()
-    lab.wait_for_forward("Mac", HOP, lab.domain, d / "test.pem")
+    lab.wait_for_forward("Mac", HOP, lab.domain, d / "test-ca.pem")
     verify_denial("business withdrawal, path intact", require_target=True)
     check(lab.path_ready(HOP), "lost control path during service withdrawal")
     original = (d / "E" / "members.json").read_bytes()

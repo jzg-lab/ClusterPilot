@@ -5,7 +5,7 @@ Wants=clusterpilot-easytier.service
 
 [Service]
 Type=exec
-ExecStart=/usr/bin/python3 -IB /opt/clusterpilot-admission/admission_source.py serve
+ExecStart=/opt/clusterpilot-admission/clusterpilot-admission-source serve
 RuntimeDirectory=clusterpilot-admission-source
 RuntimeDirectoryMode=0755
 UMask=0077

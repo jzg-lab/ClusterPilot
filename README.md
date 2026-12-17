@@ -64,7 +64,7 @@
 
 先让用户独立建网和维护设备，再做集群资源管理。接着用真实 AI 验证信息组织方式，逐步开放更多调用接口。可视化贯穿各阶段。详见[开发路线](docs/product/roadmap.md#现在的开发顺序)和[当前进度](#当前进度)。
 
-**开发语言以 Rust 为主。** 现有自研后端、设备端和命令行工具将[全面迁到 Rust](docs/architecture/go-rust.md)，包括互联层。浏览器和 3D 展示继续使用 Web 技术。当前版本仍有 Go 和 Python 实现。
+**自研后端、设备端和命令行工具的默认构建使用 Rust。** 浏览器与 3D 继续使用 Web 技术，Pi 宿主扩展使用 TypeScript，EasyTier 独立运行。公开试用包和原部署保留各自版本。复建旧包与对照测试仍用到 Go 和 Python。检查当前源码时先看[各入口及其状态](docs/architecture/go-rust.md#运行入口和状态归属)。
 
 ## 下载节点试用版
 
@@ -105,13 +105,13 @@
 | 范围 | 已验证 | 仍需验证 |
 | --- | --- | --- |
 | 基础互调 | [两地节点独立只读调用](docs/delivery/archive-releases.md#2026-12-13-只读服务与跨地域互调) | 更多业务动作需单独授权 |
-| 分布式网络 | [双平台安装与维护](docs/delivery/results.md#独立节点包验收)、[多管理机同步](docs/delivery/results.md#多管理机与全网同步) | 两台实体设备的试验借用了维护通道。还要验证独立出口和[正式网冷启动](docs/delivery/results.md#额外一次冷启动窗口) |
-| 退出与隔离 | [固定样本交接](docs/delivery/results.md#第三阶段逐台退出和任务交接)、隔离网换址和撤权 | [旧连接仍可能继续传输](docs/delivery/results.md#发布点实际加载与已建立连接)，要复验独立主机换角色与旧机返回 |
+| 分布式网络 | [Mac 与 Linux 公网直连、重启、升级与回退](docs/delivery/results.md#2026-12-17-rust-两台实体设备的限时直连)。隔离网已验证[多管理机换届、并发续期和离线追赶](docs/delivery/results.md#自动续期与多管理机隔离回归) | 独立故障域换角色、完整续期周期和[正式网冷启动](docs/delivery/results.md#额外一次冷启动窗口) |
+| 退出与隔离 | [换机期间持续读取](docs/delivery/results.md#换机期间的连续读取)、[Linux 崩溃恢复和两平台旧会话](docs/delivery/results.md#崩溃恢复和已建连接)、[退役决定与回执](docs/delivery/results.md#2026-12-17-退役回执与无工具链安装)和[固定样本交接](docs/delivery/results.md#第三阶段逐台退出和任务交接)均有隔离证据 | 公网退役决定自动送达，签名需补验。后续回执修正待跨机复测。正式设备撤权、旧地址消失和任意应用长连接仍需分别验证 |
 | 项目、资源和 Agent | 独立部署已支持[按容量选机](docs/delivery/mvp.md#本轮已扩展的只读范围)和[查询已登记项目的版本](docs/architecture/system.md#已登记项目的版本读取) | 资源概览、通用构建和多用户隔离仍在规划 |
 
 ### 网络层下一步
 
-先复现偶发冷启动超时，在独立主机上逐台换角色，验证旧连接撤权时其他请求仍能完成。最后由所有者指定正式管理机，按[切换与回退条件](docs/delivery/acceptance.md#多管理机正式切换)迁移。[四项工作的优先级](docs/product/roadmap.md#第二和第三阶段还要做什么)和[逐项证据](docs/delivery/results.md#第二三阶段逐项核对)可供接手时核对。
+第 2、3 阶段仍在验收。先复核原网冷启动失败，再在不同故障域逐台替换角色，验证撤权时其他设备持续互调。最后由所有者指定正式管理机及确认规则，按[切换与回退条件](docs/delivery/acceptance.md#多管理机正式切换)迁移。源码中的自动续期、在线调整转发和退役回执尚未随公开第 12 版发行。接手时核对[四项工作的优先级](docs/product/roadmap.md#第二和第三阶段还要做什么)、[自动续期验收条件](docs/delivery/acceptance.md#管理机自动续期)和[逐项证据](docs/delivery/results.md#第二三阶段逐项核对)。
 
 ## 项目文档
 
@@ -126,7 +126,7 @@
 <details>
 <summary><strong>开发、运维与本地复验</strong></summary>
 
-开发 Agent 从[开发约定](AGENTS.md)、[本次网络修改](docs/delivery/results.md#本次网络修改的交接范围)和[Git 交接范围](docs/delivery/results.md#git-交接范围)开始。正式网仍沿用原管理入口。公开节点试用包与现有部署的区别见[哪些已经在用](docs/network/network-layer.md#哪些已经在用)。
+开发 Agent 从[开发约定](AGENTS.md)、[本次网络修改](docs/delivery/results.md#本次网络修改的交接范围)和[Git 交接范围](docs/delivery/results.md#git-交接范围)开始。正式网仍沿用原管理入口。Rust 全面迁移任务与各平台验证记录见[Rust 改造任务书](docs/delivery/rust-refactor.md)和[当前结果](docs/delivery/results.md#rust-迁移当前进展)。公开节点试用包与现有部署的区别见[哪些已经在用](docs/network/network-layer.md#哪些已经在用)。
 
 | 要做的事 | 从这里开始 |
 | --- | --- |
@@ -146,11 +146,20 @@
 
 在仓库根目录按[网络回归准备](docs/network/peer-trial.md#单独验证后端和网络)配置工具链、依赖及 `EASYTIER_BIN`。只检查文档时执行第一行即可。
 
+从源码构建所有默认 Rust 产品二进制时运行 `bash scripts/build_rust.sh`。该命令分别构建节点和网页 crate 的发布版可执行程序，不启用隔离试验特性。独立节点包仍从[节点构建入口](deploy/node/build.sh)生成。管理控制器、用户展示与交互页及 HTTPS 网关的 Linux 候选目录由 [`build_project.sh`](deploy/peer/build_project.sh) 生成。它只创建本地暂存包，不部署设备。需要锁定 Rust 工具链、Node.js、已安装的 UI 构建依赖、`rsync` 和 Linux musl 交叉链接器。
+
+需要检查交付物时，先读[候选服务包的复验和回退](docs/operations/runbook.md#隔离验证-rust-候选服务包)。[整包构建核对](scripts/check_rust_packages.sh)只写入全新的暂存目录。[三问回放](docs/frontend/data-model.md#后端交给页面的三项产物)用 `bash scripts/check_answers.sh` 核对真实回环响应与五组固定样本。
+
 ```sh
 python3 -B scripts/check_docs.py
-go test -race ./deploy/node ./cmd/cpilot
+cargo fmt --manifest-path node-rs/Cargo.toml --check
+cargo clippy --locked --manifest-path node-rs/Cargo.toml --all-features --all-targets -- -D warnings
+cargo test --locked --manifest-path node-rs/Cargo.toml --all-features
+bash scripts/build_rust.sh
 bash scripts/check_local.sh --network
 ```
+
+迁移期间，网络脚本用 Rust 控制端和网络端执行隔离回归。Go 测试仍用于核对旧实现的行为基线，不能据此判断 Go 程序仍是默认运行入口。当前组件切换和未迁移范围见 [Rust 迁移任务书](docs/delivery/rust-refactor.md)及[实测结果](docs/delivery/results.md#rust-迁移当前进展)。
 
 [含页面的完整回归](docs/network/peer-trial.md#一次跑完本地回归) · [独立节点包黑盒测试](docs/operations/node-install.md#怎样复验) · [构建下一版](docs/operations/node-install.md#维护者怎样构建下一版)
 

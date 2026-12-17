@@ -1,9 +1,13 @@
 //! Opt-in distributed network membership. No business actions, web login
 //! state, EasyTier administrator keys or remote shell operations here.
 mod decision;
+pub(crate) mod endpoint;
+mod forwards;
+pub mod interface;
 mod observe;
 mod pair;
 mod plan;
+pub(crate) mod retirement;
 mod sample;
 mod store;
 mod wire;
@@ -12,15 +16,20 @@ use crate::state_io::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use decision::*;
 use plan::*;
+use ring::rand::SecureRandom;
 use ring::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeSet, HashMap},
+    fs::File,
+    io::{Read, Write},
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 use store::*;
 use wire::{Context, Reply, Request};
+use x25519_dalek::{X25519_BASEPOINT_BYTES, x25519};
 
 fn message(domain: &str, data: &impl Serialize) -> Result<Vec<u8>> {
     let mut raw = format!("clusterpilot network v1\0{domain}\0").into_bytes();
@@ -132,12 +141,36 @@ fn names(p: &Plan, current: &str) -> Vec<String> {
         .collect()
 }
 
-async fn broadcast(ctx: &Context, decision: Decision) -> Result<Value> {
-    // Use the previous directory so the last decision can reach a retiring
-    // device, even when the proposer is itself leaving the group.
-    let peers = names(&ctx.plan, &ctx.local.id);
-    let replies = ctx.exchange(peers, Request::Push(Box::new(decision))).await;
+async fn commit_and_broadcast(ctx: &Context, decision: Decision) -> Result<(Value, bool)> {
+    let retiring = ctx.prepare_retirements(&decision).await?;
+    // Keep only an existing userspace path available for the final exchange.
+    // Do not block the decision lock, the native filter or unrelated replies.
+    let draining = retiring.drain(&ctx.dir);
+    let mut peers = names(&ctx.plan, &ctx.local.id);
+    peers.retain(|who| !retiring.contains(who));
+    let already_stored = {
+        let mut s = Store::open(&ctx.dir)?;
+        let duplicate = s.plan()? == decision.plan();
+        s.commit(decision.clone())?;
+        duplicate
+    };
+    let request = Request::Push(Box::new(decision));
+    let ((mut delivery, proofs), replies) = tokio::join!(
+        async {
+            let result = retiring.deliver(&ctx.local.id, &request).await;
+            drop(draining);
+            result
+        },
+        ctx.exchange(peers, request.clone())
+    );
     let mut s = Store::open(&ctx.dir)?;
+    for (who, incarnation, proof) in proofs {
+        if retirement::record(&s, &who, incarnation, &proof).is_ok()
+            && let Some(result) = delivery.get_mut(&who)
+        {
+            result["state"] = json!("acknowledged");
+        }
+    }
     for (who, r) in replies {
         if let Reply::Stored(receipt) = r
             && receipt.who == who
@@ -147,18 +180,66 @@ async fn broadcast(ctx: &Context, decision: Decision) -> Result<Value> {
             s.note(receipt)?;
         }
     }
-    s.status()
+    let mut status = s.status()?;
+    if !delivery.is_empty() {
+        status["retirement_delivery"] = json!(delivery.into_values().collect::<Vec<_>>());
+    }
+    Ok((status, already_stored))
+}
+
+enum Proposal {
+    Reviewed(Box<Plan>, String, Option<String>),
+    AutoRenew(Head),
+    Recover,
+}
+
+fn renewal_plan(s: &Store, expected: &Head, now: i64) -> Result<Plan> {
+    let old = s.participant()?;
+    old.live(now)?;
+    if &s.state.head != expected || !old.manager(&s.local.id) || old.expires_unix - now > 48 * 3600
+    {
+        return Err(bad(
+            "automatic renewal requires the current live manager decision within 48h",
+        ));
+    }
+    let mut plan = old.clone();
+    plan.version += 1;
+    plan.previous = expected.digest.clone();
+    plan.issued_unix = now;
+    plan.expires_unix = now + crate::policy::WEEK;
+    Ok(plan)
+}
+
+// Even when a quorum reports a previously accepted value, a background
+// renewal cannot finish an unrelated change. An operator can recover it.
+fn only_renews(old: &Plan, next: &Plan) -> bool {
+    let mut expected = old.clone();
+    expected.version += 1;
+    expected.previous = next.previous.clone(); // verified by Approval::check
+    expected.issued_unix = next.issued_unix;
+    expected.expires_unix = next.expires_unix;
+    next == &expected && next.expires_unix > old.expires_unix
 }
 
 // The operator on one manager approves once. Another manager may finish the
 // in-flight decision but cannot replace it by silently rebasing the proposal.
-async fn propose(dir: &Path, candidate: Option<(Plan, String, Option<String>)>) -> Result<Value> {
+async fn propose(dir: &Path, proposal: Proposal) -> Result<Value> {
+    let automatic = matches!(proposal, Proposal::AutoRenew(_));
     let (ctx, requested, mut counter) = {
         let s = Store::open(dir)?;
         let ctx = Context::new(&s)?;
         if !ctx.plan.manager(&ctx.local.id) {
             return Err(bad("manager required"));
         }
+        let candidate = match proposal {
+            Proposal::Reviewed(plan, expected, owner) => Some((*plan, expected, owner)),
+            Proposal::AutoRenew(head) => {
+                let plan = renewal_plan(&s, &head, crate::now())?;
+                let expected = plan.digest()?;
+                Some((plan, expected, None))
+            }
+            Proposal::Recover => None,
+        };
         let requested = match candidate {
             Some((plan, expected, owner)) => {
                 if ctx.plan == plan && ctx.plan.digest()? == expected {
@@ -243,6 +324,14 @@ async fn propose(dir: &Path, candidate: Option<(Plan, String, Option<String>)>) 
                 return Err(bad("concurrent change, check latest status"));
             }
             approval.check(old, &s.trust, &s.history)?;
+            if automatic {
+                old.live(crate::now())?;
+                if !only_renews(old, next) {
+                    let mut status = s.status()?;
+                    status["outcome"] = json!("manual_recovery_required");
+                    return Ok(status);
+                }
+            }
         }
         let accept = Accept {
             prepare: prepare.clone(),
@@ -272,23 +361,31 @@ async fn propose(dir: &Path, candidate: Option<(Plan, String, Option<String>)>) 
                 _ => None,
             })
             .collect();
+        if automatic {
+            old.live(crate::now())?;
+        }
         let outcome = if requested
             .as_ref()
-            .is_some_and(|wanted| wanted.plan == *next)
+            .is_some_and(|wanted| wanted.plan == *next && wanted.by == approval.by)
         {
             "committed"
         } else {
             "recovered_previous"
         };
         let decided = Head::of(next)?;
+        let approved_by = approval.by.clone();
         let certificate = Decision {
             approval,
             ballot: prepare.ballot,
             votes,
         };
-        Store::open(dir)?.commit(certificate.clone())?;
-        let mut status = broadcast(&ctx, certificate).await?;
-        status["outcome"] = json!(outcome);
+        let (mut status, already_stored) = commit_and_broadcast(&ctx, certificate).await?;
+        status["outcome"] = if already_stored {
+            json!("already_committed")
+        } else {
+            json!(outcome)
+        };
+        status["approved_by"] = json!(approved_by);
         status["decided"] = json!(decided);
         return Ok(status);
     }
@@ -414,11 +511,26 @@ async fn confirm(dir: &Path, to: &str) -> Result<Value> {
 }
 
 pub async fn network_command(args: &[String]) -> Result<Value> {
+    if args.len() == 1 && args[0] == "member-keygen" {
+        return member_credential(true);
+    }
+    if args.len() == 1 && args[0] == "member-public" {
+        return member_credential(false);
+    }
     let [cmd, dir, rest @ ..] = args else {
         return Err(bad("expected command and private network directory"));
     };
     let d = Path::new(dir);
     match (cmd.as_str(), rest) {
+        ("members", []) => Ok(json!(interface::Snapshot::load(d)?)),
+        ("members-since", [version, digest]) => interface::Snapshot::changes_since(
+            d,
+            version
+                .parse()
+                .map_err(|_| bad("expected membership version"))?,
+            digest,
+        ),
+        ("path", [target]) => interface::path_observation(d, target).await,
         ("node-api", []) => Ok(json!({"schema":1})),
         ("snapshot", []) => {
             let s = Store::open(d)?;
@@ -496,6 +608,9 @@ pub async fn network_command(args: &[String]) -> Result<Value> {
             )
         }
         ("observer", [cli, port]) => observe::configure(d, cli, port),
+        ("refresh-forwards", [instance, previous, expected]) => {
+            forwards::refresh(d, instance, previous, expected)
+        }
         ("probe", [to]) => observe::probe(d, to).await,
         ("discovery", []) => observe::discovery(d),
         ("check-publisher", []) => observe::check_local_publication(d),
@@ -513,6 +628,15 @@ pub async fn network_command(args: &[String]) -> Result<Value> {
             Ok(probe)
         }
         ("publications", []) => observe::publications(d).await,
+        ("retirement-receipt", []) => Ok(json!(retirement::issue(&Store::open(d)?)?)),
+        ("confirm-retirement", [who, incarnation, file]) => retirement::record(
+            &Store::open(d)?,
+            who,
+            incarnation
+                .parse()
+                .map_err(|_| bad("expected retired incarnation"))?,
+            &decode(Path::new(file))?,
+        ),
         ("retirement", [who, incarnation]) => observe::retirement(
             d,
             who,
@@ -526,11 +650,20 @@ pub async fn network_command(args: &[String]) -> Result<Value> {
             let signature = owner.first().map(|p| decode(Path::new(p))).transpose()?;
             propose(
                 d,
-                Some((decode(Path::new(input))?, expected.clone(), signature)),
+                Proposal::Reviewed(decode(Path::new(input))?, expected.clone(), signature),
             )
             .await
         }
-        ("recover", []) => propose(d, None).await,
+        ("auto-renew", [version, digest]) => {
+            let expected = Head {
+                version: version
+                    .parse()
+                    .map_err(|_| bad("expected parent version"))?,
+                digest: digest.clone(),
+            };
+            propose(d, Proposal::AutoRenew(expected)).await
+        }
+        ("recover", []) => propose(d, Proposal::Recover).await,
         ("sync", []) => sync(d).await,
         ("confirm", [to]) => confirm(d, to).await,
         ("allow-sample", [from, seconds]) => sample::allow(d, from, seconds),
@@ -564,6 +697,69 @@ pub async fn network_command(args: &[String]) -> Result<Value> {
             "expected owner, enroll, request, draft, review, bootstrap, designate, export, install, status, plan, approve, recover, sync, sync-via, serve, observer, confirm, probe, publications, retirement, contacts, ingress, render or check",
         )),
     }
+}
+
+// Compatibility helper for disposable, source-local X25519 identities used
+// by the existing isolation harness. It stores only a private key in a
+// mode-0700 working directory and emits only the public key.
+fn member_credential(create: bool) -> Result<Value> {
+    let directory = File::open(".")?;
+    let permissions = directory.metadata()?.permissions().mode();
+    if permissions & 0o077 != 0 {
+        return Err(bad("private working directory required"));
+    }
+    const NAME: &str = "member.credential";
+    let raw = if create {
+        let mut private = [0_u8; 32];
+        ring::rand::SystemRandom::new()
+            .fill(&mut private)
+            .map_err(|_| bad("randomness unavailable"))?;
+        let encoded = STANDARD.encode(private);
+        let fd = rustix::fs::openat(
+            &directory,
+            NAME,
+            rustix::fs::OFlags::WRONLY
+                .union(rustix::fs::OFlags::CREATE)
+                .union(rustix::fs::OFlags::EXCL)
+                .union(rustix::fs::OFlags::CLOEXEC)
+                .union(rustix::fs::OFlags::NOFOLLOW),
+            rustix::fs::Mode::from_raw_mode(0o600),
+        )?;
+        let mut file: File = fd.into();
+        file.write_all(encoded.as_bytes())?;
+        file.sync_all()?;
+        directory.sync_all()?;
+        private
+    } else {
+        let fd = rustix::fs::openat(
+            &directory,
+            NAME,
+            rustix::fs::OFlags::RDONLY
+                .union(rustix::fs::OFlags::CLOEXEC)
+                .union(rustix::fs::OFlags::NONBLOCK)
+                .union(rustix::fs::OFlags::NOFOLLOW),
+            rustix::fs::Mode::empty(),
+        )?;
+        let file: File = fd.into();
+        let metadata = file.metadata()?;
+        if !metadata.is_file() || metadata.mode() & 0o077 != 0 || metadata.size() != 44 {
+            return Err(bad("invalid local member credential"));
+        }
+        let mut encoded = String::new();
+        file.take(45).read_to_string(&mut encoded)?;
+        let decoded = STANDARD
+            .decode(&encoded)
+            .map_err(|_| bad("invalid local member credential"))?;
+        if encoded.len() != 44 || STANDARD.encode(&decoded) != encoded {
+            return Err(bad("invalid local member credential"));
+        }
+        let bytes: [u8; 32] = decoded
+            .try_into()
+            .map_err(|_| bad("invalid local member credential"))?;
+        bytes
+    };
+    let public = x25519(raw, X25519_BASEPOINT_BYTES);
+    Ok(json!({"pubkey": STANDARD.encode(public)}))
 }
 
 #[cfg(test)]

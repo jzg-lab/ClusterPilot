@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 
-from release import BASE, SYSTEM, NODES, arm, check, cmd, disarm, dropin, override, pi_paths, put
+from release import BASE, SYSTEM, NODES, arm, check, cmd, disarm, dropin, override, pi_paths, put, ui_dropin
 
 SITE = Path("/opt/clusterpilot-web")
 WEB = BASE.with_name("20261213-web4")
@@ -68,7 +68,7 @@ def units(role):
         return {
             CONTROL: dropin(f"{BASE}/clusterpilot controller {CURRENT}")
             + f"LoadCredential=read-window:{SEED}\n".encode(),
-            PAGE: dropin(f"/usr/bin/python3 -B {BASE}/ui/server.py"),
+            PAGE: ui_dropin(BASE),
         }
     names = {NODES[role][0]: dropin(f"{BASE}/clusterpilot-node {CURRENT}")}
     if role == "B":

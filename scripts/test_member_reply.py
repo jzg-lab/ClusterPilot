@@ -13,10 +13,13 @@ finally:
 
 
 def rendered():
-    source = (ROOT / "deploy/bootstrap/prepare.py").read_text()
-    text = source.split('filter.nft").write_text(f"""', 1)[1].split('"""', 1)[0]
+    text = (ROOT / "node-rs/src/maintenance/filter.nft.in").read_text()
     private = ipaddress.IPv4Interface("10.222.7.3/24")
-    return text.format(private=private, controller="10.222.7.1").encode()
+    return text.format(
+        ip=private.ip,
+        cidr=private.network,
+        controller="10.222.7.1",
+    ).encode()
 
 
 class ReplyFlowTest(unittest.TestCase):

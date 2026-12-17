@@ -3,11 +3,10 @@ from contextlib import ExitStack
 import json
 from pathlib import Path
 import socket
-import sys
 import tempfile
 import time
 
-from easytier_lab import Lab, LOOP, ROOT, check, stop, wait_for
+from easytier_lab import Lab, LOOP, check, stop, wait_for
 from easytier_membership import Publication
 from easytier_shared import shared
 
@@ -31,7 +30,7 @@ def trial(lab):
                                       port=int(lab.url["D"].split(":")[-1]))))
 
     def start():
-        lab.spawn("E", [sys.executable, "-B", ROOT / "deploy/peer/admission_guard.py", config, contact, run],
+        lab.spawn("E", [pub.cli.with_name("clusterpilot-admission-guard"), config, contact, run],
                   ET_NETWORK_SECRET=lab.secret, ET_LOCAL_PRIVATE_KEY=lab.keys["E"])
         wait_for("publisher online", lambda: lab.ask("E", "node"), 9)
         pub.observe("E")

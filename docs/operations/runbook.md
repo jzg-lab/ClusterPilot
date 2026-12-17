@@ -6,6 +6,45 @@
 
 **网络操作范围。** 本页维护原网 A 管理入口和现有服务。独立的 [Rust 多管理机程序](../network/network-layer.md#哪些已经在用)仍在隔离验证，不能直接使用正式目录或向原网双写。处理原网冷启动先查[失败窗口](../delivery/results.md#额外一次冷启动窗口)与[排查顺序](../network/peer-trial.md#原网冷启动的排查顺序)。管理机切换按[迁移验收](../delivery/acceptance.md#多管理机正式切换)另行安排。
 
+## 隔离验证 Rust 候选服务包
+
+所有者批准在空白隔离系统安装时，开发 Agent 用下列流程复验。正式 A 和已部署的 r11 不使用这组命令。新建节点网络只需[独立节点包](node-install.md)。候选清单、部署角色和旧版入口的对应关系见[架构说明](../architecture/go-rust.md#运行入口和状态归属)。
+
+**开发机构建。** 准备仓库锁定依赖、macOS arm64 与 Linux x86_64 musl 工具链、Node.js 与 UI 依赖、`rsync`、`file` 和 `shasum`。在 Mac 上另用 `otool -L` 校验 Mac 产物的直接依赖。将 `EASYTIER_BIN` 指向已核验的 macOS arm64 EasyTier 2.6.4 目录，`EASYTIER_LINUX_AMD64` 指向相同版本的 Linux x86_64 目录。采用 Zig 链接时按[节点构建说明](node-install.md#维护者怎样构建下一版)设置 `CLUSTERPILOT_ZIG`。输出路径必须全新。
+
+```sh
+work=$(mktemp -d)
+bash scripts/check_rust_packages.sh "$work/candidates"
+python3 -B tests/rust_packages.py "$work/candidates"
+```
+
+**测试机运行。** 仅使用专用、可销毁的 Docker Linux 虚拟机。设置 `CP_OFFLINE_TEST_IMAGE` 指向受信本地 amd64 测试镜像。镜像需有 systemd、Python 3、OpenSSH 客户端及服务端、OpenSSL、用户管理、iproute2、nftables、util-linux、tar 和基础命令，内核支持 TUN、命名空间和 cgroup。测试需要特权容器，每项使用新容器和 `--network none`。仅当极简镜像复用同一台一次性虚拟机的系统工具时设置 `CP_OFFLINE_GUEST_USR=1`，只读挂载虚拟机的 `/usr`。不挂载个人目录、设备配置或宿主服务状态。每次先检查容器只有回环，项目测试只在容器自身的临时 `/run` 上准备 systemd 凭据挂载。
+
+```sh
+bash scripts/check_service_packages.sh "$work/candidates" --wait-for-expiry
+```
+
+[复验脚本](../../scripts/check_service_packages.sh)依次核对无成员权的纯转发器、旧备用服务迁移、独立引导和管理服务。去掉 `--wait-for-expiry` 会主动触发同一个回退服务，验收真实等待时间时保留该选项。独立节点在无开发工具环境运行的复验见[两版归档](node-install.md#用两版归档复验升级)。
+
+**另验无开发工具的系统。** 将 `CP_OFFLINE_TEST_IMAGE` 改为带独立 systemd、Bash、curl、OpenSSH、OpenSSL 和上述基础系统工具的本地 amd64 空白镜像，镜像内不能安装 Python、Go 或 Rust 工具链。不要挂载虚拟机的工具目录。开发机仍用 Python 审核候选清单。第一个容器由[独立引导用例](../../tests/clean_bootstrap.sh)在无默认路由的两套网络中准备临时身份，经受限 SSH 安装并核对私网登记。移走引导身份，重启执行服务，以控制器的独立身份读取主机名并核对两端审计。第二个容器由[服务用例](../../tests/clean_services.sh)检查纯转发、备用连接和三项管理服务的初装、重启、更新或移除。旧 Python 备用连接到 Rust 的迁移仍需前一组用例。
+
+```sh
+unset CP_OFFLINE_GUEST_USR
+bash scripts/check_service_packages.sh "$work/candidates" --clean
+```
+
+### 管理服务的首次安装与回退
+
+`project-v1` 适用合并部署控制器、用户展示与交互页和 HTTPS 网关的空白 Linux 测试机，或由同一安装器管理的上一版。由获准管理员运行，Web 登录、管理 Pi 和普通设备均不能执行。遇到既有陌生目录、链接、服务或额外 systemd 覆盖项时停止，保留原安装。
+
+1. 在主机上准备 `cp-agent`、`cp-controller` 两个受限账号和私有 `/var/lib/clusterpilot-agent`。管理员维护 `/etc/clusterpilot/controller/settings.json`、各自令牌和 `web-bind.conf`，令牌只通过专用入口交付。网关通过 systemd `LoadCredential` 取得 UI 身份。配置、Pi 运行时、历史、所有者和引导材料均不在包内。可选的[来源策略版本](../architecture/system.md#授权与离线行为)与审计一起保留，回退不能删除或覆盖它。测试夹具用回环地址和本次临时身份，参见[隔离安装用例](../../tests/project_package.py)。
+2. 通过受信独立来源核对安装器本身和根清单的 SHA-256。进入候选 `project` 目录，运行 `./clusterpilot-project-maintenance stage MANIFEST_SHA256`。安装器检查根、A、web 三份清单及白名单，写入 `/opt/clusterpilot-project/releases/MANIFEST_SHA256`。此时服务仍运行旧版。
+3. 进入刚暂存的发行目录。确认没有工作中的 Pi 对话，再运行 `./clusterpilot-project-maintenance activate`。安装器先挂 12 分钟保护计时器，保存待确认状态，再切换受控链接并启动服务。失败时检查恢复结果。重启后若仍有 `pending.json` 且本次运行标记已消失，服务保持停止，在待确认发行目录执行 `rollback`。
+4. 在该发行目录运行 `./clusterpilot-project-maintenance verify`。逐一核对服务实际执行路径、所有者本机套接字、未授权读取被拒、用户展示与交互页和登录。检查成功后在时限内运行同一程序的 `confirm`。超时或执行 `rollback` 恢复此前程序及服务，首次未确认安装会解除新建链接。已确认版只允许退回有记录的前版。授权、所有者、对话和审计数据不跟随程序倒退。
+5. 已确认版本的 `publish` 从本机只读回执账本生成限权投影。此命令不签发入网资格或业务授权。日志、接口结果和失败后的恢复证据见[结果](../delivery/results.md#2026-12-17-断网服务安装与旧版兼容)。
+
+**独立引导服务。** 用 [bootstrap 构建入口](../../deploy/bootstrap/build.sh)单独生成。执行端以 `cp-executor` 身份运行 [执行单元](../../deploy/bootstrap/clusterpilot-executor.service)，只写自己的状态和登记目录。默认只允许本机通信。管理员在独立的 systemd drop-in 中逐台放行获准机器的 SSH 地址和私网验证地址，不能改为全网允许。所有者核对主机指纹、授权范围和目标身份后，独立执行服务才可用限定 SSH 命令交付安装包。控制器通过本地接口查询结果，凭据不进入管理 Pi。重复申请先查登记和审计，按[引导试验](../../tests/bootstrap_package.py)核对双端请求 ID。
+
 ## 地球首页的静态更新
 
 用户要求登录后进入[地球预览](https://cluster.aglearn.ai/)，点「设备管理」进入[真实目录](https://cluster.aglearn.ai/?view=devices)。开发 Agent 在管理 Mac 构建域名前端，在 A 切换静态资源。沿用已核验的 web11 网关程序和服务定义。除网页入口重新启动外，不变更 Pi、调用端、项目目录、入网授权、签名投影或其他节点。网关重启后临时会话可能需要重新登录，四端观察需要重新收齐。历史章节中原 r11 和 web11 的命令只适用于回退后的基线。
@@ -19,6 +58,19 @@
 3. 管理 Mac 从同一份构建执行 `python3 -B deploy/web/check_owner.py --handoff --frontend`。复查登录、首页、管理入口、受保护的资源及退出，不向受管节点发起资源采样。这项检查会替换同类未使用的临时交接。核对网关状态和四端回报后，在 A 新包目录执行 `python3 -IB current_receipts.py verify`、`python3 -B link_gateway.py confirm`。确认 `clusterpilot-protect-web11-globe1.timer` 已停止。
 
 **人工回退。** 仅在需要撤回本次前端更新时，在 A 的 `20261214-r11-globe1` 包目录执行 `python3 -B link_gateway.py rollback`，确认链接与进程恢复原 web11，再用原 r11 检查。回执同步工具按发布链接选择这两套已知工具。
+
+**Rust 版重建与后续切换。** 当前已部署的仍是上述 r11 工具。本轮源码新增的 Rust 包目标为 `20261216-r12-globe2`，新站点目录为 `20261216-web12-globe2`。本机完成打包不表示 A 已升级。正式切换仍须单独授权，不能在验证本地包时操作 A。
+
+在管理 Mac 从已核验的源码构建到全新暂存目录，再通过获准的管理通道交付到 A 的 `/opt/clusterpilot-releases/20261216-r12-globe2`。A 端逐字核对摘要、所有者和文件权限。确认 `/opt/clusterpilot-web` 仍指向 `/opt/clusterpilot-releases/20261214-web11-globe1` 后，在新目录运行 Rust 工具。
+
+```sh
+./clusterpilot-web-maintenance prepare
+./clusterpilot-web-maintenance activate
+```
+
+在 12 分钟保护期内由管理 Mac 执行 `python3 -B deploy/web/check_owner.py --handoff --frontend`，核对网页登录、资源权限、页面和退出。确认新网关后执行 `./clusterpilot-receipts verify`，再执行 `./clusterpilot-web-maintenance confirm`。回执同步后需要更新展示摘要时，在同一 r12 目录执行 `./clusterpilot-receipts publish`，随后再次 `verify`。发布器只读取 B 到 C 的限定台账，锁住 A 的 r7 控制器目录，并原子更新 r4 的 owner 摘要。
+
+如激活或复核失败，运行 `./clusterpilot-web-maintenance rollback`，核对站点链接和进程已恢复 `20261214-web11-globe1`。激活后的本机回退计时器也会在 12 分钟后运行同一 Rust 回退入口。当前页面尚未升级前，继续使用前段所列的 r11 Python 命令。
 
 ## 域名入口
 
@@ -70,6 +122,12 @@ A 的 `/opt/clusterpilot-web` 是域名服务的发布链接。更新前对照[�
 | Mac 的连接 | 在 `~/Library/Application Support/ClusterPilotNode/standby` 运行 `python3 -B standby_peer.py Mac verify`。用户级 `org.clusterpilot.standby` 登录时和每 120 秒核对一次。两条物理路径由 `org.clusterpilot.links` 维护。按[独立出口](#mac-独立出口)区分新旧连接。未登录、睡眠和换网时可能暂时不可用 |
 | A 与 B 的调用端 | 当前为 [r7 设备互验](#设备互验与续签)。A 的管理入口、B 的 observer 身份和审计目录沿用原机配置。保留每目标独立连接池。传输失败后换池，原请求不重发 |
 
+**Rust 候选状态。** 当前正式 A、B、C、Mac 和 D 尚未切换，以上 Python 命令仍对应现行运行版本。开发 Agent 可用 [`build_links.sh`](../../deploy/peer/build_links.sh) 生成新的互联包，其中 `standby/linux` 与 `standby/mac` 放置 Rust `clusterpilot-standby`。[`build_relay.sh`](../../deploy/peer/build_relay.sh) 构建 D 的 Rust 维护入口。两项都属于本地候选，只有经过平台构建、所有者授权和对应设备的逐台回归后才能替换正式服务。`clusterpilot-links` 已有自己的状态和回退流程，不能因 standby 迁移而重置它。
+
+**已有 standby 服务的 Rust 切换。** Linux 先把候选二进制安装到原私有目录 `/opt/clusterpilot-standby/clusterpilot-standby`，Mac 安装到 `~/Library/Application Support/ClusterPilotNode/standby/clusterpilot-standby`。不要覆盖 `endpoints.json`、回报种子或原 standby 脚本。Linux 在本机以 root 执行 `clusterpilot-standby 角色 migrate`，Mac 以已登录用户执行 `clusterpilot-standby Mac migrate`。工具只接受与已知旧版本逐字节一致的已装服务，保存私有服务文件副本，替换服务后开始 12 分钟回退窗口。观察 Rust 服务、原连接和备用路径后运行 `confirm`。失败或异常时运行 `rollback`，或让本机计时器自动恢复。陌生的 unit、plist、目录权限或连接会拒绝迁移。Mac 的回退代理受用户会话和唤醒状态影响。候选迁移尚未在真机验证。
+
+**现有 D 的核验。** Rust 转发维护工具不运行于服务数据面，EasyTier 仍是唯一常驻转发进程。以后把 `clusterpilot-relay-maintenance` 放到 `/opt/clusterpilot-relay` 后，可先运行 `verify` 比较原服务、规则、地址和上游 EasyTier 摘要。需要全新安装时才运行 `prepare`、`activate`、`verify`、`confirm`。迁移服务或规则不符时先保留现场，不用 Rust `prepare` 覆盖现有状态。Linux 包只有在 x86_64 musl 构建和 nft/systemd 隔离验收通过后才能用于 D。
+
 **转发与授权。** D 运行官方 Linux amd64 EasyTier 2.6.4，使用本机独立网络名和本地身份，没有 TUN、原网地址或应用权限。仅接收已核对的来源和一个精确的网络名。传输入口为 TCP 21776。RPC 21777 只在本地供管理员核对。限制内存 160 MiB、CPU 50%，转发与接收限制分别设置为每秒 1048576 和 2097152 字节。共享中继可观察连接与流量特征，源和目标仍须独立验证 TLS 与服务身份。已公开过的主机登录密码应从供应商控制台轮换。用户选择暂缓，未改变登录设置，D 不承担原网信任发布。不要把个人设备当前的公网出口当作身份。
 
 **首次配置的复现顺序。** 下列安装动作只用于新的同等环境。现有机器用上表复核。先核对原业务和入口，准备独立管理通道。限制与回退均在相应机器执行。所有目录和程序先核对归属、权限与 SHA-256。
@@ -77,7 +135,7 @@ A 的 `/opt/clusterpilot-web` 是域名服务的发布链接。更新前对照[�
 1. D 在新目录 `/opt/clusterpilot-relay` 放[转发部署程序](../../deploy/peer/standby_relay.py)、[发布工具](../../deploy/peer/release.py)和已核验的官方 `easytier-core` 与 `easytier-cli`。运行 `python3 -B standby_relay.py prepare`。标准输入只接受 JSON 的 `network`、`local`、`origins` 三个字段，分别为原网精确名称、D 的本地公网 IPv4 和以 A、B、C、Mac 为键的来源地址表。按受信管理路径及原入口的生效值核对。若共用出口，只保留一个规则。核实 D 的管理连接所见来源与 Mac 当前出口相同。
 2. A、B、C 使用各自的 0700 目录 `/opt/clusterpilot-standby`，Mac 使用上表的 0700 目录。放[附加连接程序](../../deploy/peer/standby_peer.py)和发布工具。C 补同版 CLI。运行 `python3 -B standby_peer.py 角色 prepare`，标准输入仅有 `role`、`primary`、`relay`，用原入口和备用入口的公网 IPv4，程序检查原连接集合。保存文件仅限本机使用。
 3. 在 D 运行 `python3 -B standby_relay.py activate`，有 12 分钟本机回退。用各机的 `standby_peer.py 角色 attach` 逐台添加，先验证一台，再扩展。用 `verify` 核对原连接和新增路径，复验真实业务后各机 `confirm`，最后 D 的 `standby_relay.py confirm`。CLI 临时添加不会写回原启动文件。若失败，各机先 `rollback` 撤回附加启动项与连接配置，D 再 `rollback` 停用独立转发器。只删除连接配置可能保留已建立的连接，必须复查对端与路径。
-4. **历史 r5 → r6 升级，仅用于复建。** 正式 r7 已接管这些进程。A、B 上的 r6 改动只涉及各自的 Go 调用端。r4 的 90 覆盖项保留签名和配置，r5 的 95 覆盖项保留作回退。 从已验证 r5 迁移时，从仓库执行 `bash deploy/peer/build_recovery.sh /absolute/new/stage`。把同一份发布目录分别放到 B 和 A 的 r6 目录，核对摘要。按先 B 后 A 执行 `python3 -B recovery.py 角色 prepare`、`activate`，验证 B → C 两次调用及两端记录，A 核对全部目标、项目与授权确认，再分别 `confirm`。各有 12 分钟本机回退保护。A 的 Pi 仍在工作时不切换。程序只接受对应的目录、实际进程、配置及原始发布内容。
+4. **历史 r5 → r6 升级，仅用于复建。** 正式 r7 已接管这些进程。A、B 上的 r6 改动只涉及各自的 Go 调用端。r4 的 90 覆盖项保留签名和配置，r5 的 95 覆盖项保留作回退。从已验证 r5 迁移时，从仓库执行 `bash deploy/peer/build_recovery_legacy.sh /absolute/new/stage`。把同一份发布目录分别放到 B 和 A 的 r6 目录，核对摘要。按先 B 后 A 执行 `python3 -B recovery.py 角色 prepare`、`activate`，验证 B → C 两次调用及两端记录，A 核对全部目标、项目与授权确认，再分别 `confirm`。各有 12 分钟本机回退保护。A 的 Pi 仍在工作时不切换。程序只接受对应的目录、实际进程、配置及原始发布内容。
 5. **仅适用尚未部署 r7 的历史环境。** r6 需要撤回时先在对应机器 r6 目录运行 `python3 -B recovery.py 角色 rollback`，仅删除这一版的 96 覆盖项并重启该调用端。回到 r5 后，在 **r5 原目录** 执行同角色的 `verify`。确需继续退至 r4 时才用该原目录内的 `rollback` 移除 95 覆盖项。不要在已装后续版本的机器重跑早期迁移。当前源码构建的 Go 已是 r6，旧版本须保留经核对的旧包。
 
 **单链路演练。** 仅在获准的窗口、C 已连接两个入口且原业务已核实时使用。在 C 的上述私有目录核对[切换程序](../../deploy/peer/standby_check.py)。`python3 -B standby_check.py verify` 复核原模板和在运行的服务。`test` 先设置 125 秒本机恢复，再仅让 C 的 `clusterpilot-member-mesh` 暂时不能连接香港入口。东京确认新路径后保持 43 秒，等待 B 也看到 D，分别从 A 和 B 查询 C，核对两端路由、时间和回执。自动还原后，复核 `IPAddressDeny`、`DropInPaths` 为空，PID 未变，B 与 C 又能直连。需要提前停止时在本机运行 `restore`。如果出现意外覆盖项，先确认归属，保留无关配置。
@@ -118,9 +176,17 @@ journalctl -q -b --no-pager --since '2026-12-13 05:20:00 UTC' \
 
 **当前目标启动与回退。** [Rust 目标](../../node-rs/src/main.rs)仅在指定地址暂未分配时退避等待，最长 15 秒。拒绝改用通配地址。已占用端口和权限错误仍立即失败。在独立目录运行 `bash deploy/peer/build_listener.sh /绝对路径/新目录`，核对程序与[发布助手](../../deploy/peer/listener_release.py)。从已确认的 r7 升级时，逐机在 r8 运行 `python3 -B listener_release.py B prepare`，C 替换角色。按序执行 `activate`、读取与收据核对、`verify`、`confirm`。使用本机 12 分钟定时保护。仅回退该补丁时用 r8 的 `rollback`，恢复 r7 的同一权限和审计。升级后原 r7 目标脚本会拒绝不同的二进制，禁止绕过。确需回退设备互验时先恢复到 r7，再按下文操作。
 
+**Rust 源码迁移状态。** `build_listener.sh` 现在打包 Rust 的 `clusterpilot-listener-maintenance`，不再把 `listener_release.py` 放进候选包。现有 r8 服务仍由已部署的 Python 发布助手维护。本轮没有构建或部署 Linux 包；由于 r8 是已用路径，正式升级前须另定不可变版本目录，并把切换、服务覆盖和回退检查改为该版本。
+
+Rust 监听更新器候选版本固定为 `/opt/clusterpilot-releases/20261216-r14-listener-rust`。它要求底层 r13 设备包已安装，服务仅替换 `99-clusterpilot-listener.conf`，并仍使用设备策略与名单状态。候选命令为 `./clusterpilot-listener-maintenance B|C prepare|activate|verify|confirm|rollback`。当前正式机继续使用已安装 r8 包内的 `listener_release.py`。
+
 **r7 交付与恢复。** 在配置好 Linux amd64 交叉工具的独立副本执行 `bash deploy/peer/build_device.sh /绝对路径/新目录`。按角色将清单和文件交给该机专用的新发行目录，目录仅 root 可写。首次迁移限已核实的 r4 目标、r6 调用端和原有授权。已在运行的设备不得重新初始化或从首次名单覆盖状态。
 
-- 从 [device_release.py](../../deploy/peer/device_release.py) 进入。各机先执行 `prepare`，确认 A 没有进行中的 Pi 请求。A 的 `init` 只输出签名公钥，B、C 通过受信管道接收并分别执行 `init`，私钥均由各机服务用户本机生成。A 的 `issue` 仅接收两份核准的公钥与原网最早成员到期时间。原始设备身份库和业务凭据不得外传。
+**Rust 源码迁移状态。** 2026-12-16，本地 `build_device.sh` 已改为构建 `clusterpilot-device-maintenance`，替代候选 r7 包中的 `release.py` 与 `device_release.py`。12 月 17 日 Linux 候选已通过[构建和清单审查](../delivery/results.md#2026-12-17-退役回执与无工具链安装)，正式主机仍按各自已安装包中的工具维护。r7 是固定路径且已用于正式服务，不能把这份同名候选包覆盖到现有 r7。后续发布前须为新发行目录指定独立版本，并按实机当前服务覆盖项重新核对迁移和回退路径。正式切换不属于本地源码迁移。
+
+设备维护 Rust 候选版本固定为 `/opt/clusterpilot-releases/20261216-r13-device-rust`。独立打包后，A、B、C 分别使用构建产物的对应角色目录作为此版本内容，并保留 `SHA256SUMS`。在完成 Linux 构建与隔离安装验收前，以下命令仅描述代码入口，不要将其视为当前主机的操作说明。候选包入口为 `./clusterpilot-device-maintenance A|B|C prepare|init|issue|enable|export|apply|stage|activate|rollback|verify|confirm`。
+
+- 现行已部署包从 [device_release.py](../../deploy/peer/device_release.py) 进入。各机先执行 `prepare`，确认 A 没有进行中的 Pi 请求。A 的 `init` 只输出签名公钥，B、C 通过受信管道接收并分别执行 `init`，私钥均由各机服务用户本机生成。A 的 `issue` 仅接收两份核准的公钥与原网最早成员到期时间。原始设备身份库和业务凭据不得外传。
 - A 执行 `enable`，再由 `export` 通过受信任管道将公开签名文件交给 B、C 的 `apply`。三端 `stage` 通过后先 B、C 再 A 执行 `activate`。每机有独立的 12 分钟本地恢复定时器。核对实际调用、策略、名单与所有者入口后再逐台 `confirm`，确认恢复定时器已解除。
 - 只有需要回退该机时才用 r7 同角色的 `rollback`。A 调用端恢复 r6。B 调用端回 r6 且本机目标转策略 3。C 使用新程序升至策略 4，仅保留 A。即使 B 仍有旧身份也不得接受。回退后恢复成员互调需重新核准更高版本，不能删策略文件或重装旧目标。
 - 正式退役需先有具体设备批准、排空及交接记录。设备撤销使用 [device_publish.py](../../deploy/peer/device_publish.py) 的专用签发账户与受核对的当前名单版本。旧公钥永久进入退役记录。设备停用、业务撤权、原网资格和所有热连接的状态须分别核对。未送达的决定仍待确认。
@@ -138,7 +204,7 @@ journalctl -q -b --no-pager --since '2026-12-13 05:20:00 UTC' \
 
 用户在用户展示与交互页选东京 C，查看「离线读取权限」。展开「项目 → 版本历史」按请求编号核对。管理 Pi 用 `clusterpilot_projects` 空参数列副本，指定 `project` 和 `node` 后读取相应历史。刷新版本用 `clusterpilot_revision`。B 历史仍按[人工导入](../network/peer-trial.md#离线核对两端已发生的调用)逐端核对，再从 A 的[现行入口发布汇总](#核对并发布两端回执)。所有者目录、历史记录和实时采样彼此独立。
 
-**复现升级。** [构建脚本](../../deploy/peer/build_continuity.sh) 需要 UI 依赖、可构建 Linux amd64 的 Go 与 x86_64-unknown-linux-musl Rust 工具链。由仓库根目录执行 `bash deploy/peer/build_continuity.sh /absolute/new/stage`。将 A、B、C 各自目录下的版本分别传到对应机器的发布根目录，核验每处 SHA256SUMS、归属和旧服务状态。禁止使用实验构建。以下是本次从旧版本升级的顺序，已升级机器不能重复执行。
+**历史 r4 复建。** [历史构建脚本](../../deploy/peer/build_continuity_legacy.sh)需要 UI 依赖及 x86_64-unknown-linux-musl Rust 工具链。由仓库根目录执行 `bash deploy/peer/build_continuity_legacy.sh /absolute/new/stage`。将 A、B、C 各自目录下的版本分别传到对应机器的发布根目录，核验每处 SHA256SUMS、归属和旧服务状态。以下步骤只用于还原本次历史升级，已升级机器不能重复执行。
 
 1. 从新目录运行[增量切换工具](../../deploy/peer/continuity.py)。在 A、B 分别执行 `python3 -B continuity.py A stage`、`python3 -B continuity.py B stage`。A 生成独立签名种子 `/etc/clusterpilot/read-window.seed`，只经 systemd 凭据交给管理进程。受信管理通道将 A 的 `python3 -B continuity.py A public` 标准输出送至 C 的 `python3 -B continuity.py C stage` 标准输入。不要传输种子、网络密钥或整个部署目录。
 2. B 先 `activate`，核对原路径和 observer 再 `confirm`。C 随后 `activate`，紧接着 A `activate`。动作均使用 `python3 -B continuity.py 角色 动作`。C 在收到首次确认前暂停接受 B 查询。A 无正在执行的 Pi 对话时才切换，重启网页会结束临时会话。核对完整读取、签发、接收和历史后，在 C、A 分别 `confirm`。各 Linux 节点各有 12 分钟本地回退保护。
@@ -166,7 +232,7 @@ journalctl -q -b --no-pager --since '2026-12-13 05:20:00 UTC' \
 1. 在管理 Mac 打开 [用户展示与交互页](https://cluster.aglearn.ai/)，选择项目 ClusterPilot，点击「查询版本」。或请管理 Pi 先用 `clusterpilot_projects` 列授权副本，再用 `clusterpilot_revision` 读取。开发 Agent 可运行 `python3 -B deploy/web/check_owner.py --handoff --project`，与本仓库 Git HEAD 比对。该操作会替换未用的同类一次性交接，完成后注销本次检查会话。
 2. A 当前使用 r3 的 `settings.json`，其中 `agents.management.project_nodes` 为 `{"ClusterPilot":["Mac"]}`。Mac 的 `~/Library/Application Support/ClusterPilotNode/rust-v2/settings.json` 在 `projects` 把 ID 映射到本地绝对路径，在 A/controller 的 `read_projects` 指定获准 ID。更换目录或权限须提高目标策略版本，保留审计和高水位。主服务单独改目录不会给目标授权。
 3. r3 的两个 `80-clusterpilot-project.conf` 覆盖旧启动参数。[切换程序](../../deploy/peer/project_release.py) 同步 Pi 扩展和 7 项工具白名单。验收在 A 的 r3 目录执行 `python3 -B check_owner.py`，用请求编号核对 Mac 目标账本。登记路径、工作区代码和网页登录文件不进入发布包。B → C 收据导入后仅在 r3 运行 `python3 -B project_release.py publish`。
-4. [构建程序](../../deploy/peer/build_project.sh) 从仓库根目录用 `bash deploy/peer/build_project.sh /absolute/new/stage` 生成 r3 和 web3。仅用于从 r1 管理端、r2 页面、web2 登录向本版升级。新版本应另建目录和新覆盖项，先比对 SHA256SUMS 和当前服务定义。不要在已经升级的节点重复运行迁移。当前目录和旧版本都不得整包回传。
+4. [历史构建程序](../../deploy/peer/build_project_legacy.sh) 从仓库根目录用 `bash deploy/peer/build_project_legacy.sh /absolute/new/stage` 生成 r3 和 web3。仅用于还原从 r1 管理端、r2 页面、web2 登录向本版升级的历史步骤。新版本应另建目录和新覆盖项，先比对 SHA256SUMS 和当前服务定义。不要在已经升级的节点重复运行迁移。当前目录和旧版本都不得整包回传。
 5. 首次升级 Mac 在仓库根部用 `cargo build --release --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-node`，再运行 `python3 -B deploy/peer/project_mac.py stage --binary node-rs/target/release/clusterpilot-node --checkout "$PWD"`。A 的 r3 目录运行 `python3 -B project_release.py stage`。两端按 Mac、A 顺序使用各自脚本的 `activate`，完成回验后各自 `confirm`。两端各有 12 分钟本地回退保护。切换前检查没有在途对话，重启网页登录服务会结束临时登录。
 6. 若需撤回本次配套发布，先核对 A 与 Mac 仍是本版，旧服务授权未被撤销。A 在 r3 运行 `python3 -B project_release.py rollback` 恢复 r1 管理端和工具、r2 页面与 web2 入口。Mac 在 rust-v2 运行 `python3 -B project_mac.py rollback`，以原程序和原权限、策略 3 启动。回退后必须以更高版本继续。不得删除或降级 `.policy`，不得恢复旧的浏览器授权文件。正式回退未演练。
 
@@ -183,7 +249,7 @@ journalctl -q -b --no-pager --since '2026-12-13 05:20:00 UTC' \
 
 ### 首次安装与物理地址变更
 
-- 首次安装前先核对现有 `links`、`standby` 清单和主备策略。用 `bash deploy/peer/build_links.sh "$STAGE"` 生成全新的私有目录。管理 Mac 以当前登录用户运行 `python3 -B deploy/peer/physical_mac.py activate --stage "$STAGE/mac"`。只替换助手，保留原始签名种子及策略。`before-physical-v1` 保存旧程序、摘要和本次文件指纹。现有部署不重复安装。
+- 首次安装前先核对现有 `links`、`standby` 清单和主备策略。用 `bash deploy/peer/build_links_legacy.sh "$STAGE"` 生成全新的私有目录。管理 Mac 以当前登录用户运行 `python3 -B deploy/peer/physical_mac.py activate --stage "$STAGE/mac"`。只替换助手，保留原始签名种子及策略。`before-physical-v1` 保存旧程序、摘要和本次文件指纹。现有部署不重复安装。
 - 在 B、D 各自使用全新的 root 所有 0700 目录，放入 [physical_origin.py](../../deploy/peer/physical_origin.py)、[standby_origin.py](../../deploy/peer/standby_origin.py)、[standby_relay.py](../../deploy/peer/standby_relay.py) 和 [release.py](../../deploy/peer/release.py)，校验四份摘要。D 另核对原中继发布清单。管理连接必须从 Mac 绑定同一已核实的物理接口直接发起，使用原有 SSH 主机密钥校验和管理身份。若两地所见物理来源不一致，先分别核实。变更不需要向 D 交付原网管理密钥。
 - 由管理员把受信登记中的 A、B、C、D 四个角色及其固定 IPv4 通过标准输入提供为 JSON。以后变更只追加 `previous`，取同一入口已确认的上一份物理来源。新来源取自当前直达管理连接，禁止根据在线数量推断。两台主机均先执行 `python3 -B physical_origin.py 角色 plan`，核对原三处来源、A 同机发布者 E 和业务基线。B 保留原三项，其中包括 B 旧出口，D 保留 A、B、C。只准新增或替换一个独立的 Mac 地址。不要在聊天、命令参数或仓库留下映射。
 - 逐台使用相同输入执行 `activate`。本机有 12 分钟保护。B 只改项目表中的组网入口来源，D 同步专用表和该服务的地址限制。首次发布时 D 的服务运行时地址另行重新应用，当前源码已纳入这步，与最初主机上的一次性发布脚本分开保留。中途退出时，用本次私有目录里的 `refresh-pending.json` 核对 PID、已生效规则及临时属性。若系统生成的临时属性内容与本次期望不同，停止确认并复查，勿覆盖其他维护者配置。D 始终不持原网资格。
@@ -231,7 +297,7 @@ journalctl -q -b --no-pager --since '2026-12-13 05:20:00 UTC' \
 
 | 所在层 | 工作区现状与影响 |
 | --- | --- |
-| 联系点 | [打包程序](../../deploy/bootstrap/prepare.py) 生成一个显式 TCP 对端。C 的既有部署以 B 为联系点。原模板仍为单入口，四台现有设备已通过[附加连接](#常驻中继和调用端恢复)接入独立转发 D。重新入网还依赖可验证身份 |
+| 联系点 | Rust `clusterpilot-prepare` 生成一个显式 TCP 对端。C 的既有部署以 B 为联系点。原模板仍为单入口，四台现有设备已通过[附加连接](#常驻中继和调用端恢复)接入独立转发 D。重新入网还依赖可验证身份 |
 | 成员身份 | 既有 C 的设备凭证由 B 签发，Mac 的设备凭证也在 B 管理。D 不发布原网成员信任。[冷启动试验](../delivery/archive-trials.md#备用联系点冷启动与撤权回归) 验证了公钥授权快照可接纳原设备，也发现回退旧快照会恢复已撤销的入网权 |
 | 自动直连 | [新成员服务](../../deploy/bootstrap/clusterpilot-member-mesh.service) 显式配置 `--disable-p2p`、`--disable-udp-hole-punching`、`--disable-tcp-hole-punching` 和 `--no-listener`。显式连接 B 仍可能是直连。不能据此推断 C 会主动与其余成员建立直连 |
 | 服务范围 | 现行新机模板仅允许 A 主动访问管理入口，另接受本机发起且已建立的同私网 TCP 连接的回包。C 原有规则保持原状，候选更新[试验后已回退](../delivery/results.md#p7-原网临时读取)。B、C、Mac 使用 Rust 只读服务，C 单独允许 B 的 observer 读取主机名与资源。C 没有反向权限 |
@@ -352,7 +418,21 @@ A 上的 `clusterpilot-executor.service` 使用独立系统账号 `cp-executor`�
 用户指定目标和允许的安装范围。管理员准备目标专属的设备凭证、SSH 信任记录和固定安装包。Pi 只提交节点 ID，执行服务使用自己的系统账号完成安装、私网回验和登记。当前安装包适用运行 systemd、nftables 且具备 TUN 的 x86_64 Linux 服务器；打包工具当前使用 SSH 22，私网服务使用 7411。
 
 1. 记录原 SSH 公钥、业务进程和容器实例，检查候选私网地址、端口和接口没有冲突。通过可信管理入口取得 ED25519 公钥。为设备单独签发不可并发复用的 EasyTier 凭证。B 配置为传输入口时，只增加该设备的公网来源。在 A 上确认目标私网名只解析到为该目标预留的私网地址。
-2. 在 A 以管理员身份运行 [prepare.py](../../deploy/bootstrap/prepare.py)（`--help` 列出参数）。在标准输入经专用凭据通道交付设备密钥。`--directory` 指向新目录，如 `/etc/clusterpilot/executor/targets/C`，目录名就是节点 ID。`--bin-dir` 指向管理员已核验的 Linux 二进制。将输出的 `authorized_key` 整行追加到目标的专用授权入口。它仅允许 A 的指定来源读取主机名，或提交与内置 SHA-256 完全相符的固定安装包。主机名采样的 TLS 证书有效期为一年，到期前更新设备证书及 A 信任的副本。
+2. 在 A 以管理员身份构建 Rust 工具并运行 [`clusterpilot-prepare`](../../node-rs/src/bin/clusterpilot-prepare.rs)。构建时包含 `clusterpilot-prepare` 和 `clusterpilot-bootstrap-install`，后者放在前者旁边；`--bin-dir` 提供管理员已核验的 `clusterpilot-node` 与 EasyTier 二进制。在标准输入经专用凭据通道交付设备密钥。`--directory` 指向新目录，如 `/etc/clusterpilot/executor/targets/C`，目录名就是节点 ID。参数可通过 `clusterpilot-prepare --help` 查看。将生成目录中的 `authorized_key` 整行追加到目标的专用授权入口。SSH forced command 只负责接收和摘要校验固定安装包，再启动 Rust 安装器。Rust 安装器检查包内 SHA256 清单、设备地址、现有安装状态和服务监听后写入完成标记。主机名采样的 TLS 证书有效期为一年，到期前更新设备证书及 A 信任的副本。旧 [`prepare_legacy.py`](../../deploy/bootstrap/prepare_legacy.py) 与 [`install_legacy.sh`](../../deploy/bootstrap/install_legacy.sh) 只供行为对照，不进入新包。
+
+```sh
+cargo build --locked --release --manifest-path node-rs/Cargo.toml \
+  --bin clusterpilot-prepare --bin clusterpilot-bootstrap-install
+sudo node-rs/target/release/clusterpilot-prepare \
+  --directory /etc/clusterpilot/executor/targets/C \
+  --bin-dir /opt/clusterpilot/approved-linux-binaries \
+  --public-ip 203.0.113.20 --name c.internal \
+  --private-ip 10.20.1.9/24 --controller-ip 10.20.1.1 \
+  --controller-public-ip 198.51.100.10 --peer-ip 198.51.100.20 \
+  --network pilot-example --ssh-host-key /secure/input/target_host_ed25519.pub
+```
+
+组网凭据从标准输入读取，请通过已批准的本机凭据通道交付。示例地址仅供文档使用，实际操作前必须替换成已核实的地址。
 3. 将生成的 `target.json` 作为执行服务 `targets.C` 的值，按用户批准的范围把 C 加入 `bootstrap_nodes`。执行服务的网络放行范围包括 C 公网和私网两个单独地址。成员记录目录 `/var/lib/clusterpilot-members` 使用所有者 `cp-executor`、组 `cp-controller`、权限 2750，执行服务在其 systemd 配置中取得此目录写权限。A 的主服务将 C 配为候选节点，复制其专用 `tls.pem`、`node.token` 到主服务的凭据目录，把该节点的 `membership_file` 指向同一 `/var/lib/clusterpilot-members/C`。暂时保留原有查询授权。重启各自的服务载入配置。
 4. 在 A 的 Pi 工具允许清单加入 `clusterpilot_bootstrap`。对 Pi 说“把 C 加入集群”。执行服务用同一把已核准的 SSH 主机公钥验证公网与私网连接，核对两次读取的系统主机名。私网回验成功才创建成员记录，并返回 `joined` 和请求 ID。重复调用返回 `already_joined`。安装后若私网回验失败，可按审计阶段修复路由、来源规则或节点名解析再试，目标按同一软件包摘要识别已执行的安装。
 5. 先让 Pi 查询 C 并核对拒绝，再单独把 C 加入 A 主服务 `agents.management.nodes`，重启主服务。让 Pi 列出节点、查询 B 和 C，按请求 ID 和采样时间核对 A、B、C 审计。C 的查询审计在 `/var/lib/clusterpilot-member-node/audit.jsonl`，安装完成标记在 `/var/lib/clusterpilot-bootstrap/installed`。最后复查原业务实例与 SSH 入口；验收后可从目标撤下该条临时引导公钥。
@@ -374,7 +454,7 @@ A 上的 `clusterpilot-executor.service` 使用独立系统账号 `cp-executor`�
 - Mac 在 `~/Library/Application Support/ClusterPilotNode/links` 运行 `python3 -B link_mac.py verify`。用户登录时由 `org.clusterpilot.links` 运行，睡眠或登出会导致观察过期。原 `org.clusterpilot.standby` 继续工作。
 - 三台 Linux 的 `/var/lib/clusterpilot-links` 和 Mac 上述私有目录均含 `report.seed` 与 `order.json`。任何设备退役时先在 A 移除回报公钥，重新加载网关后另查应用权限和网络资格。重装时单独生成新身份，不复制种子、原网设置或其他设备的签名材料。
 
-**复建。** 仅用于上述 web4、原四端及本轮新增服务不存在的初始环境。管理 Mac 运行 `bash deploy/peer/build_links.sh /绝对路径/全新目录`。用原受信管理路径分别交付 linux、mac、web 三个子目录的内容。Linux 为 `/opt/clusterpilot-links`，属主 root、0755，Mac 为上述用户私有目录、0700，web 为 A 的 `/opt/clusterpilot-releases/20261213-links1`、属主 root。核实每个 SHA256SUMS 和原有 standby。以下是历史部署顺序。当前正式入口为 [web11](#退网预演目录与签名报告)。分别执行[Linux 安装工具](../../deploy/peer/link_release.py) `角色 prepare` 和 [Mac 安装工具](../../deploy/peer/link_mac.py) `prepare`。在受信管理连接中使用 `public` 返回各自回报公钥，按稳定 ID 组织成四键 JSON 经标准输入交给 A 的[网关切换程序](../../deploy/peer/link_gateway.py) `prepare`。不打印设备现场设置。逐台执行 `activate` 并检查启动状态。A 最后切换 web5，执行 `activate` 后有 12 分钟本机回退保护。依次核对 `check_owner.py --handoff`、`check_links.py --wait 55`、两端观察和系统日志，再在网关运行 `confirm`。
+**复建。** 仅用于上述 web4、原四端及本轮新增服务不存在的初始环境。管理 Mac 运行 `bash deploy/peer/build_links_legacy.sh /绝对路径/全新目录`。用原受信管理路径分别交付 linux、mac、web 三个子目录的内容。Linux 为 `/opt/clusterpilot-links`，属主 root、0755，Mac 为上述用户私有目录、0700，web 为 A 的 `/opt/clusterpilot-releases/20261213-links1`、属主 root。核实每个 SHA256SUMS 和原有 standby。以下是历史部署顺序。当前正式入口为 [web11](#退网预演目录与签名报告)。分别执行[Linux 安装工具](../../deploy/peer/link_release.py) `角色 prepare` 和 [Mac 安装工具](../../deploy/peer/link_mac.py) `prepare`。在受信管理连接中使用 `public` 返回各自回报公钥，按稳定 ID 组织成四键 JSON 经标准输入交给 A 的[网关切换程序](../../deploy/peer/link_gateway.py) `prepare`。不打印设备现场设置。逐台执行 `activate` 并检查启动状态。A 最后切换 web5，执行 `activate` 后有 12 分钟本机回退保护。依次核对 `check_owner.py --handoff`、`check_links.py --wait 55`、两端观察和系统日志，再在网关运行 `confirm`。
 
 **回退。** 网关运行 `rollback` 恢复原发布链接和对应进程，保留较新的本地策略、信任状态和已撤销记录。登录入口重启会结束临时会话和近期验证。每台回报程序的 `rollback` 只停该设备新增的观察和补连程序。原备用连接、原网进程、D 的转发和目标服务权限保持原状。不要用 `standby_peer.py rollback` 替代。已有安装更新时保留本机签名种子及最高修订，逐机验证并用新目录准备回退，不重复执行 `prepare`。
 
@@ -388,7 +468,7 @@ A 上的 `clusterpilot-executor.service` 使用独立系统账号 `cp-executor`�
 - [守护程序](../../deploy/peer/admission_guard.py)重复运行 [Rust 核验](../../node-rs/src/bin/clusterpilot-membership/renew.rs)，签名投影变化、到期或本机时钟回退会停止旧发布进程。出现新的不匹配证明时监控写入 `blocked` 并停用 E。只缺 B 证据则不续期，保留最后有效版本。未能签发新版本不会延长旧版。过期或阻止后不能简单删除保护文件。检查 B 的最新批准清单、A 的签名历史及执行端授权，变更必须重新批准。已送达的业务撤权优先核实，不能通过重启旧网替代。
 - A 的 `/var/lib/clusterpilot-admission-monitor`、`/var/lib/clusterpilot-admission-publisher` 和 B 的原凭据库都不入包。`/run/clusterpilot-admission-monitor/status.json` 仅含状态和时间。监控中断时网关 40 秒后按未知处理。日志只检查服务生命周期与版本，勿导出配置和进程环境。
 
-**首次复建。** 从上一节 web5 基线运行 `bash deploy/peer/build_admission.sh /绝对路径/新目录`，准备 Linux musl 交叉工具链。分别将 A 和 B 子目录交付到各自 `/opt/clusterpilot-admission`，`links/web` 交付到 A 的 `/opt/clusterpilot-releases/20261213-links2`，核实摘要与原站点版本。原连接程序更新时沿用原有本地状态、签名身份和服务定义。先用 `link_gateway.py prepare`、`activate` 升级 web6。B 按 `python3 -IB admission_release.py B prepare`、`activate` 接入核对服务。检查原登录、四端版本和 B 的新签名回报，再分别 `confirm`。A 首次准备时通过已认证管理连接把 B 的 `python3 -IB admission_source.py snapshot` 公开投影从标准输出直接交给 A 的 `python3 -IB admission_release.py A prepare` 的标准输入，不经终端显示，不复制原库。仅在原登记两台已核准、身份和期限均已复核后使用。A 再执行 `activate`、`verify`，核对 E 和原网后 `confirm`。每次激活有 12 分钟保护。上面各项初始操作不可直接在已安装的机器上重复。
+**首次复建。** 从上一节 web5 基线运行 `bash deploy/peer/build_admission_legacy.sh /绝对路径/新目录`，准备 Linux musl 交叉工具链。分别将 A 和 B 子目录交付到各自 `/opt/clusterpilot-admission`，`links/web` 交付到 A 的 `/opt/clusterpilot-releases/20261213-links2`，核实摘要与原站点版本。原连接程序更新时沿用原有本地状态、签名身份和服务定义。先用 `link_gateway.py prepare`、`activate` 升级 web6。B 按 `python3 -IB admission_release.py B prepare`、`activate` 接入核对服务。检查原登录、四端版本和 B 的新签名回报，再分别 `confirm`。A 首次准备时通过已认证管理连接把 B 的 `python3 -IB admission_source.py snapshot` 公开投影从标准输出直接交给 A 的 `python3 -IB admission_release.py A prepare` 的标准输入，不经终端显示，不复制原库。仅在原登记两台已核准、身份和期限均已复核后使用。A 再执行 `activate`、`verify`，核对 E 和原网后 `confirm`。每次激活有 12 分钟保护。上面各项初始操作不可直接在已安装的机器上重复。
 
 **回退。** 先核对 B 仍能承担原资格确认，按 A 的 `admission_release.py A rollback`、B 的 `admission_release.py B rollback`、A 的 `link_gateway.py rollback` 顺序，仅撤销本轮新增服务或版本。A 原组网实例、D 转发、目标授权及已撤销记录保持不变。不要以重放旧签名清单恢复设备。
 
@@ -403,7 +483,7 @@ A 上的 `clusterpilot-executor.service` 使用独立系统账号 `cp-executor`�
 在这台 Mac 的项目目录依次执行以下只读检查。`--publisher` 除验证名册，还要求已部署的 Mac 当前确认运行。不要并发使用登录交接。
 
 ```sh
-python3 -IB "$HOME/Library/Application Support/ClusterPilotNode/publisher/publisher_mac.py" verify
+"$HOME/Library/Application Support/ClusterPilotNode/publisher/clusterpilot-publisher" verify
 python3 -B deploy/web/check_links.py --delivery --publisher --review --wait 65
 python3 -B deploy/web/check_owner.py --handoff --continuity
 ```
@@ -413,15 +493,15 @@ python3 -B deploy/web/check_owner.py --handoff --continuity
 ### 配发新设备
 
 1. 先核对已获准的物理设备、独立登录用户、EasyTier 与 macOS 版本、D 的允许来源及现有地址簿。当前实现为 Apple Silicon。名册第一个至第十六个位置依次占原网 /24 末段 224–239，含已退役位。配发工具拒绝当前已观察的冲突，离线静态地址仍需人工核对。独立 `personal` 设备须使用获准的出口直达 D。不要复用常开 Mac 的本机转发地址。
-2. 从干净源码和核验过的 EasyTier 2.6.4 ARM64 发行目录构建。在 Mac 设置 `EASYTIER_BIN`、独立的 `CARGO_TARGET_DIR`，执行 `bash deploy/peer/build_mac_publisher.sh /绝对路径/新目录`。逐项验清单，将文件安装到该设备新建的 `~/Library/Application Support/ClusterPilotNode/publisher`，目录权限 0700，不能覆盖既有身份。由登录用户在安装目录执行 `python3 -IB publisher_mac.py prepare`。只创建本机身份与启动文件，成功后用 `public` 输出专用登记码供所有者核验。
-3. 所有者在 A 按[名册接口](../network/contact-order.md#登记另一台发布设备)提交本机登记码，核对名称、设备 ID、物理归属，单独执行 `enable`。等待配发期间为 `pending`。检查 A 上 r10 的归属和清单。运维人员通过已认证的专用管理通道把设备本机 `public` 的输出传入 A 上 r10 的 `./clusterpilot-provision` 标准输入。仅将返回的密封包直接传回原设备 `python3 -IB publisher_mac.py import` 的标准输入。发送方身份由这条受信通道保证，必须使用已核对的 A。密封包限 120 秒，不写文件、聊天、日志或命令参数。配发器核对启用状态、设备公钥和当前名单。接收端只接受自己的包，独立生成本机网络密钥。管理身份和报告密钥进入该用户的专用钥匙串项。
-4. 执行 `python3 -IB publisher_mac.py activate`，复查 `verify` 和 A 的设备状态、最新名单、D 连接与退网预演。若已经安装，`prepare` 或 `import` 失败时先核对本机登记身份与签名，禁止直接清库或复制其他设备目录。更新已签名程序前先验证钥匙串的访问连续性和可回退包。当前程序为本地临时签名，未做发行公证。
+2. 从干净源码和核验过的 EasyTier 2.6.4 ARM64 发行目录构建。在 Mac 设置 `EASYTIER_BIN`、独立的 `CARGO_TARGET_DIR`，执行 `bash deploy/peer/build_mac_publisher.sh /绝对路径/新目录`。逐项验清单，将文件安装到该设备新建的 `~/Library/Application Support/ClusterPilotNode/publisher`，目录权限 0700，不能覆盖既有身份。由登录用户在安装目录执行 `./clusterpilot-publisher prepare`。只创建本机身份与启动文件，成功后用 `./clusterpilot-publisher public` 输出专用登记码供所有者核验。
+3. 所有者在 A 按[名册接口](../network/contact-order.md#登记另一台发布设备)提交本机登记码，核对名称、设备 ID、物理归属，单独执行 `enable`。等待配发期间为 `pending`。检查 A 上 r10 的归属和清单。运维人员通过已认证的专用管理通道把设备本机 `public` 的输出传入 A 上 r10 的 `./clusterpilot-provision` 标准输入。仅将返回的密封包直接传回原设备 `./clusterpilot-publisher import` 的标准输入。发送方身份由这条受信通道保证，必须使用已核对的 A。密封包限 120 秒，不写文件、聊天、日志或命令参数。配发器核对启用状态、设备公钥和当前名单。接收端只接受自己的包，独立生成本机网络密钥。管理身份和报告密钥进入该用户的专用钥匙串项。
+4. 执行 `./clusterpilot-publisher activate`，复查 `./clusterpilot-publisher verify` 和 A 的设备状态、最新名单、D 连接与退网预演。若已经安装，`prepare` 或 `import` 失败时先核对本机登记身份与签名，禁止直接清库或复制其他设备目录。更新已签名程序前先验证钥匙串的访问连续性和可回退包。当前程序为本地临时签名，未做发行公证。
 
 ### 停用与回退
 
 - 正常暂停时先看替代发布者，在 A 上对指定 ID 执行 `pause`，等待设备返回 `stopped`。离线时标记为待确认。`enable` 可恢复该身份。`retire` 为终态，设备收到后停止服务并删除专用网络凭据，保留退役决定和报告身份。不要把停发当作网络密钥轮换。设备失窃时，先保护业务目标并确认撤权，另行安排轮换原网管理凭据、重新配发可信设备和验证旧会话失效。无法远程保证离线副本已删除。
-- 需暂时卸载本机服务时执行 `python3 -IB publisher_mac.py rollback`，仅卸载自己的后台进程并保留状态，重新加载使用 `activate`。先核对 A 已收到所需的停发确认。不要修改 `org.clusterpilot.links` 和普通节点。
-- 网关升级包由 `bash deploy/peer/build_publishers.sh /绝对路径/新目录` 生成。仅在 web9 基线、r10 与名册均不存在的首次安装中执行 r10 的 `python3 -B link_gateway.py prepare`、`activate`。核对登录、原静态目录、原读取回执、投影与名册后在 12 分钟保护期内执行 `confirm`，再配发。回退前处理发布设备，使用 r10 的 `rollback` 恢复 web9 并卸载新增投影，名册和原读取摘要保留。旧网关不能给 F 发暂停决定，离线缓存仍可能有效。回退后历史导出须用原 r9 工具。
+- 需暂时卸载本机服务时执行 `./clusterpilot-publisher rollback`，仅卸载自己的后台进程并保留状态，重新加载使用 `./clusterpilot-publisher activate`。先核对 A 已收到所需的停发确认。不要修改 `org.clusterpilot.links` 和普通节点。
+- 历史 r10 网关包由 `bash deploy/peer/build_publishers_legacy.sh /绝对路径/新目录` 复建。仅在还原 web9 基线、r10 与名册均不存在的历史环境时执行 `python3 -B link_gateway.py prepare`、`activate`。核对登录、原静态目录、原读取回执、投影与名册后在 12 分钟保护期内执行 `confirm`，再配发。回退前处理发布设备，使用 r10 的 `rollback` 恢复 web9 并卸载新增投影，名册和原读取摘要保留。旧网关不能给 F 发暂停决定，离线缓存仍可能有效。回退后历史导出须用原 r9 工具。
 
 ## 退网预演目录与签名报告
 
@@ -431,7 +511,7 @@ python3 -B deploy/web/check_owner.py --handoff --continuity
 
 **历史切换。** 以下三项仅用于 web10 与原 web11 之间的切换。
 
-- 只在 web10 和原始第 1 版目录的等价环境复建。用 `bash deploy/peer/build_review.sh /绝对路径/全新目录`，核对四个文件摘要，交付至 A 的新目录 `/opt/clusterpilot-releases/20261214-r11`。核实同机 r9、r10 的投影、名册和上一版静态目录。若已有新目录、资源报告或目录变化，先核对现状，禁止覆盖。
+- 仅在 web10 和原始第 1 版目录的等价环境重建历史包。用 `bash deploy/peer/build_review_legacy.sh /绝对路径/全新目录`，核对四个文件摘要，交付至 A 的历史目录 `/opt/clusterpilot-releases/20261214-r11`。核实同机 r9、r10 的投影、名册和上一版静态目录。若已有新目录、资源报告或目录变化，先核对现状，禁止覆盖。
 - 在该目录执行 `python3 -B link_gateway.py prepare`、`activate`。按上节检查四份复核、所有者与正式读取，执行 `python3 -IB current_receipts.py verify`，在 12 分钟内执行 `python3 -B link_gateway.py confirm`。确认 `clusterpilot-protect-web11.timer` 已停止。
 - 需回退时由运维人员在 r11 执行 `python3 -B link_gateway.py rollback`，仅适用于未再变更的第 2 版目录。核对恢复的 web10、原第 1 版目录和两个投影，改用 r10 回执工具。旧网关缺少项目阻塞与复核接口，禁止把它解释为项目已经有备份。业务、名册和现有授权保持原状，详见[本轮证据](../delivery/results.md#web11-正式复核和只读回归)。
 
@@ -462,7 +542,7 @@ python3 -Bu deploy/web/check_owner.py --handoff --continuity
 
 - 仅复查 web9 历史部署时在 A 的 `/opt/clusterpilot-releases/20261213-r9` 执行 `sha256sum --strict -c SHA256SUMS` 和 `python3 -B link_gateway.py verify`。该工具校验 web9、web8 静态目录逐文件相同、原服务文件相同、进程版本和摘要时效。所有者接口另查两端签名回执。执行 `systemctl is-active clusterpilot-read-status.service` 和 `systemctl is-enabled clusterpilot-read-status.service` 核对采集器。
 - [采集器](../../deploy/peer/device_status.py)以 cp-controller 身份运行，独立网络空间，不装入凭据。每 10 秒只读公开名单、设置和审计末尾最多 2 MiB，在 `/run/clusterpilot-read-status/status.json` 原子替换无地址、无请求 ID、无凭据和采样的摘要。缺任一证据时先查 A 当前设置、最近投递结果及两端版本。不要通过改时钟或复制旧摘要消除告警。
-- **只在匹配历史基线时复建。** 用新目录执行 `bash deploy/peer/build_status.sh /绝对路径/全新目录` 并验摘要。A 已有 r7 和 web8，待安装的 r9、web9 和采集器都应不存在。通过原管理通道把包送到全新 r9 目录，root 持有且其他人不可写。依次执行 `python3 -B link_gateway.py prepare`、`activate`，核对上面两项和下节 `verify`，最后执行 `confirm` 并确认 `clusterpilot-protect-web9.timer` 已停止。12 分钟内未确认会在 A 自行恢复。重建不同版本的 Rust 产物要分开设置空的 `CARGO_TARGET_DIR`，逐文件比较发行清单。
+- **仅重建历史 r9 包。** 用新目录执行 `bash deploy/peer/build_status_legacy.sh /绝对路径/全新目录` 并验摘要。A 已有 r7 和 web8，待重建的 r9、web9 和采集器都应不存在。以下 `link_gateway.py` 步骤只对应当时的旧包，不用于新候选。重建不同版本的 Rust 产物要分开设置空的 `CARGO_TARGET_DIR`，逐文件比较发行清单。
 - 需要回退时在 r9 运行 `python3 -B link_gateway.py rollback` 恢复 web8 并移除本版采集服务。r7 设备策略、r8 监听程序、登录状态与台账不变。回退期间同步先用 `--ledger-only`，随后从原 r7 目录发布 web8 所需的历史，勿混用 r9 发布器。
 
 ### 核对并发布两端回执

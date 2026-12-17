@@ -1,11 +1,18 @@
 [Unit]
+# After a reboot, an interrupted upgrade must be recovered before serving.
+ConditionPathExists=|!/opt/clusterpilot-project/pending.json
+ConditionPathExists=|/run/clusterpilot-project-window
 Description=ClusterPilot owner UI
 After=clusterpilot-controller.service
 
 [Service]
 User=cp-agent
 Group=cp-agent
-ExecStart=/usr/bin/python3 -B /opt/clusterpilot/ui/server.py
+ExecStart=/opt/clusterpilot/bin/clusterpilot-ui
+Environment=CLUSTERPILOT_UI_ASSET_DIR=/opt/clusterpilot/ui
+Environment=CLUSTERPILOT_PROJECT_MANAGED=1
+Environment=CLUSTERPILOT_AGENT_TOKEN_FILE=/etc/clusterpilot/agent.token
+Environment=CLUSTERPILOT_INVENTORY_TOKEN_FILE=/etc/clusterpilot/inventory.token
 Environment=PI_CODING_AGENT_DIR=/var/lib/clusterpilot-agent
 Environment=CLUSTERPILOT_UI_TOKEN_FILE=/etc/clusterpilot/ui.token
 NoNewPrivileges=true

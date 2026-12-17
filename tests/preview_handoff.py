@@ -15,6 +15,7 @@ import threading
 import time
 
 from easytier_lab import LOOP, LocalTLS, ROOT, check, stop, wait_for
+from local_tls import make_identity
 
 
 def port():
@@ -35,30 +36,8 @@ class Provider:
         self.spool = self.path / "out"
         self.hold = self.spool / ".test-hold"
         self.drain = self.spool / ".drain"
-        subprocess.run(
-            [
-                "openssl",
-                "req",
-                "-x509",
-                "-newkey",
-                "rsa:2048",
-                "-nodes",
-                "-days",
-                "1",
-                "-subj",
-                "/CN=" + self.host,
-                "-addext",
-                "subjectAltName=DNS:" + self.host,
-                "-keyout",
-                "test.key",
-                "-out",
-                "test.pem",
-            ],
-            cwd=self.path,
-            capture_output=True,
-            check=True,
-        )
-        self.tls = ssl.create_default_context(cafile=str(self.path / "test.pem"))
+        make_identity(self.path, self.host)
+        self.tls = ssl.create_default_context(cafile=str(self.path / "test-ca.pem"))
         self.tokens = {}
         self.cfg = dict(
             listen=f"{LOOP}:{self.port}",

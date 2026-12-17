@@ -28,6 +28,7 @@ const help = `ClusterPilot Node · offline operator
   cpilot provision-publisher HEAD < PROTECTED_INPUT
   cpilot contacts JSON_FILE | move ID NEW_IP | adopt-address HEAD | retire ID | renew
   cpilot retirement ID GENERATION
+  cpilot retirement-receipt NEW_FILE | confirm-retirement ID GENERATION FILE
   cpilot upgrade BUNDLE | repair BUNDLE | rollback | uninstall keep-state
 See GUIDE.txt for verification, pairing and rollback. Never submit host passwords.`
 
@@ -73,6 +74,13 @@ func execute(args []string) (report, error) {
 			return nil, err
 		}
 		defer lockFile.Close()
+		if changesMembership(action) {
+			proposal, err := lock(a.path("proposal.lock"))
+			if err != nil {
+				return nil, err
+			}
+			defer proposal.Close()
+		}
 		info, err = a.metadata()
 		if err != nil || info.Removed {
 			return nil, errors.New("installation changed, check active release")
@@ -115,6 +123,17 @@ func execute(args []string) (report, error) {
 		r, err = a.provision(params[0], os.Stdin)
 	case action == "export" && n == 1:
 		r, err = a.export(params[0])
+	case action == "retirement-receipt" && n == 1:
+		var data []byte
+		data, err = a.call(a.netdir(), action)
+		if err == nil {
+			err = publish(params[0], data)
+		}
+		if err == nil {
+			r = report{"state": "receipt_exported", "revocation_proven": false}
+		}
+	case action == "confirm-retirement" && n == 3:
+		r, err = a.engine(a.netdir(), action, params...)
 	case action == "accept" && n == 2:
 		r, err = a.engine(a.netdir(), "pair-accept", params[0], params[1], a.path("device", "application.json"))
 	case action == "import" && n == 2:
@@ -146,6 +165,9 @@ func execute(args []string) (report, error) {
 		}
 		if err == nil {
 			r, err = a.status(m)
+			if err == nil && action != "stop" && r["state"] != "ready_local" {
+				err = errors.New("node readiness changed, inspect status")
+			}
 		}
 	case (action == "confirm" || action == "probe" || action == "verify" || action == "sample") && n == 1,
 		(action == "sync" || action == "recover" || action == "publications" || action == "discovery") && n == 0,
@@ -165,7 +187,7 @@ func execute(args []string) (report, error) {
 		return nil, errors.New("unknown operation or argument count, see --help")
 	}
 	fields := report{"ok": err == nil}
-	for _, k := range []string{"state", "outcome", "device", "request_id", "version", "at_unix", "allowed"} {
+	for _, k := range []string{"state", "outcome", "device", "incarnation", "request_id", "version", "at_unix", "allowed", "decided", "approved_by", "retirement_delivery"} {
 		if value, ok := r[k]; ok {
 			fields[k] = value
 		}
@@ -177,6 +199,14 @@ func execute(args []string) (report, error) {
 		return nil, errors.New("operation may have completed, audit unavailable, inspect status")
 	}
 	return r, err
+}
+
+func changesMembership(action string) bool {
+	switch action {
+	case "approve", "accept", "import", "sync", "recover", "managers", "publishers", "contacts", "move", "retire", "renew":
+		return true
+	}
+	return false
 }
 
 func main() {

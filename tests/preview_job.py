@@ -56,7 +56,7 @@ def run(lab):
     lab.start("Mac", ["B", "D"])
     lab.start("Watch", ["B", "D"])
     last = lab.verify("before assembly", "B")
-    lab.wait_for_forward("Watch", "B", lab.domain, d / "test.pem")
+    lab.wait_for_forward("Watch", "B", lab.domain, d / "test-ca.pem")
     task = secrets.token_hex(16)
     records = set()
     cutoffs = {}
@@ -64,7 +64,7 @@ def run(lab):
     def call(actor, method, status, task_id=task, ref=revision, download=False, local=False):
         token = lab.mac_service if actor == "Mac" else lab.watch_service
         port = lab.target if local else lab.forward if actor == "Mac" else lab.watch
-        context = ssl.create_default_context(cafile=str(d / "test.pem"))
+        context = ssl.create_default_context(cafile=str(d / "test-ca.pem"))
         conn = LocalTLS(lab.domain, port, context=context, timeout=8)
         request = secrets.token_hex(16)
         url = "/v1/preview/" + task_id + ("/artifact" if download else "")
@@ -123,7 +123,7 @@ def run(lab):
           failed["last_success_at"] == last["sampled_at"], "lost path returned a new sample")
     lab.start("D")
     lab.verify("resumed with job running", "D", 35)
-    lab.wait_for_forward("Watch", "D", lab.domain, d / "test.pem", 15)
+    lab.wait_for_forward("Watch", "D", lab.domain, d / "test-ca.pem", 15)
     elapsed = time.monotonic() - start
     check(elapsed <= 75 and lab.path_ready("D"), "relay recovery budget exceeded")
     stop(lab.procs["go"])

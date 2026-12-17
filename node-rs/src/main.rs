@@ -17,6 +17,7 @@ use axum::{
     routing::get,
 };
 use axum_server::tls_rustls::RustlsConfig;
+use clusterpilot_node::access::{Action, Principal, Rule};
 use clusterpilot_node::{DeviceClient, DeviceReads, DeviceStore, VerifiedRead};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
@@ -469,6 +470,31 @@ impl Service {
         })
     }
 
+    #[cfg(any(feature = "preview-jobs", feature = "lab-tasks"))]
+    fn allows_job(&self, c: &Caller, submit: bool, grant: bool, now: i64) -> bool {
+        let who = Principal {
+            source: &c.source,
+            agent: &c.agent,
+        };
+        Rule {
+            principal: who,
+            node: &self.node,
+            version: self.version,
+            expires: c.expires_unix,
+        }
+        .admits(
+            who,
+            &self.node,
+            if submit {
+                Action::Preview
+            } else {
+                Action::Review
+            },
+            now,
+            self.version,
+            |_| grant,
+        )
+    }
     fn identify(&self, headers: &HeaderMap) -> Option<&Caller> {
         let raw = single(headers, "authorization")?.strip_prefix("Bearer ")?;
         if !valid_hex(raw, 64) {
@@ -542,12 +568,31 @@ impl Service {
             None => Err((StatusCode::UNAUTHORIZED, "unauthenticated")),
             Some(_) if id.is_empty() => Err((StatusCode::BAD_REQUEST, "invalid_request_id")),
             Some(c)
-                if !(match action {
-                    "hostname" => c.read_hostname,
-                    "resources" => c.read_resources,
-                    "project_revision" => project.is_some_and(|p| c.read_projects.contains(p)),
-                    _ => false,
-                }) || c.expires_unix.is_some_and(|t| t <= now.unix_timestamp()) =>
+                if !Action::read(action, project).is_some_and(|act| {
+                    let principal = Principal {
+                        source: &c.source,
+                        agent: &c.agent,
+                    };
+                    Rule {
+                        principal,
+                        node: &self.node,
+                        version: self.version,
+                        expires: c.expires_unix,
+                    }
+                    .admits(
+                        principal,
+                        &self.node,
+                        act,
+                        now.unix_timestamp(),
+                        self.version,
+                        |act| match act {
+                            Action::Hostname => c.read_hostname,
+                            Action::Capacity => c.read_resources,
+                            Action::Revision(p) => c.read_projects.contains(p),
+                            _ => false,
+                        },
+                    )
+                }) =>
             {
                 Err((StatusCode::FORBIDDEN, "forbidden"))
             }
@@ -815,7 +860,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         tokio::spawn(device.serve(node, tls.clone(), protected));
     }
-    axum_server::from_tcp_rustls(listener, tls)
+    // Short, separately authenticated reads must not wait for a delayed ACK
+    // between TLS handshake records and the response on a new connection.
+    let acceptor = axum_server::tls_rustls::RustlsAcceptor::new(tls)
+        .acceptor(axum_server::accept::NoDelayAcceptor::new());
+    axum_server::from_tcp(listener)
+        .acceptor(acceptor)
         .serve(app.into_make_service())
         .await?;
     Ok(())
