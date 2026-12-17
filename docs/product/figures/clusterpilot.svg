@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="336" viewBox="0 0 1240 336" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="376" viewBox="0 0 1240 376" role="img" aria-labelledby="title desc">
   <title id="title">ClusterPilot</title>
-  <desc id="desc">自下而上是互联层、集群层、信息与资源组织层。让 AI 理解资源，让人掌握全局。</desc>
+  <desc id="desc">第三层是用户自选的 AI Harness。ClusterPilot 提供第二层资源管理和第一层设备互联。认识自己的数字世界，对获准资源如臂使指。</desc>
   <defs>
     <linearGradient id="paper" x2="1" y2=".6">
       <stop stop-color="#faf5eb"/><stop offset=".52" stop-color="#fffbf6"/><stop offset="1" stop-color="#f8ebdb"/>
@@ -18,54 +18,67 @@
     <linearGradient id="soft">
       <stop stop-color="#fff" stop-opacity="0"/><stop offset=".28" stop-color="#fff"/><stop offset=".56" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
     </linearGradient>
-    <mask id="fade"><rect x="400" width="740" height="336" fill="url(#soft)"/></mask>
+    <mask id="fade"><rect x="400" width="740" height="376" fill="url(#soft)"/></mask>
     <g id="plate" stroke-linejoin="round">
       <path d="M-145 0v12q0 5 10 9L-15 72q15 6 30 0l120-51q10-4 10-9V0Z" fill="#cfb89e" stroke="#cdb59c"/>
       <path d="M-145 0v12q0 5 10 9L-15 72q7 3 15 3V60Z" fill="#ebd7c1"/>
       <path d="M-135 -8 -15 -59q15-6 30 0L135 -8q20 8 0 16L15 59q-15 6-30 0L-135 8q-20-8 0-16Z" fill="url(#porcelain)" stroke="#d7c2ab" stroke-width="1.8"/>
       <path d="M-112 13L-84 25" stroke="#fff9ee" stroke-width="3" stroke-linecap="round"/>
     </g>
-    <g id="unit">
-      <path d="M-31 0v10L0 23l31-13V0Z" fill="#8b8178"/><path d="M0 13v10l31-13V0Z" fill="#534b44"/>
-      <path d="M-31 0 0 -13 31 0 0 13Z" fill="#fffcf6" stroke="#c7b4a1"/>
-      <path d="M-25 7l12 5" stroke="#e9dccb" stroke-width="2.5"/><circle cx="-6" cy="15" r="2" fill="#79ecc5"/>
-    </g>
+    <linearGradient id="lavender" x2="1" y2=".5">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#e3ddf8"/>
+    </linearGradient>
   </defs>
-  <rect width="1240" height="336" rx="24" fill="url(#paper)"/>
-  <rect width="1240" height="336" fill="url(#grid)" mask="url(#fade)"/>
+  <rect width="1240" height="376" rx="24" fill="url(#paper)"/>
+  <rect width="1240" height="376" fill="url(#grid)" mask="url(#fade)"/>
   <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <g transform="translate(0 20)">
     <g fill="#ef7028" transform="translate(-8 4)">
       <path d="m67 116 35-18 35 18-35 18z"/>
       <path d="m67 132 9-5 26 13 26-13 9 5-35 18z"/>
       <path d="m67 148 9-5 26 13 26-13 9 5-35 18z"/>
     </g>
     <text x="146" y="162" fill="#29251f" font-size="75" font-weight="750" letter-spacing="-3.5">ClusterPilot</text>
-    <text x="61" y="226" fill="#685441" font-size="31" font-weight="500" letter-spacing="1">让 AI 理解资源，让人掌握全局</text>
-    <g transform="translate(705 0)">
-      <ellipse cx="0" cy="274" rx="185" ry="62" fill="url(#shadow)"/>
-      <use href="#plate" y="244"/>
-      <g transform="translate(0 244)" stroke="#207e70" stroke-width="3.5" fill="#f3fffb" stroke-linejoin="round">
+    <text x="61" y="226" fill="#685441" font-size="28" font-weight="500" letter-spacing="1">认识数字世界，调用资源如臂使指</text>
+    </g>
+    <g transform="translate(691 0)">
+      <ellipse cx="0" cy="304" rx="185" ry="62" fill="url(#shadow)"/>
+      <use href="#plate" y="283"/>
+      <g transform="translate(0 283)" stroke="#207e70" stroke-width="3.5" fill="#f3fffb" stroke-linejoin="round">
         <path d="M-91 0L0 38 91 0M-91 0H91" fill="none"/>
         <circle cx="-91" r="8"/><circle cx="91" r="8"/><circle cy="38" r="8" fill="#207e70"/>
       </g>
-      <use href="#plate" y="161"/>
-      <use href="#unit" x="-66" y="155"/><use href="#unit" x="-66" y="142"/>
-      <use href="#unit" x="66" y="155"/><use href="#unit" x="66" y="142"/>
-      <use href="#unit" y="183"/><use href="#unit" y="170"/><use href="#unit" y="157"/>
-      <use href="#plate" y="78"/>
-      <g transform="translate(-705)" stroke="#d55a20" stroke-linejoin="round" stroke-width="3" fill="#fffaf4">
+      <use href="#plate" y="192"/>
+      <g transform="translate(-705 114)" stroke="#d55a20" stroke-linejoin="round" stroke-width="3" fill="#fffaf4">
         <path d="M616 79H797M705 41V115" fill="none"/>
         <circle cx="616" cy="79" r="6"/><circle cx="797" cy="79" r="6"/>
         <circle cx="705" cy="41" r="6"/><circle cx="705" cy="115" r="6"/>
         <path d="M661 78 705 59 749 78 705 97Z" fill="#f58238"/>
         <path d="M688 78L701 84 723 73" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
       </g>
+      <g transform="translate(0 77)" stroke-linejoin="round">
+        <path d="M-145 0v12q0 5 10 9L-15 72q15 6 30 0l120-51q10-4 10-9V0Z" fill="#b6a9db" stroke="#ad9fd2"/>
+        <path d="M-145 0v12q0 5 10 9L-15 72q7 3 15 3V60Z" fill="#d1c8ec"/>
+        <path d="M-135 -8 -15 -59q15-6 30 0L135 -8q20 8 0 16L15 59q-15 6-30 0L-135 8q-20-8 0-16Z" fill="url(#lavender)" stroke="#b2a2d7" stroke-width="1.8"/>
+        <path d="M-6 -34Q0 -5 52 0Q0 5 -6 34Q-12 5 -64 0Q-12 -5 -6 -34Z" fill="#7457af"/>
+        <path d="M49 -32Q52 -20 71 -17Q52 -15 49 -3Q46 -15 27 -17Q46 -20 49 -32Z" fill="#9377cc"/>
+      </g>
     </g>
-    <path d="M866 83h47M866 166h47M866 249h47" stroke="#a9937e" stroke-width="2"/>
-    <g font-size="27" font-weight="600" fill="#47392d">
-      <text x="935" y="93">信息与资源组织层</text>
-      <text x="935" y="176">Cluster 集群层</text>
-      <text x="935" y="259">Network 互联层</text>
+    <g fill="none" stroke-width="2">
+      <path d="M852 77h42" stroke="#9073bd" stroke-dasharray="6 4"/>
+      <path d="M852 192h42M852 283h42" stroke="#b5997c"/>
+      <path d="M873 192v91" stroke="#b5997c"/>
     </g>
+    <g font-size="28" font-weight="650">
+      <text x="913" y="73" fill="#60438e">用户自选 AI Harness</text>
+      <text x="913" y="188" fill="#47392d">资源管理层</text>
+      <text x="913" y="279" fill="#47392d">设备互联层</text>
+    </g>
+    <g font-size="21" font-weight="500" fill="#685441">
+      <text x="913" y="106" fill="#69547f">理解意图 · 规划与调用</text>
+      <text x="913" y="221">组织关系 · 受控执行</text>
+      <text x="913" y="312">直连优先 · 必要时中继</text>
+    </g>
+    <text x="913" y="153" font-size="18" fill="#995021" font-weight="650">ClusterPilot 提供</text>
   </g>
 </svg>

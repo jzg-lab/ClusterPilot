@@ -37,7 +37,7 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 `project-v1` 适用合并部署控制器、用户展示与交互页和 HTTPS 网关的空白 Linux 测试机，或由同一安装器管理的上一版。由获准管理员运行，Web 登录、管理 Pi 和普通设备均不能执行。遇到既有陌生目录、链接、服务或额外 systemd 覆盖项时停止，保留原安装。
 
-1. 在主机上准备 `cp-agent`、`cp-controller` 两个受限账号和私有 `/var/lib/clusterpilot-agent`。管理员维护 `/etc/clusterpilot/controller/settings.json`、各自令牌和 `web-bind.conf`，令牌只通过专用入口交付。网关通过 systemd `LoadCredential` 取得 UI 身份。配置、Pi 运行时、历史、所有者和引导材料均不在包内。可选的[来源策略版本](../architecture/system.md#授权与离线行为)与审计一起保留，回退不能删除或覆盖它。测试夹具用回环地址和本次临时身份，参见[隔离安装用例](../../tests/project_package.py)。
+1. 在主机上准备 `cp-agent`、`cp-controller` 两个受限账号和私有 `/var/lib/clusterpilot-agent`。管理员维护 `/etc/clusterpilot/controller/settings.json`、各自令牌和 `web-bind.conf`，令牌只通过专用入口交付。网关通过 systemd `LoadCredential` 取得 UI 身份。配置、Pi 运行时、历史、所有者和引导材料均不在包内。可选的[来源策略版本](../architecture/access.md#授权与离线行为)与审计一起保留，回退不能删除或覆盖它。测试夹具用回环地址和本次临时身份，参见[隔离安装用例](../../tests/project_package.py)。
 2. 通过受信独立来源核对安装器本身和根清单的 SHA-256。进入候选 `project` 目录，运行 `./clusterpilot-project-maintenance stage MANIFEST_SHA256`。安装器检查根、A、web 三份清单及白名单，写入 `/opt/clusterpilot-project/releases/MANIFEST_SHA256`。此时服务仍运行旧版。
 3. 进入刚暂存的发行目录。确认没有工作中的 Pi 对话，再运行 `./clusterpilot-project-maintenance activate`。安装器先挂 12 分钟保护计时器，保存待确认状态，再切换受控链接并启动服务。失败时检查恢复结果。重启后若仍有 `pending.json` 且本次运行标记已消失，服务保持停止，在待确认发行目录执行 `rollback`。
 4. 在该发行目录运行 `./clusterpilot-project-maintenance verify`。逐一核对服务实际执行路径、所有者本机套接字、未授权读取被拒、用户展示与交互页和登录。检查成功后在时限内运行同一程序的 `confirm`。超时或执行 `rollback` 恢复此前程序及服务，首次未确认安装会解除新建链接。已确认版只允许退回有记录的前版。授权、所有者、对话和审计数据不跟随程序倒退。
@@ -199,7 +199,7 @@ Rust 监听更新器候选版本固定为 `/opt/clusterpilot-releases/20261216-r
 | --- | --- |
 | A | 业务控制器与两台 Linux 节点使用 [r7](#设备互验与续签)。Python 入口、Pi 的七项工具和历史导出程序沿用 r4。管理 Agent 没有签发私钥 |
 | B | Rust 目标策略 2。observer 只可读 C 的两项数据。使用 r1 的授权身份和本机入口 7416，在 r1 执行 `python3 -B source.py query`，按[现行版本](#设备互验与续签)核对名单与目标收据 |
-| C | Rust 目标策略 3。管理身份可用原有入口。B/observer 须同时通过设备互验和[七天只读确认](../architecture/system.md#低风险只读的七天上限)。旧 r4 的固定策略 2 检查已不适用 |
+| C | Rust 目标策略 3。管理身份可用原有入口。B/observer 须同时通过设备互验和[七天只读确认](../architecture/access.md#低风险只读的七天上限)。旧 r4 的固定策略 2 检查已不适用 |
 | 管理 Mac | rust-v3 的程序沿用 rust-v2 的设置、项目路径、审计和策略 2。在仓库运行 `python3 -B deploy/web/check_owner.py --handoff --continuity` 核对域名静态资源、授权、项目历史及本机 HEAD。会替换未使用的同类交接凭据，检查结束注销本次会话 |
 
 用户在用户展示与交互页选东京 C，查看「离线读取权限」。展开「项目 → 版本历史」按请求编号核对。管理 Pi 用 `clusterpilot_projects` 空参数列副本，指定 `project` 和 `node` 后读取相应历史。刷新版本用 `clusterpilot_revision`。B 历史仍按[人工导入](../network/peer-trial.md#离线核对两端已发生的调用)逐端核对，再从 A 的[现行入口发布汇总](#核对并发布两端回执)。所有者目录、历史记录和实时采样彼此独立。
@@ -214,7 +214,7 @@ Rust 监听更新器候选版本固定为 `/opt/clusterpilot-releases/20261216-r
 
 ### 试验设备入口的恢复边界
 
-适用于[两入口试验](../architecture/system.md#只读服务的两个入口)，正式 C 尚未启用。用户批准读取范围，A 的授权服务负责确认，B 仅从自己的调用端发起，C 持有设备私钥并执行。开发 Agent 用隔离身份核对下列处理，管理 Pi 和引导执行服务不持有设备签名根。
+适用于[两入口试验](../network/deployment.md#只读服务的两个入口)，正式 C 尚未启用。用户批准读取范围，A 的授权服务负责确认，B 仅从自己的调用端发起，C 持有设备私钥并执行。开发 Agent 用隔离身份核对下列处理，管理 Pi 和引导执行服务不持有设备签名根。
 
 1. 先核对 C 的服务版本、目标身份、公钥来源、名单版本、目录权限、时钟、业务确认与两端记录。签发者、调用者和目标各用自己的目录，清单只传签过的公开信息。名单有效期和业务有效期分别检查，两者都不会因为一次调用或重启而延长。
 2. 已确认 A 可读而 B 不通时，分别核对传输、设备入口、授权和业务记录。入口只在回环监听，管理服务启动成功不代表设备入口已就绪。设备目录锁超过约半秒会使本次核对失败。若授权仍有效，恢复同一份可信设备状态后观察到一次新采样才算恢复。资料丢失、身份不明或旧快照均不得据此自动重建。

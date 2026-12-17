@@ -1,10 +1,15 @@
-![ClusterPilot · 互联层、集群层、信息与资源组织层](docs/product/figures/clusterpilot.svg)
+![用户自选 AI Harness，ClusterPilot 提供资源管理和设备互联](docs/product/figures/clusterpilot.svg)
 
-**ClusterPilot 为个人、一人公司（OPC）和团队组织分散的数字资源。** 让你选择的 AI 凭少量关键信息找到并使用获准的资源，也让你看清手里有什么、谁在用、哪里需要你决定。
+**ClusterPilot 让个人、一人公司（OPC）和团队用自己选择的 AI 管理分散的数字资源。** 我们提供一个能够持续建模、建立联系、修正认知的系统，让用户的数字世界随着实际使用自然生长。
 
-[项目愿景](docs/product/vision.md) · [试用节点包](#下载节点试用版) · [中文安装指南](docs/operations/node-install.md) · [English quick start](docs/operations/quickstart-en.md) · [开发路线](docs/product/roadmap.md)
+**两个同等重要的目标**
 
-> **项目处于早期阶段。** 目前重点是设备互联。公开的 [Preview 12](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12) 可在隔离环境试用。资源查询已有独立部署的只读试点。下文描述的跨项目理解、自动选机执行和通用 AI 接入仍在规划中。
+- **认识自己的数字世界。** 让人直观看懂全局，让刚接入的 AI 也能凭少量关键信息理解资源、项目和它们之间的联系。
+- **对获准的资源如臂使指。** 从理解走到行动，选对目标，调用合适的能力，知道影响，拿到能核对的结果。
+
+[项目愿景](docs/product/vision.md) · [总架构](docs/architecture/system.md) · [当前试点](docs/delivery/mvp.md) · [前端任务书](docs/frontend/resource-graph.md) · [试用节点包](#下载节点试用版) · [文档导航](#项目文档)
+
+> **早期项目。** 设备互联已有[公开试用包](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12)，容量和项目版本读取已有独立试点。当前开发重心转向资源管理。通用关系图、内置治理 Agent、跨项目调用及开放 AI 接口仍在规划中。
 
 ## 我们想做成什么样
 
@@ -30,15 +35,17 @@
 
 *以上为 [3D 交互原型](docs/frontend/implementation.md#三个关键画面)，使用模拟数据。*
 
-## 三层架构，两个入口
+## 完整使用有三层，ClusterPilot 提供下两层
 
-| 层级 | 解决的问题 | 职责 |
+| 层级 | 谁提供 | 以「查一下东京的官网版本，先别发布」为例 |
 | --- | --- | --- |
-| ③ 信息与资源组织层 | 这次要知道什么？ | 提取关键关系，合并重复信息，按需要查到具体资源 |
-| ② Cluster 集群层 | 有什么能用，谁能用？ | 管理设备、项目副本和服务，核对权限，受理操作并返回结果 |
-| ① Network 互联层 | 设备怎样找到彼此？ | 验证设备身份，优先直连，必要时中继，支持重连与退出 |
+| ③ AI Harness · 智能体运行框架 | **用户自选** | 理解意图，规划步骤，调用获准工具，向用户解释结果。会话、记忆和多 Agent 协作由用户的框架负责 |
+| ② 资源管理层 | **ClusterPilot** | 沿关系找到东京的项目副本，说明能查什么。目标服务独立验权，返回版本、采样时间和请求编号 |
+| ① 设备互联层 | **ClusterPilot** | 按设备身份建立连接，优先直连，必要时中继。普通设备退出时，无关工作应继续 |
 
-**人**通过可视化查看和管理资源。**AI** 通过开放接口查询和调用资源，优先考虑 MCP 和 HTTP API。用户自行选择智能体运行框架（Agent Harness），由它负责推理、规划、长期记忆和主动提醒。三层描述[职责分工](docs/architecture/system.md#三层架构与两个入口)，部署时无需让每次调用都经过一台中心服务器。
+**人可以直接用[用户展示与交互页](docs/frontend/resource-graph.md)** 探索、修正和使用资源，也可以把任务交给自己的 AI。更换 Harness 后资源关系仍然保留，[新接入的 Agent 默认没有资源权限](docs/architecture/system.md#外部-agent-从哪里接入)。
+
+内置治理 Agent 属于第二层。它和程序、人共同[维护资源关系](docs/architecture/resource-model.md)。第三层的主控 AI 始终由用户选择。资源中枢和网络管理机[可由同一台机器承担](docs/architecture/system.md#a-是一台机器可以承担两份职责)。已有有效路径和离线授权的节点间调用可以独立进行。
 
 ## 组织信息的三条原则
 
@@ -62,7 +69,7 @@
 
 ## 建设顺序
 
-先让用户独立建网和维护设备，再做集群资源管理。接着用真实 AI 验证信息组织方式，逐步开放更多调用接口。可视化贯穿各阶段。详见[开发路线](docs/product/roadmap.md#现在的开发顺序)和[当前进度](#当前进度)。
+从一个内部项目开始，沿关系找到指定副本，读取获准版本，核对同一次请求。让用户和 AI 对照同一批证据，检验修正关系后判断是否更准确。互联层独立维护。详见[开发路线](docs/product/roadmap.md#现在的开发顺序)和[当前进度](#当前进度)。
 
 **自研后端、设备端和命令行工具的默认构建使用 Rust。** 浏览器与 3D 继续使用 Web 技术，Pi 宿主扩展使用 TypeScript，EasyTier 独立运行。公开试用包和原部署保留各自版本。复建旧包与对照测试仍用到 Go 和 Python。检查当前源码时先看[各入口及其状态](docs/architecture/go-rust.md#运行入口和状态归属)。
 
@@ -107,30 +114,33 @@
 | 基础互调 | [两地节点独立只读调用](docs/delivery/archive-releases.md#2026-12-13-只读服务与跨地域互调) | 更多业务动作需单独授权 |
 | 分布式网络 | [Mac 与 Linux 公网直连、重启、升级与回退](docs/delivery/results.md#2026-12-17-rust-两台实体设备的限时直连)。隔离网已验证[多管理机换届、并发续期和离线追赶](docs/delivery/results.md#自动续期与多管理机隔离回归) | 独立故障域换角色、完整续期周期和[正式网冷启动](docs/delivery/results.md#额外一次冷启动窗口) |
 | 退出与隔离 | [换机期间持续读取](docs/delivery/results.md#换机期间的连续读取)、[Linux 崩溃恢复和两平台旧会话](docs/delivery/results.md#崩溃恢复和已建连接)、[退役决定与回执](docs/delivery/results.md#2026-12-17-退役回执与无工具链安装)和[固定样本交接](docs/delivery/results.md#第三阶段逐台退出和任务交接)均有隔离证据 | 公网退役决定自动送达，签名需补验。后续回执修正待跨机复测。正式设备撤权、旧地址消失和任意应用长连接仍需分别验证 |
-| 项目、资源和 Agent | 独立部署已支持[按容量选机](docs/delivery/mvp.md#本轮已扩展的只读范围)和[查询已登记项目的版本](docs/architecture/system.md#已登记项目的版本读取) | 资源概览、通用构建和多用户隔离仍在规划 |
+| 项目、资源和 Agent | 独立部署已支持[按容量选机](docs/delivery/mvp.md#本轮已扩展的只读范围)和[查询已登记项目的版本](docs/architecture/access.md#已登记项目的版本读取) | 资源概览、通用构建和多用户隔离仍在规划 |
 
-### 网络层下一步
+### 接下来做什么
 
-第 2、3 阶段仍在验收。先复核原网冷启动失败，再在不同故障域逐台替换角色，验证撤权时其他设备持续互调。最后由所有者指定正式管理机及确认规则，按[切换与回退条件](docs/delivery/acceptance.md#多管理机正式切换)迁移。源码中的自动续期、在线调整转发和退役回执尚未随公开第 12 版发行。接手时核对[四项工作的优先级](docs/product/roadmap.md#第二和第三阶段还要做什么)、[自动续期验收条件](docs/delivery/acceptance.md#管理机自动续期)和[逐项证据](docs/delivery/results.md#第二三阶段逐项核对)。
+先验证[新助手能否选对一次读取](docs/product/roadmap.md#下一步建议--让新助手选对一次读取)，按[资源管理试点](docs/delivery/mvp.md#资源管理首个试点)和[验收标准](docs/delivery/acceptance.md#资源管理试点验收)推进。互联层的冷启动、撤权和跨机验证继续按[网络专项](docs/network/maintenance.md)跟踪。正式网未切换，现有试验不能代替[切换与回退验收](docs/delivery/acceptance.md#多管理机正式切换)。
 
 ## 项目文档
 
-| 了解设计 | 从这里开始 |
+开发 Agent 先读[工作约定](AGENTS.md)。按任务选择入口，先查计划和范围，再核对实际证据。
+
+| 要做的事 | 推荐阅读顺序 |
 | --- | --- |
-| 理解项目目标和取舍 | [项目愿景](docs/product/vision.md) · [工程原则](docs/product/vision.md#工程原则) · [一人公司与团队](docs/product/company-operations.md) |
-| 分清三层职责与权限 | [系统架构](docs/architecture/system.md) · [Rust 迁移范围](docs/architecture/go-rust.md) · [上游设计参考](docs/architecture/references.md) |
-| 在新窗口接手本轮代码改造 | [Rust 全面迁移与架构改造任务书](docs/delivery/rust-refactor.md) · [交付验收](docs/delivery/acceptance.md#rust-整体替换验收) |
-| 为新接入的 AI 组织资源 | [信息与资源组织](docs/architecture/resource-model.md) · [对照试验](docs/architecture/resource-model.md#如何比较两种组织方式) |
-| 设计用户展示与交互页 | [体验与操作](docs/frontend/user-experience.md) · [数据模型](docs/frontend/data-model.md) · [实施计划](docs/frontend/implementation.md) |
+| 理解产品与目标 | [项目愿景与工程原则](docs/product/vision.md) → [一人公司与团队](docs/product/company-operations.md) → [开发路线](docs/product/roadmap.md) |
+| 接手资源层 | [总架构](docs/architecture/system.md) → [资源建模与治理](docs/architecture/resource-model.md) → [调用与授权实现](docs/architecture/access.md) |
+| 开发和验收 | [MVP 方案](docs/delivery/mvp.md) → [验收标准](docs/delivery/acceptance.md) → [当前验证结果](docs/delivery/results.md) |
+| 新窗口改前端 | [资源关系与三维交互任务书](docs/frontend/resource-graph.md) → [资源动态分镜](docs/frontend/resource-activity.md) → [实施与回归](docs/frontend/implementation.md) |
+| 维护互联层 | [互联层总览](docs/network/network-layer.md) → [设备身份与部署](docs/network/deployment.md) → [维护与切换](docs/network/maintenance.md) |
+| 核对技术选择 | [Rust 运行入口](docs/architecture/go-rust.md) · [迁移回归清单](docs/delivery/rust-refactor.md) · [上游设计参考](docs/architecture/references.md) |
 
 <details>
 <summary><strong>开发、运维与本地复验</strong></summary>
 
-开发 Agent 从[开发约定](AGENTS.md)、[本次网络修改](docs/delivery/results.md#本次网络修改的交接范围)和[Git 交接范围](docs/delivery/results.md#git-交接范围)开始。正式网仍沿用原管理入口。Rust 全面迁移任务与各平台验证记录见[Rust 改造任务书](docs/delivery/rust-refactor.md)和[当前结果](docs/delivery/results.md#rust-迁移当前进展)。公开节点试用包与现有部署的区别见[哪些已经在用](docs/network/network-layer.md#哪些已经在用)。
+维护原部署时从[本次网络修改](docs/delivery/results.md#本次网络修改的交接范围)和[Git 交接范围](docs/delivery/results.md#git-交接范围)开始。正式网仍沿用原管理入口。Rust 全面迁移任务与各平台验证记录见[Rust 改造任务书](docs/delivery/rust-refactor.md)和[当前结果](docs/delivery/results.md#rust-迁移当前进展)。公开节点试用包与现有部署的区别见[哪些已经在用](docs/network/network-layer.md#哪些已经在用)。
 
 | 要做的事 | 从这里开始 |
 | --- | --- |
-| 安排开发顺序 | [开发路线](docs/product/roadmap.md) · [网络层待办](docs/product/roadmap.md#第二和第三阶段还要做什么) |
+| 安排开发顺序 | [开发路线](docs/product/roadmap.md) · [网络层待办](docs/network/maintenance.md#第二和第三阶段还要做什么) |
 | 接入、换路、退网 | [网络层](docs/network/network-layer.md) · [节点互调试点](docs/network/peer-trial.md) · [主备设置与退网预演](docs/network/contact-order.md) · [移除与隔离](docs/network/member-lifecycle.md) |
 | 安装、升级、排障 | [节点维护与构建](docs/operations/node-install.md) · [English quick start](docs/operations/quickstart-en.md) · [原部署运行说明](docs/operations/runbook.md) |
 | 确认交付和验收 | [MVP 方案](docs/delivery/mvp.md) · [验收标准](docs/delivery/acceptance.md) · [当前验证结果](docs/delivery/results.md) |
@@ -138,9 +148,13 @@
 
 ### 按前端任务选文档
 
-- 维护[用户展示与交互页](docs/frontend/user-experience.md)时，先核对[现行页面与操作](docs/frontend/current-page.md)及[实施计划](docs/frontend/implementation.md)。
-- 设计场景或设备时看[视觉与灯光](docs/frontend/visual-design.md)、[设备库与交付规范](docs/frontend/device-library.md)和[空间交互](docs/frontend/spatial-interaction.md)。
-- 接入真实目录与请求时核对[数据模型](docs/frontend/data-model.md)和[前端组件分工](docs/frontend/frontend-architecture.md)。
+- 设计前先读[像游戏一样探索，高效地管理](docs/frontend/user-experience.md#像游戏一样探索高效地管理)，对照[五种视角](docs/frontend/user-experience.md#同一个世界的五种视角)决定[新功能放在哪里](docs/frontend/user-experience.md#新功能放在哪个视角)。评审时同时看[画面体验和信息效率](docs/frontend/implementation.md#同时检查画面体验和信息效率)。
+- 改动视角、设备或详情时，先查[哪些资源一起变](docs/frontend/spatial-interaction.md#资源如何联动)，再按[切换与资源联动复查](docs/frontend/implementation.md#切换与资源联动复查)验证改选和返回。截图与实测见[微缩工作室与步骤联动](docs/delivery/results.md#微缩工作室与步骤联动复查)。
+- 画场景时看[微缩工作室的构图](docs/frontend/visual-design.md#微缩工作室的构图)和[场景与灯光](docs/frontend/visual-design.md#场景与灯光)，做可展开的模型时看[设备库与交付规范](docs/frontend/device-library.md)。
+- 做节点导航和项目排序时看[空间交互](docs/frontend/spatial-interaction.md#导航层级)。接入目录和请求时看[数据模型](docs/frontend/data-model.md)与[组件分工](docs/frontend/frontend-architecture.md)。
+- 体验离线空间示例、改名、设备摆放和可见范围模拟时看[空间交互样例](docs/frontend/implementation.md#空间交互样例)。安排后续工作、复现异常和记录性能时看[实施计划](docs/frontend/implementation.md)。
+
+**前端入口。** 线上登录后默认打开模拟地球，左上角「设备管理」进入真实目录。五种视角和微缩工作室的截图来自并行开发的本地原型，本次文档更新未包含该版前端代码。用户已认可[本地原型](docs/frontend/implementation.md#五种视角的本地原型)的地理、资源、组织、项目、Agent 五种视角及联动。新窗口从[关系图任务书](docs/frontend/resource-graph.md)开始，按[现行接口](docs/frontend/frontend-architecture.md#现行接口映射)区分模拟关系与真实证据。线上页面看[使用说明](docs/frontend/current-page.md#现行页面)，部署和回退见[运行说明](docs/operations/runbook.md)。
 
 ### 本地复验
 
