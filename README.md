@@ -1,8 +1,8 @@
 ![用户自选 AI Harness，ClusterPilot 提供资源管理和设备互联](docs/product/figures/clusterpilot.svg)
 
-**ClusterPilot 让个人、一人公司（OPC）和团队用自己选择的 AI 管理分散的数字资源。** 我们提供一个能够持续建模、建立联系、修正认知的系统，让用户的数字世界随着实际使用自然生长。
+**ClusterPilot 让个人、一人公司（OPC）、小团队和小企业用自己选择的 AI 管理分散的数字资源。** 用户说想做什么，系统从获准的设备和服务获取事实，持续建模、建立联系、修正认知。
 
-**让 AI 对用户的数字世界了如指掌，对获准资源如臂使指。** 两个目标同等重要。
+**让 AI 对用户的数字世界了如指掌，对获准资源如臂使指。** 用同一次请求检验它能否认清资源、用对资源。
 
 - **认识自己的数字世界。** 让人直观看懂全局，让刚接入的 AI 也能凭少量关键信息理解资源、项目和它们之间的联系。
 - **对获准的资源如臂使指。** 从理解走到行动，选对目标，调用合适的能力，知道影响，拿到能核对的结果。
@@ -45,11 +45,13 @@
 
 **人可以直接用[用户展示与交互页](docs/frontend/resource-graph.md)** 探索、修正和使用资源，也可以把任务交给自己的 AI。更换 Harness 后资源关系仍然保留，[新接入的 Agent 默认没有资源权限](docs/architecture/system.md#外部-agent-从哪里接入)。
 
-按目标设计，**Pi 固定在第二层担任内置治理 Agent**，与程序、人共同[维护资源关系](docs/architecture/resource-model.md)。第三层不预设助手。旧版管理 Pi 的[职责迁移](docs/architecture/system.md#pi-的职责迁移)尚未实施。资源中枢和网络管理机[可由同一台机器承担](docs/architecture/system.md#a-是一台机器可以承担两份职责)。已有有效路径和离线授权的节点间调用可以独立进行。
+按目标设计，用户自选的前台助手可以[在授权内直接修改认知](docs/architecture/system.md#前台助手如何直接修改认知)。任务结束后，后台对照[认知网络操作日志与前台 Agent 执行轨迹](docs/architecture/resource-model.md#任务结束后如何对照两份日志)，核实本次重要变化。程序先处理能确定的部分，第二层的内置治理 Pi 负责需要理解含义的整理与纠错。
+
+第三层不预设助手。旧版管理 Pi 的[职责迁移](docs/architecture/system.md#pi-的职责迁移)尚未实施。资源中枢和网络管理机[可由同一台机器承担](docs/architecture/system.md#a-是一台机器可以承担两份职责)。已有有效路径和离线授权的节点间调用可以独立进行。
 
 ## 新助手怎样认识你的数字世界
 
-**以下是已确认的设计方向。** 新助手首次接入时，程序主动给它看获准范围内的最上层。假如你有二十台海外服务器，第一眼可以只看到「海外服务器由运维团队负责」。单独移交的东京机和没有归组的工作室 Mac 也要看得见。这就是基本印象。需要看某一台时，再从[同一张网展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度)。
+**以下是已确认的设计方向。** 新助手首次接入时，程序主动给它看获准范围内的最上层。假如你有二十台海外服务器，第一眼可以看到「海外服务器默认由运维团队负责」。单独移交的东京机和没有归组的工作室 Mac 也要看得见。这就是基本印象。需要看某一台时，再从[同一张网展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度)。
 
 > **联想负责发现线索，关系负责组织认知，确定性核验负责保障关键决策。**
 
@@ -57,7 +59,7 @@
 
 > **认知的形成可以自下而上，认知的应用可以自上而下。**
 
-你说「以后所有海外服务器由运维团队负责」。明天加一台机器，先按登记和日志核实它是否属于这组，再查约定和例外。这样就能[沿用整体分工](docs/architecture/cognition-kernel.md#集合之间的关系)。具体谁能操作，仍按授权核对。
+你说「[东京机 21 以后由我维护](docs/architecture/cognition-kernel.md#东京机-21-单独移交)」。助手找到这台机器，沿周围的联系看现有分工，只改这项职责。如果有两台同名设备，就直接请你选一台。改完后，你看到「海外服务器默认由运维团队维护，东京机 21 由我维护」。具体谁有权操作设备仍按授权核对。
 
 ## 从 3W1H 设计资源管理层
 
@@ -69,9 +71,7 @@
 
 每个关键判断都应该能说明依据。构建记录能说明当时用了哪个版本，要确认你刚改的那一行有没有进去，还要核对当时的实际输入。
 
-资源网只保留项目、设备、服务等关键资源及重要关系。每次执行的过程留在独立日志里，治理 Pi 从日志核对事实，再判断有没有值得长期保存的关键信息。
-
-我们用[这四问](docs/architecture/resource-model.md#从-3w1h-设计第二层)理解对象和关系，克制地保留关键信息。你只需说想做什么。系统先在获准范围内查证，还缺关键线索时，可以问你，也可以问你已授权的助手。
+普通特征可以写成属性或一句说明。需要独立管理或沿关系查找时，再决定要不要建对象、连线。你看到的是整理好的资源和联系，可以随时查看依据或主动纠正。后台自行核实日常问题，只有关键决定仍需要你判断时才会[提问](docs/architecture/resource-model.md#对外求助)。
 
 ## 组织信息的三条原则
 
@@ -157,6 +157,7 @@
 | 接手资源层 | [总架构](docs/architecture/system.md) → [资源建模与治理](docs/architecture/resource-model.md) → [调用与授权实现](docs/architecture/access.md) |
 | 设计第二层内核或评估论文选题 | [认知内核设计与创新研究](docs/architecture/cognition-kernel.md) → [七个工程问题](docs/architecture/cognition-kernel.md#七个工程问题) · [第一组实验](docs/architecture/cognition-kernel.md#第一组对照实验) |
 | 推导关系、实现检索或比较存储 | [认知内核的数学模型与计算机表示](docs/architecture/cognition-formalism.md) → [信息与资源组织的对照试验](docs/delivery/acceptance.md#信息与资源组织的对照试验) |
+| 接手前台改图与后台复核 | [写入权限](docs/architecture/system.md#前台助手如何直接修改认知) → [两份日志与局部复核](docs/architecture/resource-model.md#任务结束后如何对照两份日志) → [隔离验收](docs/delivery/acceptance.md#前台改图与后台复核) |
 | 设计资源投影与治理 | [按问题组织资源](docs/architecture/resource-model.md#同一张网按问题投影) → [治理 Pi 提示词草案](docs/architecture/resource-model.md#内置治理-pi-基础提示词草案) → [按问题生成画面](docs/frontend/resource-graph.md#按问题生成画面) |
 | 开发和验收 | [MVP 方案](docs/delivery/mvp.md) → [验收标准](docs/delivery/acceptance.md) → [当前验证结果](docs/delivery/results.md) |
 | 新窗口改前端 | [资源关系与三维交互任务书](docs/frontend/resource-graph.md) → [资源动态分镜](docs/frontend/resource-activity.md) → [实施与回归](docs/frontend/implementation.md) |

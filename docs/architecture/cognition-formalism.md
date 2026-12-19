@@ -2,7 +2,7 @@
 
 供接手图引擎、检索和治理的开发 Agent 对照自然语言、数学对象与 Rust 实现。先读[认知内核设计](cognition-kernel.md)，再用本页检验一个问题——「刚接入的东京机 21 归谁维护？」
 
-**方向已定。** 同一套图引擎承载多层实体网和独立抽象网。中枢上的治理 Pi 在人的授权内持续组织层次。用户自选的外部 AI Harness 从问题出发，沿少量线索自主决定是否继续。程序生成获准投影，事实要能追到日志。当前目标是让新助手认清资源，并对获准资源如臂使指。
+**方向已定。** 同一套图引擎承载多层实体网和独立抽象网。用户自选的外部 AI Harness 从问题出发，选定入口后局部展开。[获准的前台助手可直接改图](system.md#前台助手如何直接修改认知)，中枢程序与治理 Pi 在后台核对变化、整理层次。程序生成获准投影，影响行动的判断按需核对依据。当前目标是让新助手认清资源，并对获准资源如臂使指。
 
 **候选形式化方案。** 下文的符号、记录布局、检索算法和 Rust 样例用于讨论与对照，实际服务协议待设计。层数、向量模型、索引、排序、落盘方式和成本阈值尚未确定。实际能力见[只读试点基线](../delivery/results.md#资源管理试点的已有基线)。
 
@@ -49,7 +49,7 @@ $$
 
 ### 长期层次和查询投影
 
-**Pi 维护的是可持续使用的组织。** Pi 根据个人或组织的意图、成员事实和使用反馈，决定哪些集合值得保留、怎样分层、哪些联系需要校正。Rust 校验差异、来源和权限。有权的人可以调整，影响重大时按[分级治理](resource-model.md#自动发现与分级治理)复核。$H$ 可稀疏保存，也可由已维护的组织规则导出。层号没有全局业务含义。归入同一层不证明互属。
+**Pi 维护的是可持续使用的组织。** 前台助手可以直接更正获准范围内的归属。后台 Pi 根据个人或组织的意图、成员事实和使用反馈，决定哪些集合值得保留、怎样分层、哪些联系需要校正。Rust 校验差异、来源和权限。有权的人可以调整，影响重大时按[分级治理](resource-model.md#自动发现与分级治理)复核。$H$ 可稀疏保存，也可由已维护的组织规则导出。层号没有全局业务含义。归入同一层不证明互属。
 
 **查询只改变本次看到什么。** 对主体 $u$、问题 $q$ 和本轮线索 $F$，程序生成
 
@@ -143,6 +143,48 @@ $$
 
 上述编号为合成示例。建议优先保存规则和成员，在查询时计算适用结论。若缓存，须能追溯规则、成员、例外、有效时间与授权版本。日志分别证明发生过什么，过期、互相矛盾或来源不明时不能证明当前状态。实际调用由具体主体向登记服务请求，目标独立验权，双方按请求编号核对回执。
 
+### 单机移交与新增成员
+
+[东京机 21 单独移交](cognition-kernel.md#东京机-21-单独移交)的实际讨论采用团队默认维护，另用固定名单作逻辑对照。两种前提由样本给定，无需让用户逐次选择。下例只查已核实的海外成员。每次传入同一时刻有效的分工，`checked` 表示该机适用的约定、例外与冲突已核清。单机接手同时明确排除原团队并指定本人。只知道原团队退出时，接手人仍待核实。
+
+```rust
+#[derive(Clone, Copy)]
+enum Scope { AllMembers, Listed(&'static [u8]), Revoked }
+#[derive(Debug, PartialEq)]
+enum Owner { Team, Me, Unknown }
+use Scope::*;
+use Owner::*;
+
+fn owner(id: u8, scope: Scope, taken_over: Option<u8>, checked: bool) -> Owner {
+    if !checked { return Unknown; }
+    if taken_over == Some(id) { return Me; }
+    match scope {
+        AllMembers => Team,
+        Listed(ids) if ids.contains(&id) => Team,
+        _ => Unknown,
+    }
+}
+
+for initial in [AllMembers, Listed(&[20, 21])] {
+    assert_eq!(owner(21, initial, None, true), Team);
+}
+// 移交后，持续约定保留，固定名单则移除 21。
+for (scope, team_ids) in [(AllMembers, vec![20, 22]), (Listed(&[20]), vec![20])] {
+    assert_eq!(owner(21, scope, Some(21), true), Me);
+    let team: Vec<_> = [20, 21, 22].into_iter()
+        .filter(|&id| owner(id, scope, Some(21), true) == Team).collect();
+    assert_eq!(team, team_ids);
+}
+assert_eq!(owner(22, Listed(&[20]), Some(21), true), Unknown);
+assert_eq!(owner(22, AllMembers, Some(21), false), Unknown);
+// 本人结束接手后按现行约定重算，旧名单和已撤销的约定都不能自动恢复。
+assert_eq!(owner(21, AllMembers, None, true), Team);
+assert_eq!(owner(21, Listed(&[20]), None, true), Unknown);
+assert_eq!(owner(21, Revoked, None, true), Unknown);
+```
+
+这里只验证给定快照里的职责。团队反查复用同一判断，示例枚举三台机器以对照预期结果。如何从自然语言取得明确指示、核对同名对象、发现跨集合冲突与更新缓存，仍需独立验证。
+
 ## 计算机中的表示
 
 **存储草案。** 两张网复用对象、关系和参与者记录。按图和标识区分范围，引用稳定身份。记录名只是方便讨论，未决定数据库、磁盘格式或 API。
@@ -152,7 +194,7 @@ $$
 | Object | 组织、标识、种类、名称、按需读取的属性和 Wiki 引用 | 按标识提取，按名称、别名和语义索引定位 |
 | Relation / Participant | 关系标识、含义、条件、依据，另存参与者标识与角色 | 按关系查参与者，按参与者反查关系，避免多方拆成两两组合 |
 | Member / ConceptOf | 集合与成员、实体与概念分别存直接引用或可核对的规则 | 从集合展开、从实体反查、按概念找实体 |
-| Placement | 组织层次、对象引用或层次规则及版本 | Pi 提交变更，查询只读。画面坐标单独计算 |
+| Placement | 组织层次、对象引用或层次规则及版本 | 获准主体提交变更，查询只读。画面坐标单独计算 |
 | EvidenceRef | 记录标识、来源、有效时间、接收时间、修订版本 | 按需查日志，迟到观察不能直接覆盖新事实 |
 | Index | 词项或向量到获准原记录的引用、内容与权限版本 | 按变更增量重建，失效时回源核对 |
 
@@ -238,7 +280,7 @@ assert_eq!(impact(false, false), Impact::Unknown);
 assert_eq!(impact(false, true), Impact::NoneInScope);
 ```
 
-在仓库根目录运行 `rustdoc --edition 2021 --test docs/architecture/cognition-formalism.md`。两个示例都只检验给定前提下的规则，外部助手和真实来源仍需[独立验收](../delivery/acceptance.md#从上下文到影响判断)。
+在仓库根目录运行 `rustdoc --edition 2021 --test docs/architecture/cognition-formalism.md`。各示例只检验给定前提下的规则，外部助手和真实来源仍需[独立验收](../delivery/acceptance.md#从上下文到影响判断)。
 
 ## 复杂度与可证伪的预期
 
