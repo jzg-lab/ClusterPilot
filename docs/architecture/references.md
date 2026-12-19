@@ -2,6 +2,49 @@
 
 本页供开发 Agent 核对上游能力与本项目的取舍。EasyTier 已用于真机组网。其余产品仅作设计参考，未在本项目真机集成。项目采用的职责边界见 [总架构](system.md)，证据见 [验收记录](../delivery/results.md)。
 
+## 本体设计与多方关系
+
+供[第六项研究](../product/roadmap.md#第六项研究的起点)比较语义和表示方法。2026-12-18 核对公开文档、模型文件与部分源码，尚未运行上游引擎。以下是设计参考，数据格式与引擎选型均未定。
+
+### Palantir 的设计取舍
+
+- [Ontology design: Best practices](https://www.palantir.com/docs/foundry/ontology/ontology-best-practices/) 按优先级列出领域驱动、减少重复、保护核心并允许扩展、组合优于深层继承。先明确使用者要做的决定，再把来源字段映射到熟悉的概念。「重复三次再重构」可作提示，不能作为 Pi 创建类别的硬门槛。
+- [Structural guidance](https://www.palantir.com/docs/foundry/ontology/ontology-structural-guidance/) 区分结构化值、可复用的能力接口、直接连接和由对象承载细节的连接。例如一名员工在两个项目中担任不同角色，角色随具体任职关系变化。其平台将日期、角色、投入比例放到关联对象上，日常仍可直接从员工查项目。自研引擎可比较直接把信息放在关系或参与位置上的做法。
+- [共享属性](https://www.palantir.com/docs/foundry/object-link-types/use-shared-property/)展示了怎样让类型引用公共定义。[Anti-patterns](https://www.palantir.com/docs/foundry/ontology/ontology-anti-patterns/) 中的 Time Machine 提醒不要为同一对象的每次历史变化复制一整套实体与关系。
+
+### 开源模型和可直接阅读的文件
+
+| 参考 | 到哪里看 | 可借鉴的能力和边界 |
+| --- | --- | --- |
+| TypeDB | [多元关系与部分匹配](https://typedb.com/docs/academy/7-understanding-query-patterns/7.2-relation-patterns/) | 一条配送关系同时写配送者、订单和目的地。可只凭部分角色查出其他参与者。省略某个角色不证明它不存在 |
+| OpenCog AtomSpace | [Link.h](https://github.com/opencog/atomspace/blob/master/opencog/atoms/base/Link.h) 的 `HandleSeq _outgoing` | 一条连接保存一组引用，可连接多个节点甚至其他连接。引用序列本身没有解释谁是主机、谁是备机，仍需定义语义 |
+| LinkML 与 Biolink | [属性定义](https://linkml.io/linkml/schemas/slots.html)与[实际 YAML](https://github.com/biolink/biolink-model/blob/master/biolink-model.yaml) | 查找 `named thing` 引用的 `synonym`，再看外层的值类型与多值约定。定义可以共享，每个对象的值各自保存。Biolink 的 `association` 另用主语、谓词、宾语和证据表达断言 |
+| Wikibase | [Wikidata 声明](https://www.wikidata.org/wiki/Help:Statements)与[JSON 表示](https://doc.wikimedia.org/Wikibase/master/php/docs_topics_json.html) | 把限定条件和来源附在具体声明上。借鉴按需展开的做法，不引入全局证据评级 |
+| Schema.org 与 W3C | [Turtle 文件](https://schema.org/version/latest/schemaorg-current-https.ttl)、[OWL 属性限制](https://www.w3.org/TR/owl2-primer/#Property_Restrictions)、[多元关系工作组说明](https://www.w3.org/TR/swbp-n-aryRelations/) | 在文件中查找 `schema:Person` 和 `schema:knows` 可对照类别与关系定义。OWL 可以用条件定义概念。用中间节点在二元表达中保存多方联系是一种编码选择 |
+
+### 给自研引擎的对照题
+
+1. **同类多条与多方一条。** 甲分别与乙、丙是朋友，可以一次查询或批量编辑，不能推断乙和丙互为朋友。对照「甲、乙、丙中任两人共同确认」这一条规则，拆成两两关系后必须仍能表达“任两人”。
+2. **共享定义与实际取值。** 区分「显存」的单位定义、设备登记的总显存、当前可用显存。可按条件找出一组设备。当前值缺失时保留未知，不能因为设备支持这个字段就宣称够用。
+3. **绑定对象与动态选取。** 「这两台机器」固定指向已选身份，「所有满足条件的机器」随实际状况改变。新增机器可以成为查询候选，能否使用仍由授权与目标验权决定。
+4. **多方角色与条件作用范围。** 同一项目的主机、备用机和数据集要能一起查到，明确哪些限制属于整项安排、哪些只适用于某个参与者。验证部分匹配、反查、撤销、条件失效和权限收窄，检查是否丢失组合含义或泄露其他参与者。
+
+### 多层网络与集合
+
+**第六项研究的候选表示，未选型。** 这里的字母只用于说明文献中的位置。项目采用的[两张网与一个引擎](cognition-formalism.md#两张网与一个引擎)另行区分长期层次、成员归属和临时投影。 参考 [Kivelä 等的 Multilayer Networks](https://arxiv.org/abs/1309.7233) 图 1。设对象为 V，当前投影的层为 L，图上实际出现的位置为 P ⊆ V × L。二元连线可写作 E ⊆ P × P，两端的层相同就是层内连接，反之为跨层连接。多方联系可保留一组带角色的参与对象引用，投影时再定位各参与者。避免为画线拆散共同条件。
+
+对象集合 S ⊆ V 在图上圈出 P ∩ (S × L)。只想选中对象在某一层的出现位置时，可直接选 P 的子集。一个对象可属于多个集合，无需添加第四个坐标。试着区分概念的含义和当前符合它的对象。「我的办公设备」与「支持本地推理的设备」今天都可能只有一台 Mac，明天新增一台推理服务器，两组就可能不同。不能按当前成员相同合并概念。一次筛选的结果也无需自动成为长期概念。
+
+### 关联矩阵的适用边界
+
+[HyperNetX 源码](https://hypernetx.readthedocs.io/en/latest/_modules/classes/hypergraph.html#Hypergraph.incidence_matrix) 从参与记录构造稀疏关联矩阵。[XGI 源码](https://github.com/xgi-org/xgi/blob/main/xgi/linalg/hypergraph_matrix.py) 用矩阵与转置的乘积统计共同参与。这些是分析用例，不能证明适合持续写入的主存储。
+
+用行表示设备、列表示项目，已核实的使用记 1。矩阵转置乘原矩阵可以统计项目两两共用的设备数。注意以下反例。
+
+- 主机与备机互换，普通二值参与表完全相同。还原角色要额外编码。缺少记录也不等于已确认未参与。
+- 一万个对象同属一个大类，展开全部无序对象对会得到 49,995,000 对。共属不能证明业务联系，查一台机器也不必生成全体配对。
+- 连续压缩稀疏数组增删成员时可能需要重排。先比较直接查双向索引与按需批量计算，计入构建、维护和授权过滤成本。见[合成数组对照](../delivery/results.md#集合归属的数组空间对照)。
+
 ## EasyTier 的发现、直连和中继
 
 - [v2.6.4 中文说明](https://github.com/EasyTier/EasyTier/blob/v2.6.4/README_CN.md) 描述了通过已有节点加入网络、同时配置多个联系点、尝试建立 P2P 及失败时中继的流程。辅助发现和承载业务流量是两件事，同一台机器可以承担其中一项或两项。

@@ -51,7 +51,7 @@
 1. 先复现[现有路径](implementation.md#五种视角的本地原型)。在 `world-data.js` 核对官网 t1、画册 t2 和商店 t3。保留初始样本，给 q5 增加独立的合成回放序列。给模拟发布确认单独的记录。缺少该记录时，a1 依然存在，但不显示「待本人确认」。
 2. 在现有选择逻辑 `world-data.js`旁计算当前可见的项目、请求、参与角色、结论、可用动作与证据时间。按[数据模型](data-model.md#五种视角的样本)区分设备选择、实际执行方和中继。让 `inspector.js` 的摘要、步骤和详情与 `perspectives.js` 的物件标记读取同一份结果。尤其检查目前由 `p.artifact` 控制的发布提示。
 3. 用 `atelier.js` 的设备和分工线保持空间连续，在 `perspectives.js` 的 `pointToStep`、`highlightLinks` 与现有指向反馈上做局部调整。单条回执无需重建场景。保留[返回规则](spatial-interaction.md#返回上一步与切到地理)和[界面样式](../../ui/prototype/style.css)。
-4. **真实接入留到后续。** 所有者授权，人或外部 Agent 经 ClusterPilot 接口发起，目标设备验权执行并保存回执。中枢按查看者权限提供可见状态，人从用户展示与交互页核对。A 上的管理 Pi 只是可选调用者，独立引导服务不参与。对照[现行接口](frontend-architecture.md#现行接口映射)记录缺失数据，不把模拟步骤补进真实目录，不接管 AI 会话。
+4. **真实接入留到后续。** 所有者授权，人或外部 Agent 经 ClusterPilot 接口发起，目标设备验权执行并保存回执。中枢按查看者权限提供可见状态，人从用户展示与交互页核对。A 上的管理 Pi 只在原部署中作为调用者。[目标设计中的治理 Pi](../architecture/system.md#pi-的职责迁移)不代办业务，独立引导服务也不参与。对照[现行接口](frontend-architecture.md#现行接口映射)记录缺失数据，不把模拟步骤补进真实目录，不接管 AI 会话。
 
 ## 验收与交付
 

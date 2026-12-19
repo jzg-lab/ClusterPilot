@@ -2,12 +2,12 @@
 
 **ClusterPilot 让个人、一人公司（OPC）和团队用自己选择的 AI 管理分散的数字资源。** 我们提供一个能够持续建模、建立联系、修正认知的系统，让用户的数字世界随着实际使用自然生长。
 
-**两个同等重要的目标**
+**让 AI 对用户的数字世界了如指掌，对获准资源如臂使指。** 两个目标同等重要。
 
 - **认识自己的数字世界。** 让人直观看懂全局，让刚接入的 AI 也能凭少量关键信息理解资源、项目和它们之间的联系。
 - **对获准的资源如臂使指。** 从理解走到行动，选对目标，调用合适的能力，知道影响，拿到能核对的结果。
 
-[项目愿景](docs/product/vision.md) · [总架构](docs/architecture/system.md) · [当前试点](docs/delivery/mvp.md) · [前端任务书](docs/frontend/resource-graph.md) · [试用节点包](#下载节点试用版) · [文档导航](#项目文档)
+[阶段成果与接手顺序](docs/product/roadmap.md#认知框架阶段小结) · [项目愿景](docs/product/vision.md) · [总架构](docs/architecture/system.md) · [当前试点](docs/delivery/mvp.md) · [前端任务书](docs/frontend/resource-graph.md) · [试用节点包](#下载节点试用版) · [文档导航](#项目文档)
 
 > **早期项目。** 设备互联已有[公开试用包](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12)，容量和项目版本读取已有独立试点。当前开发重心转向资源管理。通用关系图、内置治理 Agent、跨项目调用及开放 AI 接口仍在规划中。
 
@@ -45,7 +45,33 @@
 
 **人可以直接用[用户展示与交互页](docs/frontend/resource-graph.md)** 探索、修正和使用资源，也可以把任务交给自己的 AI。更换 Harness 后资源关系仍然保留，[新接入的 Agent 默认没有资源权限](docs/architecture/system.md#外部-agent-从哪里接入)。
 
-内置治理 Agent 属于第二层。它和程序、人共同[维护资源关系](docs/architecture/resource-model.md)。第三层的主控 AI 始终由用户选择。资源中枢和网络管理机[可由同一台机器承担](docs/architecture/system.md#a-是一台机器可以承担两份职责)。已有有效路径和离线授权的节点间调用可以独立进行。
+按目标设计，**Pi 固定在第二层担任内置治理 Agent**，与程序、人共同[维护资源关系](docs/architecture/resource-model.md)。第三层不预设助手。旧版管理 Pi 的[职责迁移](docs/architecture/system.md#pi-的职责迁移)尚未实施。资源中枢和网络管理机[可由同一台机器承担](docs/architecture/system.md#a-是一台机器可以承担两份职责)。已有有效路径和离线授权的节点间调用可以独立进行。
+
+## 新助手怎样认识你的数字世界
+
+**以下是已确认的设计方向。** 新助手首次接入时，程序主动给它看获准范围内的最上层。假如你有二十台海外服务器，第一眼可以只看到「海外服务器由运维团队负责」。单独移交的东京机和没有归组的工作室 Mac 也要看得见。这就是基本印象。需要看某一台时，再从[同一张网展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度)。
+
+> **联想负责发现线索，关系负责组织认知，确定性核验负责保障关键决策。**
+
+你已经点开东京机，问「我现在关闭这台服务器，会不会影响任何业务？」助手能直接从这台机器反查依赖。只有线索模糊时才需要考虑搜索。要说「不影响」，还得[核对检查范围和当前证据](docs/architecture/resource-model.md#从已知对象核对停机影响)。问影响不会触发关机。
+
+> **认知的形成可以自下而上，认知的应用可以自上而下。**
+
+你说「以后所有海外服务器由运维团队负责」。明天加一台机器，先按登记和日志核实它是否属于这组，再查约定和例外。这样就能[沿用整体分工](docs/architecture/cognition-kernel.md#集合之间的关系)。具体谁能操作，仍按授权核对。
+
+## 从 3W1H 设计资源管理层
+
+> what：是什么；why：为什么存在 原理是啥，where：在脑中网中哪个节点 周围有啥联结：how：如何使用应用。
+>
+> 贯穿四者的还有一个问题——**我凭什么知道**
+
+这里的 **Where** 指事物在脑中那张网里的位置。比如你问「这份预览和我刚改的首页有什么关系」，知道预览放在东京还不够。顺着预览找到生成它的那次构建，再找到当时用的首页，才能核对你的改动有没有进去。
+
+每个关键判断都应该能说明依据。构建记录能说明当时用了哪个版本，要确认你刚改的那一行有没有进去，还要核对当时的实际输入。
+
+资源网只保留项目、设备、服务等关键资源及重要关系。每次执行的过程留在独立日志里，治理 Pi 从日志核对事实，再判断有没有值得长期保存的关键信息。
+
+我们用[这四问](docs/architecture/resource-model.md#从-3w1h-设计第二层)理解对象和关系，克制地保留关键信息。你只需说想做什么。系统先在获准范围内查证，还缺关键线索时，可以问你，也可以问你已授权的助手。
 
 ## 组织信息的三条原则
 
@@ -53,7 +79,7 @@
 2. **让理解成本比资源规模增长得慢。** 同类构建机从 10 台增到 100 台，概览仍可只列一组。如果只有一台能构建指定版本，就单独标出它。
 3. **由当前问题决定重点。** 选机器时看能力与可用容量。准备关机时看在途任务、依赖和唯一副本。
 
-我们会用[同一组资源、不同问题](docs/architecture/resource-model.md)检验这些取舍。信息组织方式、数据库和索引都留给实际场景验证。
+**同一张资源网，按问题组织。** 问「对账用哪些机器」，从业务往下查。问「东京停机会影响谁」，从设备往上找。我们计划让人和 AI 从[同一张网按问题投影](docs/architecture/resource-model.md#同一张网按问题投影)，自由调整层次和分组，保留原有身份、关系和权限。
 
 ## 七条工程原则
 
@@ -122,12 +148,16 @@
 
 ## 项目文档
 
-开发 Agent 先读[工作约定](AGENTS.md)。按任务选择入口，先查计划和范围，再核对实际证据。
+开发 Agent 先读[工作约定](AGENTS.md)和[阶段小结](docs/product/roadmap.md#认知框架阶段小结)。了解框架看架构，决定本轮范围看 MVP，判断是否已实现看验收证据。原部署和发行记录保留当时的角色与版本。
 
 | 要做的事 | 推荐阅读顺序 |
 | --- | --- |
 | 理解产品与目标 | [项目愿景与工程原则](docs/product/vision.md) → [一人公司与团队](docs/product/company-operations.md) → [开发路线](docs/product/roadmap.md) |
+| 接入自己的 AI | [身份与授权](docs/architecture/system.md#外部-agent-从哪里接入) → [首次接入和按层展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度) → [影响判断对照](docs/delivery/acceptance.md#从上下文到影响判断) |
 | 接手资源层 | [总架构](docs/architecture/system.md) → [资源建模与治理](docs/architecture/resource-model.md) → [调用与授权实现](docs/architecture/access.md) |
+| 设计第二层内核或评估论文选题 | [认知内核设计与创新研究](docs/architecture/cognition-kernel.md) → [七个工程问题](docs/architecture/cognition-kernel.md#七个工程问题) · [第一组实验](docs/architecture/cognition-kernel.md#第一组对照实验) |
+| 推导关系、实现检索或比较存储 | [认知内核的数学模型与计算机表示](docs/architecture/cognition-formalism.md) → [信息与资源组织的对照试验](docs/delivery/acceptance.md#信息与资源组织的对照试验) |
+| 设计资源投影与治理 | [按问题组织资源](docs/architecture/resource-model.md#同一张网按问题投影) → [治理 Pi 提示词草案](docs/architecture/resource-model.md#内置治理-pi-基础提示词草案) → [按问题生成画面](docs/frontend/resource-graph.md#按问题生成画面) |
 | 开发和验收 | [MVP 方案](docs/delivery/mvp.md) → [验收标准](docs/delivery/acceptance.md) → [当前验证结果](docs/delivery/results.md) |
 | 新窗口改前端 | [资源关系与三维交互任务书](docs/frontend/resource-graph.md) → [资源动态分镜](docs/frontend/resource-activity.md) → [实施与回归](docs/frontend/implementation.md) |
 | 维护互联层 | [互联层总览](docs/network/network-layer.md) → [设备身份与部署](docs/network/deployment.md) → [维护与切换](docs/network/maintenance.md) |
@@ -158,7 +188,7 @@
 
 ### 本地复验
 
-在仓库根目录按[网络回归准备](docs/network/peer-trial.md#单独验证后端和网络)配置工具链、依赖及 `EASYTIER_BIN`。只检查文档时执行第一行即可。
+在仓库根目录按[网络回归准备](docs/network/peer-trial.md#单独验证后端和网络)配置工具链、依赖及 `EASYTIER_BIN`。检查文档导航和本地链接时执行第一行即可。修改[数学与计算机表示](docs/architecture/cognition-formalism.md#折叠和影响判断的最小反例)后，再运行 `rustdoc --edition 2021 --test docs/architecture/cognition-formalism.md` 复核示例。
 
 从源码构建所有默认 Rust 产品二进制时运行 `bash scripts/build_rust.sh`。该命令分别构建节点和网页 crate 的发布版可执行程序，不启用隔离试验特性。独立节点包仍从[节点构建入口](deploy/node/build.sh)生成。管理控制器、用户展示与交互页及 HTTPS 网关的 Linux 候选目录由 [`build_project.sh`](deploy/peer/build_project.sh) 生成。它只创建本地暂存包，不部署设备。需要锁定 Rust 工具链、Node.js、已安装的 UI 构建依赖、`rsync` 和 Linux musl 交叉链接器。
 
