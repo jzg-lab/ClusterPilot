@@ -2,6 +2,7 @@ import {$,el,button,actions,notify,problem,show,close,rpc,sameVersion,evidence,d
 import {browse,organize,transfer} from "./dialogs.js";
 import {inspector} from "./inspector.js";
 import {stage} from "./canvas.js";
+import {discover,discoveryPanel,patternEvidence} from "./patterns.js";
 import {ask,initial,route,projection,queryScene,trace,examples} from "./projection.js";
 
 const budget={scans:2048,output:256};
@@ -9,6 +10,12 @@ const trail=[];
 let state,serial=0,saving=false,lastEntity,lightId,markId,expiry;
 const callbacks={
   pick,visit,submit,local,overview,inspectPoint:n=>pick(n,true),
+  discover:scope=>load({mode:"patterns",id:state.selected.id,scope},{push:true}),
+  batch:batches=>load({mode:"patterns",id:state.selected.id,scope:"catalog",batches}),
+  selectPattern:index=>{state.discovery.index=index;state.discovery.page=0;render()},
+  patternProof:id=>patternEvidence(state,id,callbacks,fail),
+  compare:omit=>load({...snapshot(),omit}),
+  pagePattern:delta=>{state.discovery.page+=delta;render()},
   page:after=>load({mode:"atlas",after},{push:true}),byId:id=>pick(state.nodes.get(id)),proof,light,mark,hover,
   render:()=>render(),run,exit,refresh,ask:()=>ask(state,run),route:()=>route(state,state.selected.id,run),
   impact:()=>run({kind:"impact",root:state.selected.id}),
@@ -60,7 +67,8 @@ function proof(doc){
 function snapshot(){
   if(!state)return {};
   const {selected,mode,depth,folded,query:q,tab}=state;
-  return {id:selected.id,mode,after:state.atlas?.start,depth,folded,spec:q?.spec,layout:q?.layout,grouping:q?.grouping,goal:q?.goal?.node.id,
+  const d=state.discovery;
+  return {id:selected.id,mode,scope:d?.scope,batches:d?.batches,pattern:d?.index,page:d?.page,omit:d?.report.omitted,after:state.atlas?.start,depth,folded,spec:q?.spec,layout:q?.layout,grouping:q?.grouping,goal:q?.goal?.node.id,
     index:q?.index,tab,settings:sceneView.capture()};
 }
 function render(settings){
@@ -68,7 +76,9 @@ function render(settings){
   $("depth").value=state.depth;
   light(null);mark(null);
   sceneView.render(state,settings);
-  inspector(state,state.tab,callbacks);
+  $("tabs").hidden=!!state.discovery;
+  if(state.discovery)discoveryPanel(state,callbacks);
+  else inspector(state,state.tab,callbacks);
   scheduleExpiry();
 }
 
@@ -77,7 +87,7 @@ function render(settings){
 function scheduleExpiry(){
   clearTimeout(expiry);
   if(state.sample.demo)return;
-  const until=Math.min(...[state.scene.view,state.details,state.owner,state.atlas].filter(Boolean).map(a=>a.until));
+  const until=Math.min(...[state.scene.view,state.details,state.owner,state.atlas,state.discovery?.report,state.discovery?.before].filter(Boolean).map(a=>a.until));
   const wait=until*1000-Date.now();
   if(wait<=0){
     clear();
@@ -97,7 +107,7 @@ async function properties(at,selected){
   return {details,owner};
 }
 function ready(yes){
-  for(const id of ["organize","browse","depth","examples"])$(id).disabled=!yes;
+  for(const id of ["organize","browse","depth","examples","discover"])$(id).disabled=!yes;
   for(const tab of [...$("tabs").children,...$("modes").children])tab.disabled=!yes;
 }
 function clear(){
@@ -136,7 +146,8 @@ async function load(req={},opts={}){
       clear();$("identity").replaceChildren(el("h1","","工作区为空"),el("p","","从本机导入首批登记后同步内核。"));
       return;
     }
-    if(opts.start&&sample.demo){
+    if(opts.start&&new URLSearchParams(location.search).get("view")==="patterns")req={mode:"patterns"};
+    else if(opts.start&&sample.demo){
       const params=new URLSearchParams(location.search);
       const example=sample.info.examples.find(e=>e.kind===params.get("example"));
       if(example)req={spec:example,id:example.root,layout:params.get("layout")==="flow"?"flow":"space"};
@@ -164,15 +175,18 @@ async function load(req={},opts={}){
       if(!atlas.nodes.some(n=>n.id===id))id=atlas.nodes[0].id;
     }
     const folded=req.folded??state?.folded??(sample.demo?[sample.info.group]:[]);
+    const hops=mode==="patterns"&&req.scope!=="near"?0:depth;
     const scene=spec?await queryScene(at,spec,opts.prior):
-      (await rpc({project:{focus:{id,at},depth,budget,folded:mode==="concept"||atlas?[]:folded}})).scene;
+      (await rpc({project:{focus:{id,at},depth:hops,budget,folded:mode==="concept"||mode==="patterns"||atlas?[]:folded}})).scene;
     if(turn!==serial)return;
     sameVersion(scene.view.at,at);
     const nodes=new Map(scene.view.nodes.map(n=>[n.id,n]));
     if(spec&&!nodes.has(id))id=spec.root;
     const selected=nodes.get(id);
     if(!selected)throw Error("当前范围未返回这个对象。");
-    const detail=await properties(at,selected);
+    const discovery=mode==="patterns"?await discover(at,sample,scene,req,opts.rebase):null;
+    if(turn!==serial)return;
+    const detail=discovery?{}:await properties(at,selected);
     if(turn!==serial)return;
     const tab=req.tab||(spec?"results":selected.class==="concept"?"fields":"links");
     if(tab==="history"){
@@ -191,7 +205,7 @@ async function load(req={},opts={}){
     if(selected.class!=="concept")lastEntity=id;
     const query=spec?projection(spec,scene,req.layout||"space"):null;
     if(query)query.grouping=req.grouping;
-    state={at,sample,scene,atlas,nodes,selected,mode,tab,query,folded,depth,...detail};
+    state={at,sample,scene,atlas,nodes,selected,mode,tab,query,folded,depth,discovery,...detail};
     if(spec){scene.focus=id;trace(state,req.goal,req.index)}
     $("notice").hidden=true;
     ready(true);
@@ -297,7 +311,7 @@ function modeChange(mode){
     if(previous||mapped.length===1){load({id:(previous||mapped[0]).source,mode},{push:true});return}
     notify(mapped.length?"点选下方实例，进入对应的实体网。":"这个概念还没有对应实例。");return;
   }
-  if(state.mode!==mode)load({id:state.selected.id,mode,tab:state.tab==="results"?"links":state.tab},{push:true});
+  if(state.mode!==mode)load({id:state.selected.id,mode,tab:state.tab==="results"||state.discovery?"links":state.tab},{push:true});
 }
 ready(false);
 $("refresh").onclick=refresh;
@@ -307,6 +321,7 @@ $("browse").onclick=()=>browse(node=>{
   if(!state.atlas?.nodes.some(n=>n.id===node.id)){visit(node);return}
   pick(node);sceneView.locate(node.id);
 },{at:state.at});
+$("discover").onclick=()=>state.discovery?modeChange("concept"):callbacks.discover();
 $("organize").onclick=()=>organize(state,submit).catch(problem);
 $("examples").onclick=()=>examples(state,run,()=>local({id:state.sample.info.studio}));
 for(const b of $("modes").children)b.onclick=()=>modeChange(b.dataset.mode);

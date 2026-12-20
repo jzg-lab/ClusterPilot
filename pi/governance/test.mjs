@@ -95,3 +95,45 @@ test("the worker refuses redirects and does not send the sample twice",async t=>
   assert.equal(r.out,"");
   assert.equal(requests,1);
 });
+
+test("a local pattern has independent centers, bounded targets and no write action",async t=>{
+  const calls=[];
+  const replies=[
+    {action:"wiki",object:53,text:"迁移前按直接依赖反查项目",reason:"避免遗漏使用方"},
+    {action:"wiki",object:51,text:"无关",reason:"不在中心内"},
+    {action:"propose",name:"共享资源",meaning:"多个项目依赖",check:"查看直接关系"},
+    {action:"check",object:105,question:"核对替代路径是否可用"},
+    {action:"propose",name:"共用数据库",meaning:"多个项目直接依赖",check:"不计间接依赖"},
+    {action:"apply",changes:[]}
+  ];
+  const server=createServer(async(req,res)=>{
+    let raw="";
+    for await (const chunk of req)raw+=chunk;
+    calls.push(JSON.parse(raw));
+    const content=JSON.stringify(replies.shift());
+    const packet={id:"pattern",model:"fixture",object:"chat.completion.chunk",created:1,
+      choices:[{index:0,delta:{role:"assistant",content},finish_reason:"stop"}]};
+    res.writeHead(200,{"Content-Type":"text/event-stream"});
+    res.end("data: "+JSON.stringify(packet)+"\n\ndata: [DONE]\n\n");
+  });
+  server.listen(0,"127.0.0.1");
+  await once(server,"listening");t.after(()=>server.close());
+  const port=server.address().port;
+  const example=id=>({center:{id},neighbors:[{node:{id:id-2},relation:id*2},{node:{id:id-1},relation:id*2+1}]});
+  const brief={pattern:{shape:{center:"database",neighbor:"project",direction:"incoming",kind:"requires"},
+    examples:[example(53),example(105)]},may_propose:true};
+  const first=await invoke(port,brief);
+  assert.equal(first.code,0,first.err);
+  assert.equal(JSON.parse(first.out).advice.object,53);
+  assert.match(calls[0].messages[1].content,/多个项目直接依赖同一个数据库/);
+  assert.equal(calls[0].tools?.length??0,0);
+  assert.deepEqual(calls[0].response_format.json_schema.schema.oneOf.map(s=>s.properties.action.const),["wiki","keep","check"]);
+  for(let i=0;i<2;i++)assert.equal((await invoke(port,brief)).code,1);
+  assert.equal((await invoke(port,brief)).code,0);
+  brief.pattern.examples.push(example(120),example(130),example(140));
+  assert.equal((await invoke(port,brief)).code,0);
+  assert.equal((await invoke(port,brief)).code,1);
+  brief.pattern.examples.push(example(140));
+  assert.equal((await invoke(port,brief)).code,1);
+  assert.equal(calls.length,6);
+});

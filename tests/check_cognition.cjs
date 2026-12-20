@@ -392,6 +392,32 @@ async function verifyScale(browser){
     await p.waitForFunction(()=>document.querySelector("canvas").width<320);
     await capture(p,"atlas-limit-mobile");
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await pickView(p,"抽象网");await waitText(p,"当前范围没有概念");
+    await pickView(p,"从直接关系发现共性");await waitText(p,"本页 128 个中心");
+    await waitText(p,"已省略部分例子或关系");
+    assert.equal(await p.locator(".pattern-option").count(),2);
+    assert.equal(await p.locator(".pattern-edge").count(),8);
+    await capture(p,"patterns-dense-mobile");
+    assert.ok(await p.evaluate(()=>{
+      const panel=document.querySelector("#patterns");
+      return document.documentElement.scrollWidth<=innerWidth&&panel.scrollWidth<=panel.clientWidth+1;
+    }));
+    await p.setViewportSize({width:1440,height:940});
+    await pickView(p,"下一组实例");await waitText(p,"实例 3–4 / 6");
+    await capture(p,"patterns-dense");
+    await pickView(p,"下一组实例");await waitText(p,"实例 5–6 / 6");
+    assert.ok(await p.getByRole("button",{name:"下一组实例"}).isDisabled());
+    assert.equal(await p.locator(".pattern-edge").count(),8);
+    await press(p,"下一种共性");await waitText(p,"实例 1–2 / 6");
+    await p.locator(".pattern-debug summary").click();
+    await waitText(p,"返回 48 条关系引用");
+    await pickView(p,"下一批中心");await waitText(p,"第 2 批");
+    assert.deepEqual(await p.locator(".pattern-node.hub strong").allTextContents(),["工作节点 129","工作节点 130"]);
+    await pickView(p,"打开工作节点 129");await waitText(p,"工作节点 129");
+    await pickView(p,"返回上个对象");await waitText(p,"第 2 批");
+    await pickView(p,"上一批中心");await waitText(p,"第 1 批");
+    assert.deepEqual(await p.locator(".pattern-node.hub strong").allTextContents(),["工作节点 1","工作节点 2"]);
+    assert.ok(await p.getByRole("button",{name:"上一批中心"}).isDisabled());
     assert.equal(await p.locator("#rev").innerText(),revision);
     await p.close();
   });
@@ -550,6 +576,88 @@ async function verifyContinuation(browser){
     await p.close();
   });
 }
+async function verifyPatterns(browser,url){
+  const p=await makePage(browser,url+"?view=patterns");
+  await p.setViewportSize({width:1440,height:940});
+  const rev=await p.locator("#rev").innerText();
+  assert.equal(await readTitle(p),"发现共性");
+  const heading=p.locator(".pattern-heading h2");
+  assert.equal(await heading.innerText(),"多个项目直接依赖同一个数据库");
+  assert.deepEqual(await p.locator(".pattern-node strong").allTextContents(),["财务对账","订单库","商城下单","云端影棚","素材库","客户审片"]);
+  assert.equal(await p.locator(".pattern-option").count(),2);
+  assert.equal(await p.locator(".pattern-edge").count(),4);
+  await capture(p,"patterns");
+  await press(p,"查看客户审片的直接关系 #1005");
+  await waitText(p,"关系 #1005");await waitText(p,"登记来源");
+  await capture(p,"patterns-proof");
+  await pickView(p,"推演忽略这条关系");
+  await waitText(p,"推演后不再重复");
+  assert.equal(await p.locator(".omitted [data-relation='1005']").count(),1);
+  assert.equal(await p.locator(".pattern-option").count(),2);
+  await capture(p,"patterns-without");
+  await press(p,"下一种共性");
+  assert.equal(await heading.innerText(),"多个服务直接依赖同一个数据库");
+  await waitText(p,"镜头索引");
+  assert.equal(await p.locator(".omitted").count(),0);
+  await pickView(p,"恢复原图");await waitText(p,"发现 2 种重复结构");
+  await capture(p,"patterns-services");
+  await pickView(p,"打开素材库");await waitText(p,"渲染机 A");
+  assert.equal(await readTitle(p),"素材库");
+  await pickView(p,"返回上个对象");await waitText(p,"镜头索引");
+  await press(p,"上一种共性");
+  await pickView(p,"查订单库的使用方");await waitText(p,"商城下单");
+  await pickView(p,"退出投影");await waitText(p,"发现共性");
+  await p.getByLabel("查找共性的范围").selectOption("near");
+  await waitText(p,"这里还没发现重复结构");
+  await p.getByLabel("查找共性的范围").selectOption("catalog");
+  await waitText(p,"本页 128 个中心");
+  await p.getByLabel("查找共性的范围").selectOption("sample");
+  await waitText(p,"18 个中心");
+  await pickView(p,"已存概念");await waitText(p,"可共同用于成本核算");
+  await pickView(p,"发现共性");await waitText(p,"18 个中心");
+  for(const [width,height] of [[910,655],[780,850],[390,844],[320,650]]){
+    await p.setViewportSize({width,height});
+    assert.ok(await p.evaluate(()=>{
+      const view=document.querySelector("#patterns");
+      return document.documentElement.scrollWidth<=innerWidth&&view.scrollWidth<=view.clientWidth+1&&
+        [...view.querySelectorAll("button")].every(e=>e.getBoundingClientRect().right<=view.getBoundingClientRect().right+1);
+    }));
+    await capture(p,"patterns-"+width);
+  }
+  assert.equal(await p.locator("#rev").innerText(),rev);
+  await p.close();
+}
+
+async function verifyPatternWorkspace(browser){
+  const path=join(temporary,"empty-abstract");
+  command(["create",path]);
+  const feed=JSON.parse(command(["pattern-sample"]));
+  assert.equal(feed.assets.length,18);assert.equal(feed.links.length,23);
+  const imported=JSON.parse(command(["ingest",path],JSON.stringify(feed)));
+  assert.equal(imported.applied,63);
+  assert.equal(imported.discovery.centers,18);
+  assert.equal(imported.discovery.scanned,46);
+  assert.equal(imported.discovery.scope_truncated,false);
+  const recent=JSON.parse(command(["patterns",path]));
+  assert.equal(recent.centers,18);
+  assert.equal(recent.output,8);
+  assert.deepEqual(recent.patterns.map(({shape,count})=>({shape,count})),imported.discovery.patterns);
+  const result=JSON.parse(command(["patterns",path,"53","105","106"]));
+  assert.equal(result.patterns.length,2);
+  await launch(["open",path,"0"],async url=>{
+    const p=await makePage(browser,url,true);
+    await pickView(p,"抽象网");await waitText(p,"当前范围没有概念");
+    await pickView(p,"从直接关系发现共性");
+    await waitText(p,"发现 2 种重复结构");
+    assert.equal(await p.locator(".pattern-edge").count(),4);
+    await press(p,"查看财务对账的直接关系 #51");await waitText(p,"工作室业务登记 #1");
+    await press(p,"关闭");
+    await pickView(p,"已存概念");await waitText(p,"当前范围没有概念");
+    assert.equal(await p.locator("#rev").innerText(),"版本 1");
+    await p.close();
+  });
+}
+
 async function verifyWorkspace(browser){
   command(["create",dir]);
   const inventory=JSON.parse(command(["sample"]));
@@ -604,6 +712,11 @@ async function verifyWorkspace(browser){
   let browser;
   try{
     browser=await chromium.launch({channel:"chrome",args:["--enable-unsafe-swiftshader"]});
+    if(!process.env.COGNITION_ATLAS_ONLY&&!process.env.COGNITION_SCALE_ONLY){
+      await launch(["serve","0"],url=>verifyPatterns(browser,url));
+      await verifyPatternWorkspace(browser);
+      if(process.env.COGNITION_PATTERNS_ONLY){assert.deepEqual(errors,[]);console.log("Pattern discovery OK");return}
+    }
     if(!process.env.COGNITION_ATLAS_ONLY){
       await verifyLayout();await verifyScale(browser);
       if(process.env.COGNITION_SCALE_ONLY){assert.deepEqual(errors,[]);return}

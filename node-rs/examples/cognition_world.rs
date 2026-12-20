@@ -49,6 +49,9 @@ impl Curator for Pi<'_> {
     fn consider(&mut self, brief: &Brief) -> Outcome<Advice> {
         self.ask(brief)
     }
+    fn interpret(&mut self, brief: &PatternBrief) -> Outcome<PatternAdvice> {
+        self.ask(brief)
+    }
     fn place(&mut self, brief: &PlacementBrief) -> Outcome<PlacementAdvice> {
         self.ask(brief)
     }
@@ -102,8 +105,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let command = args.first().map_or("demo", String::as_str);
     const USAGE: &str = concat!(
-        "usage: cognition_world demo | serve [PORT] | sample | create DIR | ingest DIR | ",
-        "govern DIR LOCAL_PORT MODEL | cycle DIR LOCAL_PORT MODEL | open DIR [PORT] | query DIR"
+        "usage: cognition_world demo | serve [PORT] | sample | pattern-sample | create DIR | ingest DIR | ",
+        "govern DIR LOCAL_PORT MODEL | cycle DIR LOCAL_PORT MODEL | open DIR [PORT] | query DIR [TASK] | usage DIR TASK... | ",
+        "patterns DIR [CENTER...] | interpret DIR LOCAL_PORT MODEL [CENTER...]"
     );
     match (command, args.as_slice()) {
         ("demo" | "serve", _) if args.len() <= 2 => {
@@ -139,8 +143,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
         }
-        ("sample", [_]) => {
-            let mut sample = fixture::sample();
+        ("sample" | "pattern-sample", [_]) => {
+            let mut sample = if command == "sample" {
+                fixture::sample()
+            } else {
+                fixture::pattern_sample()
+            };
             sample.observed = now();
             sample.until = sample.observed + 3600;
             println!("{}", serde_json::to_string(&sample)?);
@@ -179,7 +187,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let input: Inventory = serde_json::from_slice(&data)?;
             let mut k = open_workspace(dir)?;
             let report = k.discover(&ctx("registry", "discovery", now()), &input)?;
-            println!("{}", serde_json::to_string(&report)?);
+            // An import may have committed even if a later read fails. The
+            // optional local summary must never invite a retry of that write.
+            let mut output = serde_json::to_value(&report)?;
+            if !report.duplicate && report.applied > 0 && !input.links.is_empty() {
+                output["discovery"] =
+                    recent_summary(&mut k).unwrap_or_else(|_| json!({"available":false}));
+            }
+            println!("{output}");
             if command == "cycle" {
                 run_governance(&mut k, &args[2], &args[3])?;
             }
@@ -188,18 +203,111 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut k = open_workspace(dir)?;
             run_governance(&mut k, port, model)?;
         }
-        ("query", [_, dir]) => {
+        ("patterns", [_, dir, centers @ ..]) | ("interpret", [_, dir, _, _, centers @ ..]) => {
+            let mut k = open_workspace(dir)?;
+            let subject = if command == "patterns" && !centers.is_empty() {
+                "viewer"
+            } else {
+                "reviewer"
+            };
+            let c = ctx(subject, "patterns", now());
+            let (q, limited) = if centers.is_empty() {
+                let scope = k.recent_centers(&c, 128)?;
+                if scope.centers.is_empty() {
+                    println!(
+                        "{}",
+                        json!({"scope_truncated":scope.truncated,"centers":0,"patterns":[],"calls":0})
+                    );
+                    return Ok(());
+                }
+                (
+                    PatternRequest {
+                        at: scope.at,
+                        centers: scope.centers,
+                        budget: PATTERN_BUDGET,
+                    },
+                    scope.truncated,
+                )
+            } else {
+                (
+                    PatternRequest {
+                        at: k.stamp(&c)?,
+                        centers: centers
+                            .iter()
+                            .map(|s| s.parse())
+                            .collect::<Result<Vec<_>, _>>()?,
+                        budget: PATTERN_BUDGET,
+                    },
+                    false,
+                )
+            };
+            if command == "patterns" {
+                let mut report = serde_json::to_value(k.patterns(&c, &q)?)?;
+                report["scope_truncated"] = json!(limited);
+                println!("{report}");
+            } else {
+                let mut pi = Pi {
+                    port: args[2].parse()?,
+                    model: &args[3],
+                    usage: vec![],
+                };
+                let result = k.interpret_patterns(&c, &q, 4, now, &mut pi)?;
+                println!(
+                    "{}",
+                    json!({"scope_truncated":limited,"interpretation":result,"usage":pi.usage})
+                );
+            }
+        }
+        ("usage", [_, dir, tasks @ ..]) if !tasks.is_empty() => {
+            let k = open_workspace(dir)?;
+            let report = k.concept_usage(&ctx("reviewer", "review", now()), "viewer", tasks)?;
+            println!("{}", serde_json::to_string(&report)?);
+        }
+        ("query", [_, dir] | [_, dir, _]) => {
+            let task = args.get(2).map_or("local", String::as_str);
             let mut k = open_workspace(dir)?;
             for line in io::stdin().lock().lines() {
                 println!(
                     "{}",
-                    k.exchange(&ctx("viewer", "local", now()), line?.as_bytes())
+                    k.exchange(
+                        &Context {
+                            subject: "viewer",
+                            task,
+                            now: now()
+                        },
+                        line?.as_bytes()
+                    )
                 );
             }
         }
         _ => return Err(USAGE.into()),
     }
     Ok(())
+}
+
+const PATTERN_BUDGET: Budget = Budget {
+    scans: 16384,
+    output: 192,
+};
+fn recent_summary(k: &mut Kernel) -> Outcome<Value> {
+    let c = ctx("reviewer", "patterns", now());
+    let scope = k.recent_centers(&c, 128)?;
+    if scope.centers.is_empty() {
+        return Ok(json!({"centers":0,"scope_truncated":scope.truncated}));
+    }
+    let r = k.patterns(
+        &c,
+        &PatternRequest {
+            at: scope.at,
+            centers: scope.centers,
+            budget: PATTERN_BUDGET,
+        },
+    )?;
+    Ok(
+        json!({"revision":r.at.revision,"centers":r.centers,"scope_truncated":scope.truncated,
+        "scanned":r.scanned,"incomplete":r.incomplete,"sampled":r.sampled,
+        "patterns":r.patterns.iter().map(|p|json!({"shape":p.shape,"count":p.count})).collect::<Vec<_>>()}),
+    )
 }
 
 fn run_governance(

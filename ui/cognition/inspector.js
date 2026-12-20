@@ -31,7 +31,7 @@ function history(state,undo){
   }
   if(sample.decisions.length){
     parts.push(title("最近的后台整理"));
-    const names={unknown:"待核对",manual_exception:"保留人工调整",defined:"提炼概念",reused:"复用定义",kept:"保留原状",placed:"调整所在层"};
+    const names={wiki:"Wiki 草案",proposed:"概念候选",check:"建议补查",unknown:"待核对",manual_exception:"保留人工调整",defined:"提炼概念",reused:"复用定义",kept:"保留原状",placed:"调整所在层"};
     for(const d of sample.decisions)parts.push(datum(d.subject+" · "+(names[d.result]||d.result),"版本 "+d.revision,d.note));
   }
   if(factsOf(sample).length)parts.push(title("工作区变更记录"));

@@ -99,6 +99,7 @@ impl Kernel {
             ctx,
             page.at.revision,
             &Event::Lookup {
+                purpose: Some(journal::LookupPurpose::Browse),
                 objects: page.nodes.iter().map(|n| n.id).collect(),
             },
         )?;

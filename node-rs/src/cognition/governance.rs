@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "organization.rs"]
 mod organization;
 pub use organization::*;
+#[path = "interpret.rs"]
+mod interpret;
+pub use interpret::*;
 
 pub(super) fn initialize(tx: &Connection) -> Outcome<()> {
     tx.execute_batch("
@@ -32,6 +35,9 @@ pub(super) fn initialize(tx: &Connection) -> Outcome<()> {
         CREATE TABLE IF NOT EXISTS cognition_identity(
           object INTEGER PRIMARY KEY, digest TEXT NOT NULL
         ) STRICT;
+        CREATE TABLE IF NOT EXISTS cognition_category(
+          object INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(object,name)
+        ) STRICT;
         CREATE TABLE IF NOT EXISTS cognition_definition(
           signature TEXT NOT NULL, object INTEGER NOT NULL, PRIMARY KEY(signature,object)
         ) STRICT;
@@ -54,6 +60,7 @@ pub(super) fn initialize(tx: &Connection) -> Outcome<()> {
           id INTEGER PRIMARY KEY, task TEXT NOT NULL, actor TEXT NOT NULL, at INTEGER NOT NULL,
           signature TEXT NOT NULL, revision INTEGER NOT NULL, outcome TEXT NOT NULL, note TEXT NOT NULL
         ) STRICT;
+        CREATE INDEX IF NOT EXISTS reviewed_signature ON cognition_reviews(signature);
     ")?;
     // Build the signature index once for workspaces predating discovery.
     if tx.query_row(
@@ -106,6 +113,10 @@ pub struct Asset {
     pub name: String,
     #[serde(default)]
     pub collections: Vec<String>,
+    /// A source's explicit replacement of its independent category statements.
+    /// Omission leaves them unchanged. An empty list withdraws the statements.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub categories: Option<Vec<String>>,
     #[serde(default)]
     pub properties: Vec<Property>,
 }
@@ -264,7 +275,7 @@ impl<'a> Build<'a> {
         Ok(())
     }
 
-    // A change of schema may retire a *generated* association. Never remove
+    // A change of schema or category may retire a *generated* association. Never remove
     // an explicit membership or a newer manual correction, even with the same ID.
     fn retire(&mut self, key: Key, origin: &str) -> Outcome<()> {
         let Some(doc) = fetch(self.db, &key)? else {
@@ -290,6 +301,41 @@ impl<'a> Build<'a> {
             self.offer(Fact::link(id, source, kind, target))?;
         }
         Ok(())
+    }
+
+    fn replace_categories(&mut self, id: Id, names: &[String]) -> Outcome<bool> {
+        let previous = self
+            .db
+            .prepare_cached("SELECT name FROM cognition_category WHERE object=?")?
+            .query_map([id], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<BTreeSet<_>>>()?;
+        let current = names.iter().cloned().collect::<BTreeSet<_>>();
+        if current == previous {
+            return Ok(false);
+        }
+        if !previous.is_subset(&current) {
+            let mut links = self
+                .db
+                .prepare_cached("SELECT id,target FROM graph_edge WHERE source=? AND kind=?")?;
+            for row in links.query_map(params![id, Kind::ConceptOf.code()], |r| {
+                Ok((r.get::<_, Id>(0)?, r.get::<_, Id>(1)?))
+            })? {
+                let (link, target) = row?;
+                let name = object(self.db, target)?.name;
+                if previous.contains(&name) && !current.contains(&name) {
+                    self.retire(Key::Link(link), "governance")?;
+                }
+            }
+        }
+        self.db
+            .execute("DELETE FROM cognition_category WHERE object=?", [id])?;
+        for name in current {
+            self.db.execute(
+                "INSERT INTO cognition_category VALUES(?,?)",
+                params![id, name],
+            )?;
+        }
+        Ok(true)
     }
 
     fn layer(&mut self, id: Id, kind: &str) -> Outcome<()> {
@@ -449,6 +495,9 @@ impl Kernel {
             if !builder.reserved.insert(a.id)
                 || a.properties.len() > 128
                 || a.collections.len() > 32
+                || a.categories
+                    .as_ref()
+                    .is_some_and(|names| names.len() > 32 || names.iter().any(|name| !label(name)))
                 || !label(&a.name)
                 || !label(&a.kind)
             {
@@ -593,6 +642,11 @@ impl Kernel {
                     }
                 }
             }
+            if let Some(names) = &a.categories
+                && builder.replace_categories(a.id, names)?
+            {
+                changed.extend(signatures.iter().cloned());
+            }
             changed.extend(old.symmetric_difference(&signatures).cloned());
             if old != signatures {
                 revisit(&tx, a.id)?
@@ -667,6 +721,8 @@ pub struct Topic {
     pub definition: Definition,
     pub examples: Vec<Example>,
     pub existing: Vec<Example>,
+    /// Bounded cues for the displayed examples only. Not a list of members.
+    pub declared: BTreeMap<Id, Vec<String>>,
     pub distinct: usize,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -746,6 +802,9 @@ pub struct Brief {
 
 pub trait Curator {
     fn consider(&mut self, brief: &Brief) -> Outcome<Advice>;
+    fn interpret(&mut self, _brief: &PatternBrief) -> Outcome<PatternAdvice> {
+        Err(Fault::Invalid("no pattern reviewer"))
+    }
     fn place(&mut self, _brief: &PlacementBrief) -> Outcome<PlacementAdvice> {
         Ok(PlacementAdvice::Defer {
             reason: "本轮未配置实体分层判断".into(),
@@ -854,7 +913,19 @@ impl Kernel {
                 }
             }
         }
+        let mut declared = BTreeMap::new();
+        let mut categories =
+            tx.prepare("SELECT name FROM cognition_category WHERE object=? ORDER BY name LIMIT 4")?;
+        for example in &examples {
+            let names = categories
+                .query_map([example.id], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            if !names.is_empty() {
+                declared.insert(example.id, names);
+            }
+        }
         let topic = Topic {
+            declared,
             field,
             definition,
             examples,
@@ -918,6 +989,7 @@ impl Kernel {
         ctx: &Context<'_>,
         candidate: Candidate,
         decision: Advice,
+        minimum: usize,
     ) -> Outcome<Resolution> {
         let tx = self.store.db.unchecked_transaction()?;
         let (at, p) = self.access(&tx, ctx)?;
@@ -928,6 +1000,32 @@ impl Kernel {
         let sig = &candidate.signature;
         let mut build = Build::new(&tx, "governance".into())?;
         let topic = candidate.topic;
+        // A reusable definition says nothing about the class of a particular
+        // device. Intersect live support with an independent declaration. The
+        // model cannot supply a list of members, even outside its small sample.
+        let name = match &decision {
+            Advice::Define { name, .. } => Some(name.as_str()),
+            Advice::Reuse { id, .. } => Some(
+                topic
+                    .existing
+                    .iter()
+                    .find(|e| e.id == *id)
+                    .ok_or(Fault::Denied)?
+                    .name
+                    .as_str(),
+            ),
+            _ => None,
+        };
+        let mut members = vec![];
+        if let Some(name) = name {
+            let mut stmt =
+                tx.prepare("SELECT 1 FROM cognition_category WHERE object=? AND name=?")?;
+            for id in candidate.members {
+                if stmt.exists(params![id, name])? {
+                    members.push(id);
+                }
+            }
+        }
         let (result, note, concept) =
             match decision {
                 Advice::Define { ref name, .. }
@@ -953,19 +1051,28 @@ impl Kernel {
                 {
                     ("unknown", "概念没有与字段区分开，或依据不足".into(), None)
                 }
+                Advice::Define { ref name, .. }
+                    if !label(name) || !topic.existing.is_empty() || candidate.bound.is_some() =>
+                {
+                    return Err(Fault::Invalid("concept proposal"));
+                }
+                Advice::Define {
+                    name,
+                    reason,
+                    check,
+                } if members.len() < minimum => (
+                    "proposed",
+                    format!(
+                        "候选「{name}」有 {} 项独立归属依据，暂留原字段。{reason} · {check}",
+                        members.len()
+                    ),
+                    None,
+                ),
                 Advice::Define {
                     name,
                     reason,
                     check,
                 } => {
-                    if !label(&name)
-                        || !label(&reason)
-                        || !label(&check)
-                        || !topic.existing.is_empty()
-                        || candidate.bound.is_some()
-                    {
-                        return Err(Fault::Invalid("concept proposal"));
-                    }
                     let mut stmt = tx.prepare(
                         "SELECT body FROM cognition_fact WHERE tag='object'
                     AND json_extract(body,'$.fact.class')='concept'",
@@ -999,14 +1106,18 @@ impl Kernel {
                     {
                         return Err(Fault::Denied);
                     }
-                    ("reused", reason, Some(id))
+                    if members.is_empty() {
+                        ("kept", "字段定义相同，缺少独立的成员归属依据".into(), None)
+                    } else {
+                        ("reused", reason, Some(id))
+                    }
                 }
                 Advice::Keep { reason } if label(&reason) => ("kept", reason, None),
                 Advice::Defer { reason } if label(&reason) => ("unknown", reason, None),
                 _ => return Err(Fault::Invalid("governance decision")),
             };
         if let Some(id) = concept {
-            for member in candidate.members {
+            for member in members {
                 build.connect(member, Kind::ConceptOf, id)?;
             }
         }
@@ -1083,7 +1194,7 @@ impl Kernel {
                 if t.existing.iter().any(|e| e.id == known) {
                     Advice::Reuse {
                         id: known,
-                        reason: "复用已采纳的同一字段定义".into(),
+                        reason: "复用已采纳的定义，仅连接另有归属登记的实体".into(),
                     }
                 } else {
                     Advice::Defer {
@@ -1121,7 +1232,7 @@ impl Kernel {
             };
             report
                 .outcomes
-                .push(self.resolve(&tick, candidate, decision)?);
+                .push(self.resolve(&tick, candidate, decision, limits.minimum)?);
         }
         self.organize(&mut tick, limits, &mut now, curator, &mut report)?;
         report.pending = self.store.db.query_row(
@@ -1163,7 +1274,10 @@ impl Kernel {
             let raw = row.get::<_, String>(4)?;
             let subject = match decode::<(String, Id)>(&raw) {
                 Ok((tag, id)) if tag == "placement" => object(&tx, id)?.name,
-                _ => decode::<(String, Definition)>(&raw)?.0,
+                _ => match decode::<(String, Definition)>(&raw) {
+                    Ok((field, _)) => field,
+                    Err(_) => pattern_subject(&raw)?,
+                },
             };
             records.push(DecisionRecord {
                 at: row.get(0)?,

@@ -5,6 +5,7 @@ import {diagram,showList} from "./diagram.js";
 import {memberships} from "./mapping.js";
 import {createNetwork,topology} from "./network.js";
 import {questionBar} from "./projection.js";
+import {patternDiagram} from "./patterns.js";
 
 // Temporary grouping never modifies node.layers. In a host projection
 // only a registered hosted_on link can put a resource beside a device.
@@ -254,7 +255,7 @@ export function stage(cb){
     if(q?.layout==="space"&&(!webgl||s.hasConcepts))q.layout="flow";
     const layout=q?q.layout:mode;
     const isSpace=layout==="space";
-    const data=layout==="list"?null:topology(s,layout);
+    const data=layout==="list"||s.discovery?null:topology(s,layout);
     const dense=isSpace&&(positions>16||data.arcs.length>36);
     if(!dense)lens=false;
     const graph=layout==="atlas"||isSpace&&(!webgl||dense&&!lens)||
@@ -263,7 +264,7 @@ export function stage(cb){
     $("map").dataset.layout=graph?"points":layout;
     $("map").classList.toggle("querying",!!q);
     for(const b of $("modes").children){
-      const active=q?layout==="list"?"list":"projection":mode;
+      const active=s.discovery?"concept":q?layout==="list"?"list":"projection":mode;
       b.setAttribute("aria-pressed",String(b.dataset.mode===active));
       b.disabled=false;
     }
@@ -275,8 +276,14 @@ export function stage(cb){
     $("space").hidden=!space;$("flat").hidden=!flat;$("listing").hidden=layout!=="list";
     $("network").hidden=!graph;
     $("layers").hidden=!space||!groups.length;
-    $("depth").hidden=!!q||!!s.atlas;
-    $("organize").hidden=!!q;
+    $("depth").hidden=!!q||!!s.atlas||!!s.discovery;
+    $("organize").hidden=!!q||mode==="concept"||!!s.discovery;
+    const toggle=$("discover"),caption=s.discovery?"已存概念":"发现共性";
+    toggle.hidden=mode!=="concept"&&!s.discovery;
+    toggle.replaceChildren(icon(s.discovery?"Network":"GitMerge"),caption);
+    toggle.setAttribute("aria-label",caption);
+    $("patterns").hidden=!s.discovery;
+    if(!s.discovery)$("patterns").replaceChildren();
     $("examples").hidden=!s.sample.demo;
     $("question").hidden=!q;
     if(q)questionBar(s,cb);else $("question").replaceChildren();
@@ -329,6 +336,7 @@ export function stage(cb){
       else if(settings?.reset)view.reset();
       layers();draw();
     }else if(graph)points(s,layout,data,settings);
+    else if(s.discovery)patternDiagram(s,cb);
     else if(flat)disposeDiagram=diagram(s,cb);
     else showList(s,cb);
   }
@@ -357,7 +365,7 @@ export function stage(cb){
     disposeDiagram?.();view?.dispose();dropCloud();view=null;current=null;groups=[];hidden.clear();
     lastPose=null;lens=false;lensPage=0;only=false;
     $("bridge").hidden=$("dimensions").hidden=$("focus-lines").hidden=$("scope").hidden=true;
-    for(const id of ["tags","flat","listing","layouts","layers","question","scope"])$(id).replaceChildren();
+    for(const id of ["tags","flat","listing","patterns","layouts","layers","question","scope"])$(id).replaceChildren();
   }
   return {render,capture,dispose,widen,locate:id=>cloud?.locate(id),light:id=>(cloud||view)?.highlight(id)};
 }

@@ -52,6 +52,7 @@ pub struct Kernel {
     pub(super) store: Store,
     pub(super) cursors: std::collections::BTreeMap<String, super::query::WalkState>,
     pub(super) guards: HashMap<Id, Guard>,
+    pub(super) patterns: super::query::PatternCache,
     workspace: String,
 }
 
@@ -101,6 +102,8 @@ impl Kernel {
             ) STRICT;
             CREATE INDEX IF NOT EXISTS by_task ON cognition_history(task,revision);
             CREATE INDEX IF NOT EXISTS by_fact ON cognition_history(k,revision);
+            CREATE INDEX IF NOT EXISTS recent_links ON cognition_history(revision,k)
+                WHERE json_type(k,'$.link')='integer';
             CREATE TABLE IF NOT EXISTS cognition_trace(
                 seq INTEGER PRIMARY KEY, task TEXT NOT NULL, actor TEXT NOT NULL,
                 revision INTEGER NOT NULL, at INTEGER NOT NULL, event TEXT NOT NULL, receipt TEXT UNIQUE
@@ -146,6 +149,7 @@ impl Kernel {
             guards,
             workspace,
             cursors: Default::default(),
+            patterns: Default::default(),
         })
     }
 
@@ -362,6 +366,7 @@ impl Kernel {
         Ok(at)
     }
     pub(super) fn publish(&mut self, update: storage::Update, batch: &Batch) {
+        self.patterns.invalidate(&update);
         update.publish(&mut self.store.graph);
         self.cursors.clear();
         for edit in &batch.changes {

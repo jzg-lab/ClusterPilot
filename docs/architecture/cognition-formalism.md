@@ -201,7 +201,9 @@ assert_eq!(owner(21, Revoked, None, true), Unknown);
 
 | 调用者 | 入口 | 核对要点 |
 | --- | --- | --- |
-| 前台助手和用户展示与交互页的适配器 | [请求与返回](../../node-rs/src/cognition/tool.rs) | 只接收 `stamp`、`levels`、`atlas`、`project`、`read`、`map`、`preview`、`simulate`、`apply`。引用由回复中的 `at` 和对象 `id` 组成。重新核对工作空间、主体、授权版本、图版本和有效时间 |
+| 前台助手和用户展示与交互页的适配器 | [请求与返回](../../node-rs/src/cognition/tool.rs) | 只接收 `stamp`、`levels`、`atlas`、`project`、`read`、`map`、`patterns`、`patterns_without`、`preview`、`simulate`、`apply`。引用由回复中的 `at` 和对象 `id` 组成。重新核对工作空间、主体、授权版本、图版本和有效时间 |
+| [发现共性](../frontend/resource-graph.md#从抽象网发现共性) | [一跳挖掘](../../node-rs/src/cognition/patterns.rs) | `read` 的 `centers` 按 `at`、`after` 和 `limit` 取具体实体目录，省略层和内部连线。`patterns` 接收 `at`、`centers` 和 `budget`。`read` 的 `relation` 用 `at` 和关系 `id` 回取两端与授权依据。`patterns_without` 用 `request` 和 `relation` 暂时忽略一条可见、有效且接触本批中心的关系 |
+| 整理与审计宿主 | [解释](../../node-rs/src/cognition/interpret.rs)及[用途汇总](../../node-rs/src/cognition/usage.rs) | `recent_centers` 与 `concept_usage` 需要全工作区复核权。`interpret_patterns` 还要治理写权限，只记建议，前台通用请求不能调用这些入口 |
 | 用户展示与交互页的[全景](../frontend/resource-graph.md#从全景进入局部) | [`atlas`](../../node-rs/src/cognition/atlas.rs) 接受 `at`、`after` 和 `limit` | 按对象编号顺序返回当前页的身份、类别和名称，保留孤点。`arcs` 为页内可见的源、目标和关系编号。`boundary` 只标记查到有效跨页连接的本页端点。下页沿用版本及上页返回的 `after`。变更或过期须重新读取 |
 | 按问题绘图 | `map` 接受与 `read` 相同的查询 | 在同一读事务内给出 `mapped.view` 和 `mapped.levels`。层级只取返回对象用到的层，有全拓扑权限才补齐层名和下层链。续查按同一版本的对象、关系和层标识合并。只要查询答案时继续使用 `read` |
 | 资源与共用关系 | `dependencies` | 从已选对象沿 `requires`、`has_copy`、`hosted_on` 正向遍历。`shared` 为真时，从资源反向查使用者。以项目起查时先按正向结果选资源，再反查。两段共用预算，页面按资源和不同的项目身份归并。不能用此查询排除停机影响 |
@@ -219,6 +221,8 @@ assert_eq!(owner(21, Revoked, None, true), Unknown);
 [局部画面](../../node-rs/src/cognition/projection.rs)以一个带版本的焦点为起点，双向展开 0 到 64 跳，包含最外圈已入图对象间的联系，多方约定整体保留。折叠时保留焦点、明确例外和归属歧义。汇总连接返回在 `bundles`，没有事实身份，不能据其授权。层高取到根的最长路径，允许并列和多个下层。旧工作区里未独立登记的层名按根位置读取。
 
 探索、路径和影响查询的 `scans` 上限为 100,000 条可见且生效的匹配关系，`output` 上限为 512 条返回关系。隐藏记录的过滤仍有成本，预算不代表耗时上限。只有探索支持游标续查。路径中段压缩用 `omitted` 表示，搜索尚未查完用 `truncated` 表示。影响查询的 `coverage_complete` 单独报告核验范围，和已发现的影响可以同时返回。过期、截断、权限受限或没有宿主证明时均不得排除影响。
+
+**一跳挖掘预算。** 每次传入 1 至 512 个中心编号。扫描量按可见、有效的邻接项计算，同一关系在两个中心各读一次就计两项。每个中心最多 4,096 项，整批最多 100,000 项，`scanned` 与 `reused_scans` 共用预算。`output` 最多 512 条原始关系引用。每种结构先保留两个中心各两个不同邻居，放不下这四条依据就不返回该结构。每种最多 6 例，每例最多 4 个邻居。`incomplete` 列出没查完的中心，`sampled` 表示结构或例子有省略。两者都要与中心目录本身的翻页范围分开看。
 
 原型保留稳定对象身份，允许修改名称和删除位置、属性及关系，暂未开放对象销毁。替换或移除已有依赖、承载、默认分工和字段定义需要宿主从独立确认入口提交。用户输入、Wiki 和回执正文不作为可执行规则。查询不触发模型或设备调用。
 

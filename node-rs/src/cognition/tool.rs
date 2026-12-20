@@ -2,6 +2,7 @@
 //! install policies, ingest receipts, approve changes, or perform device actions.
 use super::{Answer, Batch, Context, Fault, Kernel, Outcome, Preview, Query, Stamp};
 use super::{Atlas, AtlasRequest, Comparison, Projection, Question, RankedLevel, Scene};
+use super::{PatternReport, PatternRequest};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -10,10 +11,18 @@ pub enum Request {
     Stamp,
     Levels,
     Project(Projection),
-    Simulate { batch: Batch, question: Question },
+    Simulate {
+        batch: Batch,
+        question: Question,
+    },
     Read(Query),
     Map(Query),
     Atlas(AtlasRequest),
+    Patterns(PatternRequest),
+    PatternsWithout {
+        request: PatternRequest,
+        relation: super::Id,
+    },
     Preview(Batch),
     Apply(Batch),
 }
@@ -27,6 +36,7 @@ pub enum Reply {
     },
     Scene(Box<Scene>),
     Atlas(Box<Atlas>),
+    Patterns(Box<PatternReport>),
     Comparison(Box<Comparison>),
     Answer(Box<Answer>),
     Mapped {
@@ -48,6 +58,10 @@ impl Kernel {
                 .map(|s| Reply::Comparison(Box::new(s))),
             Request::Read(q) => self.query(ctx, q).map(|a| Reply::Answer(Box::new(a))),
             Request::Atlas(q) => self.atlas(ctx, &q).map(|a| Reply::Atlas(Box::new(a))),
+            Request::Patterns(q) => self.patterns(ctx, &q).map(|r| Reply::Patterns(Box::new(r))),
+            Request::PatternsWithout { request, relation } => self
+                .patterns_without(ctx, &request, relation)
+                .map(|r| Reply::Patterns(Box::new(r))),
             Request::Map(q) => {
                 self.read_with_levels(ctx, q, true)
                     .map(|(view, levels)| Reply::Mapped {

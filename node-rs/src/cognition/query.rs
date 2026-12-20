@@ -1,15 +1,18 @@
 //! Scoped local RPC. Credentials, task identity and time come from the host.
 #[path = "atlas.rs"]
 mod atlas;
+#[path = "patterns.rs"]
+mod patterns;
 #[path = "projection.rs"]
 mod projection;
 use super::{
     Direction, Graph,
-    journal::{self, Event},
+    journal::{self, ConceptUse, Event, LookupPurpose},
     kernel::*,
     model::*,
 };
 pub use atlas::*;
+pub use patterns::*;
 pub use projection::*;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -101,6 +104,16 @@ pub enum Query {
     Resume {
         cursor: String,
         budget: Budget,
+    },
+    /// Bounded entity identities only, no induced graph or group memberships.
+    Centers {
+        at: Stamp,
+        after: Option<Reference>,
+        limit: usize,
+    },
+    Relation {
+        at: Stamp,
+        id: Id,
     },
     Details {
         object: Reference,
@@ -396,13 +409,28 @@ impl Kernel {
         self.cursors.retain(|_, state| {
             state.until > ctx.now && state.at.revision == view.answer.at.revision
         });
+        let question = matches!(
+            &request,
+            Query::Search { .. }
+                | Query::Filter { .. }
+                | Query::Route { .. }
+                | Query::Explore { .. }
+                | Query::Dependencies { .. }
+                | Query::Impact { .. }
+                | Query::MaintainedBy { .. }
+        );
+        let mut uses = vec![];
+        let mut partial = false;
         let pending = match request {
             Query::Filter {
                 at,
                 candidates,
                 conditions,
             } => {
-                view.filter(&at, &candidates, &conditions)?;
+                let mut witnesses = BTreeMap::new();
+                view.filter(&at, &candidates, &conditions, &mut witnesses)?;
+                partial = witnesses.len() > 128;
+                uses.extend(witnesses.into_values().take(128));
                 None
             }
             Query::Plane {
@@ -410,7 +438,7 @@ impl Kernel {
                 after,
                 limit,
             } => {
-                view.list(None, Some(&plane), after, limit)?;
+                view.list(Directory::Plane(&plane), after, limit)?;
                 None
             }
             Query::Route {
@@ -426,14 +454,33 @@ impl Kernel {
                 None
             }
             Query::Overview { after, limit } => {
-                view.list(None, None, after, limit)?;
+                view.list(Directory::Overview, after, limit)?;
                 None
             }
             Query::Search { term, after, limit } => {
                 if !label(&term) {
                     return Err(Fault::Invalid("term"));
                 }
-                view.list(Some(&term), None, after, limit)?;
+                view.list(Directory::Search(term.to_lowercase()), after, limit)?;
+                None
+            }
+            Query::Centers { at, after, limit } => {
+                if at != view.answer.at {
+                    return Err(Fault::Stale);
+                }
+                view.list(Directory::Centers, after, limit)?;
+                None
+            }
+            Query::Relation { at, id } => {
+                if at != view.answer.at {
+                    return Err(Fault::Stale);
+                }
+                let link = view.document(&Key::Link(id))?.ok_or(Fault::Denied)?;
+                for object in link.fact.objects() {
+                    view.answer.nodes.push(view.card(object)?);
+                }
+                view.answer.scanned = 1;
+                view.push(link);
                 None
             }
             Query::Details { object, wiki } => {
@@ -474,7 +521,14 @@ impl Kernel {
                     return Err(Fault::Invalid("steps"));
                 }
                 let root = walk.root.id;
-                view.answer.nodes.push(view.card(root)?);
+                let card = view.card(root)?;
+                if card.class == Class::Concept
+                    && walk.steps[0].direction == Direction::Incoming
+                    && walk.steps[0].kind == Some(Kind::ConceptOf)
+                {
+                    uses.push(ConceptUse::Members { concept: root });
+                }
+                view.answer.nodes.push(card);
                 let state = WalkState {
                     at: view.answer.at.clone(),
                     task: ctx.task.to_owned(),
@@ -519,6 +573,11 @@ impl Kernel {
             ctx,
             answer.at.revision,
             &Event::Lookup {
+                purpose: Some(if question {
+                    LookupPurpose::Question { uses, partial }
+                } else {
+                    LookupPurpose::Browse
+                }),
                 objects: answer
                     .nodes
                     .iter()
@@ -601,11 +660,17 @@ impl View<'_> {
     }
 }
 
+enum Directory<'a> {
+    Overview,
+    Plane(&'a Plane),
+    Search(String),
+    Centers,
+}
+
 impl View<'_> {
     fn list(
         &mut self,
-        term: Option<&str>,
-        plane: Option<&Plane>,
+        directory: Directory<'_>,
         after: Option<Reference>,
         limit: usize,
     ) -> Outcome<()> {
@@ -619,7 +684,6 @@ impl View<'_> {
             "SELECT owner,body FROM cognition_fact WHERE tag='object' AND owner>? ORDER BY owner",
         )?;
         let mut rows = stmt.query([after.map_or(-1, |r| i64::from(r.id))])?;
-        let search = term.map(str::to_lowercase);
         while let Some(row) = rows.next()? {
             let id = row.get(0)?;
             if !self.p.sees(id) {
@@ -636,7 +700,12 @@ impl View<'_> {
                 return Err(Fault::Conflict);
             };
             self.answer.scanned += 1;
-            let matched = if let Some(q) = &search {
+            let matched = if matches!(directory, Directory::Centers) {
+                if !matches!(class, Class::Entity(_)) {
+                    continue;
+                }
+                None
+            } else if let Directory::Search(q) = &directory {
                 let Some(hit) = std::iter::once(&name)
                     .chain(&aliases)
                     .find(|s| s.to_lowercase().contains(q))
@@ -644,7 +713,7 @@ impl View<'_> {
                     continue;
                 };
                 Some(hit.clone())
-            } else if let Some(projection) = plane {
+            } else if let Directory::Plane(projection) = directory {
                 let keep = match projection {
                     Plane::Entities => class != Class::Concept,
                     Plane::Concepts => class == Class::Concept,
@@ -683,11 +752,21 @@ impl View<'_> {
                     .and_then(|n| self.answer.reference(n.id));
                 break;
             }
-            let mut card = self.card(id)?;
-            card.matched = matched;
-            self.answer.nodes.push(card);
+            if matches!(directory, Directory::Centers) {
+                self.answer.nodes.push(Card {
+                    id,
+                    class,
+                    name,
+                    layers: vec![],
+                    matched: None,
+                });
+            } else {
+                let mut card = self.card(id)?;
+                card.matched = matched;
+                self.answer.nodes.push(card);
+            }
         }
-        if plane.is_some() {
+        if matches!(directory, Directory::Plane(_)) {
             let visible: BTreeSet<_> = self.answer.nodes.iter().map(|n| n.id).collect();
             let mut agreements = BTreeSet::new();
             for &id in &visible {
@@ -722,7 +801,7 @@ impl View<'_> {
                     }
                 }
             }
-        } else if term.is_none() {
+        } else if matches!(directory, Directory::Overview) {
             let visible: BTreeSet<_> = self.answer.nodes.iter().map(|n| n.id).collect();
             for &id in &visible {
                 for kind in [
@@ -771,7 +850,13 @@ impl View<'_> {
         Ok(field)
     }
 
-    fn filter(&mut self, at: &Stamp, candidates: &[Id], conditions: &[Condition]) -> Outcome<()> {
+    fn filter(
+        &mut self,
+        at: &Stamp,
+        candidates: &[Id],
+        conditions: &[Condition],
+        witnesses: &mut BTreeMap<(Id, String), ConceptUse>,
+    ) -> Outcome<()> {
         if at != &self.answer.at {
             return Err(Fault::Stale);
         }
@@ -801,10 +886,12 @@ impl View<'_> {
             }
             let card = self.card(id)?;
             self.answer.scanned += 1;
-            let mut owners = BTreeSet::from([id]);
+            let mut owners = BTreeMap::from([(id, None)]);
             for (concept, link) in self.links(id, Direction::Outgoing, Kind::ConceptOf)? {
                 self.bound(&link);
-                owners.insert(concept);
+                if let Fact::Link { id, .. } = link.fact {
+                    owners.insert(concept, Some(id));
+                }
             }
             let mut unknown = false;
             for condition in conditions {
@@ -813,8 +900,20 @@ impl View<'_> {
                     Some(doc) => self.reading(doc)?,
                     None => Field::default(),
                 };
-                for &owner in &owners {
+                for (&owner, &relation) in &owners {
                     if let Some(d) = self.document(&Key::Define(owner, key.clone()))? {
+                        if let Some(relation) = relation
+                            && witnesses.len() <= 128
+                        {
+                            witnesses.entry((owner, key.clone())).or_insert_with(|| {
+                                ConceptUse::Filter {
+                                    concept: owner,
+                                    field: key.clone(),
+                                    member: id,
+                                    relation,
+                                }
+                            });
+                        }
                         field.definitions.push(d);
                     }
                 }

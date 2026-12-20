@@ -1464,6 +1464,7 @@ fn feed(ids: std::ops::RangeInclusive<Id>, sequence: i64) -> Inventory {
             kind: "device".into(),
             name: format!("Tokyo {id}"),
             collections: vec!["overseas".into()],
+            categories: Some(vec!["Rental".into()]),
             properties: vec![Property {
                 field: "cost".into(),
                 definition: Definition {
@@ -2312,3 +2313,6 @@ fn atlas_preserves_isolates_scope_and_version_across_pages() {
     assert!(!later.arcs.contains(&(31, 20, 101)));
     assert_eq!(later.until, 1000);
 }
+
+#[path = "pattern_scenarios.rs"]
+mod pattern_scenarios;

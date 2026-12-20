@@ -74,7 +74,8 @@ function conceptPlan(parent,state,cb){
   const entities=view.nodes.filter(n=>ids.has(n.id));
   if(!concepts.length){
     const empty=el("div","empty",icon("Network"),el("h2","","当前范围没有概念"),
-      el("p","","增加关系深度，或查找一个已登记的概念。"),button("查找概念","Search",cb.findConcept));
+      el("p","","可以先从实体的直接关系中找出重复出现的结构。"),
+      button("从直接关系发现共性","GitMerge",()=>cb.discover()),button("查找概念","Search",cb.findConcept));
     return empty;
   }
   const compact=parent.clientWidth<620;

@@ -77,7 +77,10 @@ impl Kernel {
             &tx,
             ctx,
             scene.view.at.revision,
-            &Event::Lookup { objects: read },
+            &Event::Lookup {
+                objects: read,
+                purpose: Some(journal::LookupPurpose::Browse),
+            },
         )?;
         tx.commit()?;
         Ok(scene)

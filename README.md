@@ -11,7 +11,7 @@
 
 > **早期项目。** 设备互联已有[公开试用包](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12)，容量和项目版本读取已有独立试点。第二层认知内核已有[本地工作区与交接说明](docs/delivery/cognition-handoff.md)，支持增量建图、双网联查和[本机模型整理试验](docs/delivery/results.md#双网工作区与本机治理)。用户展示与交互页的开发版使用本机数据，尚未连接生产设备。
 
-**查看双网工作区** · [平面全景](docs/frontend/figures/cognition-atlas-2026-12-20.jpg) → [分层全景](docs/frontend/figures/cognition-atlas-spatial-2026-12-20.jpg) → [三维局部动图](docs/frontend/figures/cognition-studio-motion-2026-12-20.gif) → [二维抽象网](docs/frontend/figures/cognition-abstract-2026-12-20.jpg) · [操作说明](docs/frontend/resource-graph.md#从全景进入局部)
+**查看双网工作区** · [平面全景](docs/frontend/figures/cognition-atlas-2026-12-20.jpg) → [分层全景](docs/frontend/figures/cognition-atlas-spatial-2026-12-20.jpg) → [三维局部动图](docs/frontend/figures/cognition-studio-motion-2026-12-20.gif) → [二维抽象网](docs/frontend/figures/cognition-abstract-2026-12-20.jpg) → [发现共性](docs/frontend/figures/cognition-patterns-2026-12-21.jpg) · [操作说明](docs/frontend/resource-graph.md#从全景进入局部)
 
 ## 我们想做成什么样
 
@@ -143,11 +143,14 @@
 | 分布式网络 | [Mac 与 Linux 公网直连、重启、升级与回退](docs/delivery/results.md#2026-12-17-rust-两台实体设备的限时直连)。隔离网已验证[多管理机换届、并发续期和离线追赶](docs/delivery/results.md#自动续期与多管理机隔离回归) | 独立故障域换角色、完整续期周期和[正式网冷启动](docs/delivery/results.md#额外一次冷启动窗口) |
 | 退出与隔离 | [换机期间持续读取](docs/delivery/results.md#换机期间的连续读取)、[Linux 崩溃恢复和两平台旧会话](docs/delivery/results.md#崩溃恢复和已建连接)、[退役决定与回执](docs/delivery/results.md#2026-12-17-退役回执与无工具链安装)和[固定样本交接](docs/delivery/results.md#第三阶段逐台退出和任务交接)均有隔离证据 | 公网退役决定自动送达，签名需补验。后续回执修正待跨机复测。正式设备撤权、旧地址消失和任意应用长连接仍需分别验证 |
 | 项目、资源和 Agent | 独立部署已支持[按容量选机](docs/delivery/mvp.md#本轮已扩展的只读范围)和[查询已登记项目的版本](docs/architecture/access.md#已登记项目的版本读取) | 资源概览、通用构建和多用户隔离仍在规划 |
-| 认知引擎 | [本地内核](docs/delivery/results.md#认知内核本地原型)已验证双网、受控查询、改图复核和两种索引。[最新回放](docs/delivery/results.md#全景与分层三维回放)覆盖分层全景、三维局部、查询投影与大图分页 | [新助手选择副本](docs/delivery/cognition-handoff.md#建议的下一次验证)、真实登记、目标端独立验权和正式页面联调仍需隔离验证 |
+| 认知引擎 | [本地内核](docs/delivery/results.md#认知内核本地原型)已验证双网、受控查询、改图复核和两种索引。[全景回放](docs/delivery/results.md#全景与分层三维回放)覆盖分层全景、三维局部、查询投影与大图分页。[抽象网回放](docs/delivery/results.md#局部图模式与使用统计回放)覆盖一跳共性、只读推演和两种概念用途 | [新助手选择副本](docs/delivery/cognition-handoff.md#建议的下一次验证)、真实登记、目标端独立验权和正式页面联调仍需隔离验证 |
 
 ### 接下来做什么
 
-先验证[新助手能否选对一次读取](docs/product/roadmap.md#下一步建议--让新助手选对一次读取)，按[资源管理试点](docs/delivery/mvp.md#资源管理首个试点)和[验收标准](docs/delivery/acceptance.md#资源管理试点验收)推进。互联层的冷启动、撤权和跨机验证继续按[网络专项](docs/network/maintenance.md)跟踪。正式网未切换，现有试验不能代替[切换与回退验收](docs/delivery/acceptance.md#多管理机正式切换)。
+- **接入前台 Agent。** 先用[两份独立登记](docs/delivery/cognition-handoff.md#前台-agent-只读接入)让新助手回答「迁移归档库要找哪些项目核对」。用[同一问题](docs/delivery/acceptance.md#陌生项目的助手对照)比较只看登记、加一跳结构、再加治理解释的结果。
+- **抽象网。** 按[本机复验](docs/delivery/cognition-handoff.md#接手抽象网)打开 `?view=patterns`，从[订单库和素材库](docs/frontend/resource-graph.md#从抽象网发现共性)看程序怎样找到共性。对照[认知演化图](docs/architecture/resource-model.md#认知怎样生长和精简)，按[实际帮助](docs/product/roadmap.md#抽象网的下一步)决定哪些说明值得保留。
+- **资源调用。** 验证[新助手能否选对一次读取](docs/product/roadmap.md#下一步建议--让新助手选对一次读取)，按[资源管理试点](docs/delivery/mvp.md#资源管理首个试点)和[验收标准](docs/delivery/acceptance.md#资源管理试点验收)推进。
+- **互联层。** 冷启动、撤权和跨机验证继续按[网络专项](docs/network/maintenance.md)跟踪。正式网未切换，现有试验不能代替[切换与回退验收](docs/delivery/acceptance.md#多管理机正式切换)。
 
 ## 项目文档
 
@@ -155,7 +158,7 @@
 
 | 要做的事 | 推荐阅读顺序 |
 | --- | --- |
-| 从其他窗口接手认知内核 | [交接提示词](docs/delivery/cognition-handoff.md#新窗口提示词) → [启动工作区](docs/delivery/cognition-handoff.md#启动双网工作区) → [验收方法](docs/delivery/acceptance.md#双网工作区回放) → [实测结果](docs/delivery/results.md#全景与分层三维回放) |
+| 从其他窗口接手认知内核 | [交接提示词](docs/delivery/cognition-handoff.md#新窗口提示词) → [前台 Agent 接入](docs/delivery/cognition-handoff.md#前台-agent-只读接入) → [启动工作区](docs/delivery/cognition-handoff.md#启动双网工作区) → [验收方法](docs/delivery/acceptance.md#双网工作区回放) → [实测结果](docs/delivery/results.md#局部图模式与使用统计回放) |
 | 理解产品与目标 | [项目愿景与工程原则](docs/product/vision.md) → [一人公司与团队](docs/product/company-operations.md) → [开发路线](docs/product/roadmap.md) |
 | 接入自己的 AI | [身份与授权](docs/architecture/system.md#外部-agent-从哪里接入) → [首次接入和按层展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度) → [影响判断对照](docs/delivery/acceptance.md#从上下文到影响判断) |
 | 接手资源层 | [总架构](docs/architecture/system.md) → [资源建模与治理](docs/architecture/resource-model.md) → [调用与授权实现](docs/architecture/access.md) |
