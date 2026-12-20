@@ -65,5 +65,6 @@ pub mod controller;
 pub mod support;
 pub use network::interface;
 pub mod answers;
+pub mod cognition;
 pub mod maintenance;
 pub mod operator;
