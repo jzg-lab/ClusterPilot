@@ -149,7 +149,9 @@ export function inspector(state,tab,cb){
     }else if(selected.class==="concept"&&definitions(state).length){
       buttons.push(button("筛选实例","SlidersHorizontal",()=>filterForm(state,cb.run)));
     }else if(selected.class.entity==="project"){
-      buttons.push(button("查看部署","Server",()=>cb.run({kind:"dependencies",root:selected.id})));
+      buttons.push(button(state.sample.pilot?"查看依赖":"查看部署","Server",()=>cb.run({kind:"dependencies",root:selected.id})));
+    }else if(state.sample.pilot&&selected.class.entity==="replica"){
+      buttons.push(button("选中这份副本","GitBranch",()=>cb.taskFor(selected.id)));
     }
   }else if(selected.id!==query.spec.root||tab!=="results"){
     buttons.push(button("从此查询","Waypoints",cb.ask),button("打开对象","ArrowUpRight",()=>cb.visit(selected)));

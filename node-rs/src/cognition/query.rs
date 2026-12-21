@@ -91,6 +91,14 @@ pub enum Query {
         after: Option<Reference>,
         limit: usize,
     },
+    /// Match a whole display name or alias within one class. An unfinished
+    /// page cannot establish uniqueness. This does not authorize use.
+    ResolveName {
+        term: String,
+        class: Class,
+        after: Option<Reference>,
+        limit: usize,
+    },
     Explore {
         walk: Walk,
         budget: Budget,
@@ -101,6 +109,17 @@ pub enum Query {
         via: Hop,
         budget: Budget,
     },
+    /// A directed dependency check with two known, distinct endpoints.
+    /// Reverse search changes the starting side, never the claimed direction.
+    DependencyRoute {
+        from: Reference,
+        to: Reference,
+        #[serde(default)]
+        reverse: bool,
+        budget: Budget,
+    },
+    /// Continue a truncated Explore or Dependencies query. Merge the new
+    /// cards and links into the earlier pages of the same task and stamp.
     Resume {
         cursor: String,
         budget: Budget,
@@ -253,11 +272,18 @@ impl Answer {
     }
 }
 
-pub(super) struct WalkState {
+pub(super) struct Continuation {
     at: Stamp,
     task: String,
     from: i64,
     until: i64,
+    traversal: Traversal,
+}
+enum Traversal {
+    Walk(WalkState),
+    Dependencies(FollowState),
+}
+struct WalkState {
     steps: Vec<Hop>,
     repeat: bool,
     // Path state is (identity, next step). A later role can legitimately
@@ -267,6 +293,36 @@ pub(super) struct WalkState {
     shown: HashSet<Id>,
     skip: usize,
 }
+struct FollowState {
+    direction: Direction,
+    queue: VecDeque<Id>,
+    // A shared project query reverses from all discovered resources, in
+    // discovery order, only after finishing the outgoing traversal.
+    pivots: Option<VecDeque<Id>>,
+    // Remember a vertex's discovery phase, not every link on every page.
+    discovered: HashMap<Id, Direction>,
+    kind: usize,
+    skip: usize,
+}
+impl FollowState {
+    fn new(id: Id, direction: Direction, reverse: bool) -> Self {
+        Self {
+            direction,
+            queue: VecDeque::from([id]),
+            pivots: reverse.then(VecDeque::new),
+            discovered: HashMap::from([(id, direction)]),
+            kind: 0,
+            skip: 0,
+        }
+    }
+}
+const DEPENDENCY_KINDS: [Kind; 3] = [Kind::Requires, Kind::HostedOn, Kind::HasCopy];
+
+enum RoutePlan {
+    Via(Hop),
+    Dependencies { reverse: bool },
+}
+
 struct View<'a> {
     db: &'a Connection,
     graph: &'a Graph,
@@ -412,8 +468,10 @@ impl Kernel {
         let question = matches!(
             &request,
             Query::Search { .. }
+                | Query::ResolveName { .. }
                 | Query::Filter { .. }
                 | Query::Route { .. }
+                | Query::DependencyRoute { .. }
                 | Query::Explore { .. }
                 | Query::Dependencies { .. }
                 | Query::Impact { .. }
@@ -450,7 +508,22 @@ impl Kernel {
                 budget.check()?;
                 view.check(&from)?;
                 view.check(&to)?;
-                view.route(from.id, to.id, via, budget)?;
+                view.route(from.id, to.id, RoutePlan::Via(via), budget)?;
+                None
+            }
+            Query::DependencyRoute {
+                from,
+                to,
+                reverse,
+                budget,
+            } => {
+                budget.check()?;
+                view.check(&from)?;
+                view.check(&to)?;
+                if from.id == to.id {
+                    return Err(Fault::Invalid("distinct dependency endpoints"));
+                }
+                view.route(from.id, to.id, RoutePlan::Dependencies { reverse }, budget)?;
                 None
             }
             Query::Overview { after, limit } => {
@@ -461,7 +534,23 @@ impl Kernel {
                 if !label(&term) {
                     return Err(Fault::Invalid("term"));
                 }
-                view.list(Directory::Search(term.to_lowercase()), after, limit)?;
+                view.list(Directory::Search(term.to_lowercase(), None), after, limit)?;
+                None
+            }
+            Query::ResolveName {
+                term,
+                class,
+                after,
+                limit,
+            } => {
+                if !label(&term) || matches!(&class,Class::Entity(name) if !label(name)) {
+                    return Err(Fault::Invalid("name or class"));
+                }
+                view.list(
+                    Directory::Search(term.to_lowercase(), Some(&class)),
+                    after,
+                    limit,
+                )?;
                 None
             }
             Query::Centers { at, after, limit } => {
@@ -511,8 +600,16 @@ impl Kernel {
             } => {
                 view.check(&object)?;
                 budget.check()?;
-                view.dependencies(object.id, budget, shared)?;
-                None
+                let root = view.card(object.id)?;
+                let project = matches!(&root.class, Class::Entity(kind) if kind == "project");
+                view.answer.nodes.push(root);
+                let direction = if shared && !project {
+                    Direction::Incoming
+                } else {
+                    Direction::Outgoing
+                };
+                let state = FollowState::new(object.id, direction, shared && project);
+                view.advance(Traversal::Dependencies(state), budget)?
             }
             Query::Explore { walk, budget } => {
                 budget.check()?;
@@ -530,10 +627,6 @@ impl Kernel {
                 }
                 view.answer.nodes.push(card);
                 let state = WalkState {
-                    at: view.answer.at.clone(),
-                    task: ctx.task.to_owned(),
-                    from: ctx.now,
-                    until: view.answer.until,
                     steps: walk.steps,
                     repeat: walk.repeat,
                     queue: VecDeque::from([(root, 0)]),
@@ -541,7 +634,7 @@ impl Kernel {
                     shown: HashSet::from([root]),
                     skip: 0,
                 };
-                view.walk(state, budget)?
+                view.advance(Traversal::Walk(state), budget)?
             }
             Query::Resume { cursor, budget } => {
                 budget.check()?;
@@ -553,7 +646,8 @@ impl Kernel {
                     return Err(Fault::Stale);
                 }
                 view.answer.until = current.until;
-                view.walk(self.cursors.remove(&cursor).ok_or(Fault::Stale)?, budget)?
+                let state = self.cursors.remove(&cursor).ok_or(Fault::Stale)?;
+                view.advance(state.traversal, budget)?
             }
         };
         let levels = if project {
@@ -587,7 +681,14 @@ impl Kernel {
             },
         )?;
         tx.commit()?;
-        if let Some(state) = pending {
+        if let Some(traversal) = pending {
+            let state = Continuation {
+                at: answer.at.clone(),
+                task: ctx.task.to_owned(),
+                from: ctx.now,
+                until: answer.until,
+                traversal,
+            };
             let id = crate::support::nonce().map_err(|_| Fault::Invalid("continuation"))?;
             if self.cursors.len() >= 64 {
                 let oldest = self
@@ -607,7 +708,14 @@ impl Kernel {
 }
 
 impl View<'_> {
-    fn walk(&mut self, mut state: WalkState, budget: Budget) -> Outcome<Option<WalkState>> {
+    fn advance(&mut self, mut traversal: Traversal, budget: Budget) -> Outcome<Option<Traversal>> {
+        match &mut traversal {
+            Traversal::Walk(state) => self.walk(state, budget)?,
+            Traversal::Dependencies(state) => self.follow(state, &DEPENDENCY_KINDS, budget)?,
+        }
+        Ok(self.answer.truncated.then_some(traversal))
+    }
+    fn walk(&mut self, state: &mut WalkState, budget: Budget) -> Outcome<()> {
         while let Some(&(node, phase)) = state.queue.front() {
             let step = &state.steps[phase];
             let next = if phase + 1 == state.steps.len() {
@@ -632,9 +740,7 @@ impl View<'_> {
                 }
                 if self.answer.scanned >= budget.scans || self.answer.facts.len() >= budget.output {
                     self.answer.truncated = true;
-                    state.from = self.answer.as_of;
-                    state.until = self.answer.until;
-                    return Ok(Some(state));
+                    return Ok(());
                 }
                 state.skip += 1;
                 self.answer.scanned += 1;
@@ -656,14 +762,15 @@ impl View<'_> {
                 state.skip = 0;
             }
         }
-        Ok(None)
+        Ok(())
     }
 }
 
 enum Directory<'a> {
     Overview,
     Plane(&'a Plane),
-    Search(String),
+    // With a requested class, only exact matches qualify.
+    Search(String, Option<&'a Class>),
     Centers,
 }
 
@@ -705,11 +812,24 @@ impl View<'_> {
                     continue;
                 }
                 None
-            } else if let Directory::Search(q) = &directory {
-                let Some(hit) = std::iter::once(&name)
-                    .chain(&aliases)
-                    .find(|s| s.to_lowercase().contains(q))
-                else {
+            } else if let Directory::Search(q, exact) = &directory {
+                if exact.is_some_and(|requested| requested != &class) {
+                    continue;
+                }
+                // Preserve one witness per object. A substring of the
+                // display name must not mask a later exact alias.
+                let mut hit = None;
+                for label in std::iter::once(&name).chain(&aliases) {
+                    let normalized = label.to_lowercase();
+                    if normalized == *q {
+                        hit = Some(label);
+                        break;
+                    }
+                    if exact.is_none() && hit.is_none() && normalized.contains(q) {
+                        hit = Some(label);
+                    }
+                }
+                let Some(hit) = hit else {
                     continue;
                 };
                 Some(hit.clone())
@@ -1109,98 +1229,70 @@ impl View<'_> {
         Ok(())
     }
 
-    fn dependencies(&mut self, id: Id, budget: Budget, shared: bool) -> Outcome<()> {
-        let root = self.card(id)?;
-        let project = matches!(&root.class, Class::Entity(kind) if kind == "project");
-        self.answer.nodes.push(root);
-        let kinds = [Kind::Requires, Kind::HostedOn, Kind::HasCopy];
-        if !shared || project {
-            self.follow(vec![id], Direction::Outgoing, &kinds, budget)?;
-        }
-        if shared && !self.answer.truncated {
-            // From a project the pivots are its own resources. Starting at a
-            // resource only checks consumers of that specific identity.
-            let pivots = self
-                .answer
-                .nodes
-                .iter()
-                .filter(|n| !project || n.id != id)
-                .map(|n| n.id)
-                .collect();
-            self.follow(pivots, Direction::Incoming, &kinds, budget)?;
-        }
-        Ok(())
-    }
-
-    fn follow(
-        &mut self,
-        roots: Vec<Id>,
-        direction: Direction,
-        kinds: &[Kind],
-        budget: Budget,
-    ) -> Outcome<()> {
-        let mut queue = VecDeque::from(roots);
-        let mut seen: HashSet<_> = self.answer.nodes.iter().map(|n| n.id).collect();
-        let mut sent: HashSet<_> = self
-            .answer
-            .facts
-            .iter()
-            .filter_map(|d| match d.fact {
-                Fact::Link { id, .. } => Some(id),
-                _ => None,
-            })
-            .collect();
-        'scan: while let Some(node) = queue.pop_front() {
-            for kind in kinds {
-                let mut skip = 0;
-                loop {
-                    // Budget only visible facts. A page of hidden entries
-                    // must not turn into hundreds of single-item reads.
-                    let take = 256;
-                    let row = self
-                        .graph
-                        .window(node, direction, Some(kind.code()), skip, take)?
-                        .ok_or(Fault::Conflict)?;
-                    for edge in row.iter() {
-                        if !self.active(edge, Some(kind)) {
-                            continue;
-                        }
-                        if self.answer.scanned == budget.scans {
-                            self.answer.truncated = true;
-                            break 'scan;
-                        }
-                        if !sent.insert(edge.relation) {
-                            self.answer.scanned += 1;
-                            continue;
-                        }
-                        if self.answer.facts.len() == budget.output {
-                            self.answer.truncated = true;
-                            break 'scan;
-                        }
-                        self.answer.scanned += 1;
-                        if seen.insert(edge.node) {
-                            self.answer.nodes.push(self.card(edge.node)?);
-                            queue.push_back(edge.node);
-                        }
-                        let doc = self
-                            .document(&Key::Link(edge.relation))?
-                            .ok_or(Fault::Conflict)?;
-                        self.push(doc);
+    fn follow(&mut self, state: &mut FollowState, kinds: &[Kind], budget: Budget) -> Outcome<()> {
+        loop {
+            let Some(&node) = state.queue.front() else {
+                let Some(pivots) = state.pivots.take() else {
+                    return Ok(());
+                };
+                state.direction = Direction::Incoming;
+                state.queue = pivots;
+                continue;
+            };
+            let kind = &kinds[state.kind];
+            let row = self
+                .graph
+                .window(node, state.direction, Some(kind.code()), state.skip, 256)?
+                .ok_or(Fault::Conflict)?;
+            for edge in row.iter() {
+                if !self.active(edge, Some(kind)) {
+                    state.skip += 1;
+                    continue;
+                }
+                // We finish every outgoing row before reversing. An incoming
+                // link from one of those sources was therefore already sent.
+                // Each row runs once per direction, including parallel links.
+                let discovered = state.discovered.get(&edge.node);
+                let duplicate = state.direction == Direction::Incoming
+                    && discovered == Some(&Direction::Outgoing);
+                if self.answer.scanned == budget.scans
+                    || (!duplicate && self.answer.facts.len() == budget.output)
+                {
+                    self.answer.truncated = true;
+                    return Ok(());
+                }
+                state.skip += 1;
+                self.answer.scanned += 1;
+                if duplicate {
+                    continue;
+                }
+                if discovered.is_none() {
+                    state.discovered.insert(edge.node, state.direction);
+                    self.answer.nodes.push(self.card(edge.node)?);
+                    state.queue.push_back(edge.node);
+                    if let Some(pivots) = &mut state.pivots {
+                        pivots.push_back(edge.node);
                     }
-                    if row.len() < take {
-                        break;
-                    }
-                    skip += row.len();
+                }
+                let doc = self
+                    .document(&Key::Link(edge.relation))?
+                    .ok_or(Fault::Conflict)?;
+                self.push(doc);
+            }
+            if row.len() < 256 {
+                state.skip = 0;
+                state.kind += 1;
+                if state.kind == kinds.len() {
+                    state.queue.pop_front();
+                    state.kind = 0;
                 }
             }
         }
-        Ok(())
     }
     fn impact(&mut self, id: Id, budget: Budget) -> Outcome<()> {
         self.answer.nodes.push(self.card(id)?);
         self.follow(
-            vec![id],
-            Direction::Incoming,
+            &mut FollowState::new(id, Direction::Incoming, false),
             &[Kind::Requires, Kind::HostedOn],
             budget,
         )?;
@@ -1286,28 +1378,34 @@ impl View<'_> {
 
     // The shortest path is computed over the authorized graph. Only decode
     // documents for the requested prefix and suffix, not every visited edge.
-    fn route(&mut self, from: Id, to: Id, via: Hop, budget: Budget) -> Outcome<()> {
-        let mut queue = VecDeque::from([from]);
-        let mut parent = HashMap::from([(from, (from, 0))]);
+    fn route(&mut self, from: Id, to: Id, plan: RoutePlan, budget: Budget) -> Outcome<()> {
+        let reverse = matches!(plan, RoutePlan::Dependencies { reverse: true });
+        let (start, goal) = if reverse { (to, from) } else { (from, to) };
+        let (direction, kind) = match &plan {
+            RoutePlan::Via(via) => (via.direction, via.kind.as_ref()),
+            RoutePlan::Dependencies { reverse: true } => (Direction::Incoming, None),
+            RoutePlan::Dependencies { reverse: false } => (Direction::Outgoing, None),
+        };
+        let mut queue = VecDeque::from([start]);
+        let mut parent = HashMap::from([(start, (start, 0))]);
         self.answer.nodes.push(self.card(from)?);
         'search: while let Some(node) = queue.pop_front() {
-            if node == to {
+            if node == goal {
                 break;
             }
             let mut offset = 0;
             loop {
                 let row = self
                     .graph
-                    .window(
-                        node,
-                        via.direction,
-                        via.kind.as_ref().map(Kind::code),
-                        offset,
-                        256,
-                    )?
+                    .window(node, direction, kind.map(Kind::code), offset, 256)?
                     .ok_or(Fault::Conflict)?;
                 for edge in row.iter() {
-                    if !self.active(edge, via.kind.as_ref()) {
+                    if matches!(plan, RoutePlan::Dependencies { .. })
+                        && !DEPENDENCY_KINDS.iter().any(|k| k.code() == edge.kind)
+                    {
+                        continue;
+                    }
+                    if !self.active(edge, kind) {
                         continue;
                     }
                     if self.answer.scanned == budget.scans {
@@ -1319,7 +1417,7 @@ impl View<'_> {
                     if let std::collections::hash_map::Entry::Vacant(slot) = parent.entry(edge.node)
                     {
                         slot.insert((node, edge.relation));
-                        if edge.node == to {
+                        if edge.node == goal {
                             break 'search;
                         }
                         queue.push_back(edge.node);
@@ -1331,21 +1429,27 @@ impl View<'_> {
                 offset += row.len();
             }
         }
-        if !parent.contains_key(&to) {
+        if !parent.contains_key(&goal) {
             self.answer.decision = Some(Decision::NoPathInScope);
             return Ok(());
         }
         let mut route = vec![];
-        let mut at = to;
-        while at != from {
+        let mut at = goal;
+        while at != start {
             let (prev, relation) = parent[&at];
             if let Some((Some(t), _)) = self.guards.get(&relation) {
                 self.answer.until = self.answer.until.min(*t);
             }
-            route.push((prev, relation, at));
+            route.push(if reverse {
+                (at, relation, prev)
+            } else {
+                (prev, relation, at)
+            });
             at = prev;
         }
-        route.reverse();
+        if !reverse {
+            route.reverse();
+        }
         let omitted = route.len().saturating_sub(budget.output);
         let start = budget.output.div_ceil(2);
         let mut shown = HashSet::from([from]);

@@ -90,6 +90,202 @@ fn setup(path: impl AsRef<std::path::Path>) -> Kernel {
     put(&mut k, &context("base"), seed()).unwrap();
     k
 }
+
+#[test]
+fn only_the_host_can_close_and_review_a_recorded_task() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("task.sqlite");
+    let mut k = setup(&file);
+    let guest = Context {
+        subject: "guest",
+        task: "first",
+        now: 101,
+    };
+    let reviewer = Context {
+        subject: "editor",
+        ..guest.clone()
+    };
+    k.install(&Policy::reader("guest", 1, 1, 102, [1])).unwrap();
+    k.begin_task(&guest).unwrap();
+    assert!(matches!(k.begin_task(&guest), Err(Fault::Conflict)));
+    k.trace_tool(&guest, "overview", json!({"nodes":1}))
+        .unwrap();
+    assert!(matches!(
+        k.trace_tool(&reviewer, "overview", json!({})),
+        Err(Fault::Denied)
+    ));
+    assert!(matches!(k.recent_tasks(&guest, 1), Err(Fault::Denied)));
+    assert!(matches!(
+        k.end_task(&guest, TaskState::Completed),
+        Err(Fault::Denied)
+    ));
+    assert!(matches!(k.review_task(&reviewer), Err(Fault::Conflict)));
+    let later = Context {
+        now: 102,
+        ..reviewer
+    };
+    k.end_task(&later, TaskState::Interrupted).unwrap();
+    assert!(matches!(
+        k.end_task(&later, TaskState::Completed),
+        Err(Fault::Conflict)
+    ));
+    assert!(matches!(
+        k.trace_tool(&guest, "overview", json!({})),
+        Err(Fault::Denied)
+    ));
+    drop(k);
+    let mut k = Kernel::open(&file).unwrap();
+    assert!(k.review_task(&later).unwrap().corrected.is_empty());
+    let row = k.task_entry(&later).unwrap();
+    assert_eq!(row.state, TaskState::Interrupted);
+    assert_eq!(row.last_tool.as_deref(), Some("overview"));
+    assert_eq!(row.actor, "guest");
+    assert_eq!(k.journal(&later).unwrap().actions.len(), 1);
+}
+
+#[test]
+fn only_one_reply_can_follow_a_completed_task_from_the_same_subject() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("delivery.sqlite");
+    let mut k = setup(&file);
+    k.install(&Policy::reader("guest", 1, 1, 110, [1])).unwrap();
+    let done = context("done");
+    let guest = Context {
+        subject: "guest",
+        ..done.clone()
+    };
+    let reply =
+        |k: &Kernel, c: &Context<'_>| k.trace_delivery(c, "项目登记已核对".into(), 2, Some(523));
+    k.begin_task(&guest).unwrap();
+    assert!(matches!(reply(&k, &guest), Err(Fault::Denied)));
+    k.trace_tool(&guest, "overview", json!({"nodes":1}))
+        .unwrap();
+    k.end_task(&done, TaskState::Completed).unwrap();
+    k.review_task(&done).unwrap();
+    assert!(matches!(reply(&k, &done), Err(Fault::Denied)));
+    reply(&k, &guest).unwrap();
+    drop(k);
+    let k = Kernel::open(&file).unwrap();
+    assert!(matches!(reply(&k, &guest), Err(Fault::Denied)));
+    let trail = k.journal(&done).unwrap();
+    assert_eq!(trail.actions.len(), 2);
+    assert!(
+        matches!(&trail.actions[1].event, Event::Delivery { turns: 2, tokens: Some(523), text } if text == "项目登记已核对")
+    );
+    let other = Context {
+        task: "stopped",
+        ..guest
+    };
+    k.begin_task(&other).unwrap();
+    k.end_task(&context("stopped"), TaskState::Interrupted)
+        .unwrap();
+    assert!(matches!(reply(&k, &other), Err(Fault::Denied)));
+}
+
+#[test]
+fn reserved_new_relation_is_exact_and_bound_to_the_policy_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut k = setup(dir.path().join("reservation.sqlite"));
+    let mut p = Policy::reader("writer", 1, 1, 200, [1, 30]);
+    p.relations = Some([55].into());
+    p.write = true;
+    p.editable = Some([Key::Link(55)].into());
+    let c = Context {
+        subject: "writer",
+        task: "builder",
+        now: 101,
+    };
+    let f = Fact::link(55, 30, Kind::Builds, 1);
+    k.install(&p).unwrap();
+    assert!(matches!(
+        put(&mut k, &c, vec![f.clone()]),
+        Err(Fault::Denied)
+    ));
+    k.reserve_link(&c, &f).unwrap();
+    for bad in [
+        Fact::link(55, 1, Kind::Builds, 30),
+        Fact::link(55, 30, Kind::Relay, 1),
+        Fact::link(56, 30, Kind::Builds, 1),
+    ] {
+        assert!(matches!(put(&mut k, &c, vec![bad]), Err(Fault::Denied)));
+    }
+    p.version = 2;
+    k.install(&p).unwrap();
+    assert!(matches!(
+        put(&mut k, &c, vec![f.clone()]),
+        Err(Fault::Denied)
+    ));
+    k.reserve_link(&c, &f).unwrap();
+    put(&mut k, &c, vec![f]).unwrap();
+    let b = Batch {
+        at: k.stamp(&c).unwrap(),
+        changes: vec![Edit::Remove(Key::Link(55))],
+        evidence: "remove".into(),
+    };
+    assert!(matches!(k.apply(&c, &b), Err(Fault::Denied)));
+}
+
+#[test]
+fn current_registry_gap_cannot_be_filled_with_a_cached_negative_observation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut k = setup(dir.path().join("review.sqlite"));
+    k.install(&host("reviewer")).unwrap();
+    let c = context("disputed");
+    let r = Context {
+        subject: "reviewer",
+        ..c.clone()
+    };
+    let key = Key::Link(55);
+    let negative = Observation {
+        record: Edit::Remove(key.clone()),
+        source: "registry".into(),
+        observed: 100,
+        until: 160,
+    };
+    k.observe(&negative, 100).unwrap();
+    k.begin_task(&c).unwrap();
+    put(&mut k, &c, vec![Fact::link(55, 30, Kind::Builds, 1)]).unwrap();
+    k.end_task(&r, TaskState::Completed).unwrap();
+    let unknown = k.review_current(&r, &Default::default()).unwrap();
+    assert!(unknown.corrected.is_empty());
+    assert_eq!(unknown.review.findings[0].verdict, Verdict::MissingEvidence);
+    assert_eq!(k.pending_change(&r, &key).unwrap(), Some(c.task.into()));
+    let at = unknown.review.at;
+    k.note_pending(&r, &key, &at, "verify independently")
+        .unwrap();
+    k.note_pending(&r, &key, &at, "ignored duplicate").unwrap();
+    assert_eq!(
+        k.review_note(&r, &key).unwrap().as_deref(),
+        Some("verify independently")
+    );
+    assert_eq!(k.decisions(&r, 10).unwrap().len(), 1);
+    let later = Context {
+        now: 101,
+        ..r.clone()
+    };
+    k.observe(
+        &Observation {
+            observed: 101,
+            ..negative
+        },
+        101,
+    )
+    .unwrap();
+    let keys = [key.clone()].into();
+    let fixed = k.review_current(&later, &keys).unwrap();
+    assert_eq!(fixed.corrected, vec![key.clone()]);
+    assert_eq!(
+        k.review_current(&later, &keys).unwrap().corrected,
+        fixed.corrected
+    );
+    assert!(k.review_note(&later, &key).unwrap().is_none());
+    assert!(matches!(
+        k.note_pending(&later, &key, &at, "late advice"),
+        Err(Fault::Stale)
+    ));
+    assert_eq!(k.journal(&later).unwrap().operations.len(), 2);
+    assert_eq!(k.pending_change(&later, &key).unwrap(), None);
+}
 fn walk(
     k: &Kernel,
     ctx: &Context<'_>,
@@ -119,6 +315,118 @@ fn walk(
 fn ids(a: &Answer) -> Vec<Id> {
     a.nodes.iter().map(|n| n.id).collect()
 }
+
+#[test]
+fn search_preserves_exact_alias_evidence_without_hiding_other_candidates() {
+    let mut k = setup(":memory:");
+    let c = context("names");
+    let mut target = Fact::object(41, Class::Entity("database".into()), "S210");
+    if let Fact::Object { aliases, .. } = &mut target {
+        *aliases = vec!["s21-archive".into(), "S21".into()];
+    }
+    put(
+        &mut k,
+        &c,
+        vec![
+            target,
+            Fact::object(42, Class::Entity("database".into()), "s21"),
+            Fact::object(43, Class::Entity("database".into()), "s21-backup"),
+            Fact::object(44, Class::Entity("service".into()), "S21"),
+            Fact::object(45, Class::Concept, "s21"),
+        ],
+    )
+    .unwrap();
+    let search = |after| Query::Search {
+        term: "s21".into(),
+        after,
+        limit: 1,
+    };
+    let a = k.query(&c, search(None)).unwrap();
+    assert_eq!(ids(&a), [41]);
+    assert_eq!(a.nodes[0].matched.as_deref(), Some("S21"));
+    assert!(a.truncated && a.after.is_some());
+    let b = k.query(&c, search(a.after)).unwrap();
+    assert_eq!(ids(&b), [42]);
+    assert_eq!(b.nodes[0].matched.as_deref(), Some("s21"));
+    let last = k
+        .query(
+            &c,
+            Query::Search {
+                term: "s21".into(),
+                after: b.after,
+                limit: 8,
+            },
+        )
+        .unwrap();
+    assert_eq!(ids(&last), [43, 44, 45]);
+    assert_eq!(last.nodes[0].matched.as_deref(), Some("s21-backup"));
+    assert!(!last.truncated);
+    let exact = |class, after| Query::ResolveName {
+        term: "s21".into(),
+        class,
+        after,
+        limit: 1,
+    };
+    let db = Class::Entity("database".into());
+    let first = k.query(&c, exact(db.clone(), None)).unwrap();
+    assert_eq!(ids(&first), [41]);
+    assert_eq!(first.nodes[0].matched.as_deref(), Some("S21"));
+    assert!(first.truncated);
+    let second = k.query(&c, exact(db.clone(), first.after.clone())).unwrap();
+    assert_eq!(ids(&second), [42]);
+    assert!(!second.truncated);
+    assert_eq!(
+        ids(&k.query(&c, exact(Class::Concept, None)).unwrap()),
+        [45]
+    );
+    assert!(matches!(
+        k.query(&c, exact(Class::Entity(" ".into()), None)),
+        Err(Fault::Invalid(_))
+    ));
+    k.install(&Policy::reader("one", 1, 1, 500, [41, 43, 44]))
+        .unwrap();
+    let limited = Context {
+        subject: "one",
+        ..c
+    };
+    let single = k.query(&limited, exact(db.clone(), None)).unwrap();
+    assert_eq!(ids(&single), [41]);
+    assert!(!single.truncated && single.after.is_none());
+    assert!(matches!(
+        k.query(&limited, exact(db, first.after)),
+        Err(Fault::Stale)
+    ));
+}
+
+#[test]
+fn read_tool_descriptions_are_available_by_operation() {
+    let descriptions: BTreeMap<String, String> =
+        serde_json::from_str(READ_TOOL_DESCRIPTIONS_ZH).unwrap();
+    let operations = [
+        "overview",
+        "plane",
+        "centers",
+        "search",
+        "resolve_name",
+        "details",
+        "filter",
+        "owner",
+        "maintained_by",
+        "explore",
+        "dependencies",
+        "resume",
+        "relation",
+        "route",
+        "dependency_route",
+        "impact",
+    ];
+    assert_eq!(descriptions.len(), operations.len());
+    for op in operations {
+        assert!(!descriptions[op].trim().is_empty());
+    }
+    assert!(descriptions["dependencies"].contains("has_copy"));
+}
+
 fn owner(k: &mut Kernel, c: &Context<'_>, id: Id) -> Decision {
     k.query(
         c,
@@ -2314,5 +2622,7 @@ fn atlas_preserves_isolates_scope_and_version_across_pages() {
     assert_eq!(later.until, 1000);
 }
 
+#[path = "dependency_pages.rs"]
+mod dependency_pages;
 #[path = "pattern_scenarios.rs"]
 mod pattern_scenarios;

@@ -1,14 +1,14 @@
 import {
   createElement,ArrowLeft,Boxes,Network,List,Search,RefreshCw,Layers3,Plus,Minus,Scan,X,
   Database,Server,Users,UserRound,Folder,Monitor,Package,ChevronRight,ArrowRight,Undo2,GitBranch,
-  Waypoints,MoveRight,Check,BookOpen,Pencil,Trash2,
+  Waypoints,MoveRight,Check,BookOpen,Pencil,Trash2,FlaskConical,
   Box,ChevronDown,ChevronLeft,Maximize2,Minimize2,Eye,EyeOff,Compass,Route,ArrowDown,ArrowUp,
   ArrowUpRight,ChevronUp,SlidersHorizontal,GitMerge,TriangleAlert,LocateFixed
 } from "lucide";
 
 const icons={ArrowLeft,Boxes,Network,List,Search,RefreshCw,Layers3,Plus,Minus,Scan,X,Database,Server,Users,
   UserRound,Folder,Monitor,Package,ChevronRight,ArrowRight,Undo2,GitBranch,Waypoints,MoveRight,Check,
-  BookOpen,Pencil,Trash2,
+  BookOpen,Pencil,Trash2,FlaskConical,
   Box,ChevronDown,ChevronLeft,Maximize2,Minimize2,Eye,EyeOff,Compass,Route,ArrowDown,ArrowUp,
   ArrowUpRight,ChevronUp,SlidersHorizontal,GitMerge,TriangleAlert,LocateFixed};
 export const $=id=>document.getElementById(id);
@@ -103,6 +103,8 @@ export function show(text,...nodes){
 export function close(){$("modal").close()}
 $("close").onclick=close;
 const errors=new Map(Object.entries({
+  assistant_unavailable:"未收到本机助手的结果。请检查模型服务，并在最近任务中核对是否已读取。",
+  assistant_busy:"本机助手正在处理其他问题。可先同步任务记录。",
   stale:"数据已有变化，请同步内核后重试。",denied:"本次操作超出了本机演示的权限。",
   conflict:"存在冲突，未保存此次修改。",confirmation_required:"这项修改需要额外确认。",
   "level cycle":"层级不能循环依赖。","missing parent level":"还有其他层依赖这一层，请先更改它们的下层。",
@@ -115,7 +117,7 @@ export async function rpc(message){
   if(/^#[a-f0-9]{32}$/.test(location.hash))headers["X-Workspace-Key"]=location.hash.slice(1);
   try{
     res=await fetch("/rpc",{method:"POST",headers,redirect:"error",referrerPolicy:"no-referrer",
-      body:JSON.stringify(message),signal:AbortSignal.timeout(10000)});
+      body:JSON.stringify(message),signal:AbortSignal.timeout(message?.assistant?105000:10000)});
   }catch{throw failure("offline","连接中断，请先同步内核并核对结果。")}
   if(res.status===403)throw failure("denied","请使用启动终端本次提供的本机链接。");
   if(!res.ok)throw failure("offline","本机内核不可用，请检查服务。");

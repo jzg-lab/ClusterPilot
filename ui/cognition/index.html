@@ -17,14 +17,20 @@
       <path d="m7 23.6 11 5.7 11-5.7" fill="none" stroke="#ffa257" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"/>
     </svg><span>ClusterPilot</span></div>
     <nav id="modes" aria-label="查看方式">
+      <button id="tasks-button" data-mode="tasks" aria-pressed="false" hidden><i data-icon="Check"></i>资源任务</button>
       <button data-mode="atlas" aria-pressed="false"><i data-icon="Waypoints"></i>全景</button>
       <button data-mode="space" aria-pressed="true"><i data-icon="Boxes"></i>实体网</button>
       <button data-mode="concept" aria-pressed="false"><i data-icon="Network"></i>抽象网</button>
       <button data-mode="projection" aria-pressed="false"><i data-icon="GitBranch"></i>查询投影</button>
       <button data-mode="list" aria-pressed="false"><i data-icon="List"></i>列表</button>
     </nav>
-    <div class="source"><span>连接中</span><button id="refresh" title="同步内核" aria-label="同步内核"><i data-icon="RefreshCw"></i></button></div>
+    <div class="source">
+      <span>连接中</span>
+      <button id="refresh" title="同步内核" aria-label="同步内核"><i data-icon="RefreshCw"></i></button>
+      <button id="lab-button" aria-label="测试实验室" title="查看题库、历次结果和批次对比" hidden><i data-icon="FlaskConical"></i>测试实验室</button>
+    </div>
   </header>
+  <section id="pilot" aria-label="资源任务" hidden></section>
   <main>
     <section id="map" aria-label="局部关系图">
       <div id="bar">

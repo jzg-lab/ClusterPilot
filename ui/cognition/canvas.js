@@ -29,7 +29,7 @@ function groupProjection(state){
     if(node.class.entity==="device"){add("hosts","设备",0,node);continue}
     const devices=new Set((q.analysis.index.forward.get(node.id)||[])
       .filter(d=>d.fact.kind==="hosted_on").map(d=>d.fact.target));
-    if(!devices.size)add("other","无直接部署登记",2,node);
+    if(!devices.size)add("other",state.sample.pilot?"无直接位置登记":"无直接部署登记",2,node);
     for(const id of devices)add("host-"+id,state.nodes.get(id).name,1,node);
   }
   return [...groups.values()].sort((a,b)=>a.depth-b.depth);
@@ -75,7 +75,7 @@ export function stage(cb){
     if(!open)return;
     if(current.query){
       const types=[["levels","按登记分层"],["distance","按相距跳数"]];
-      if(current.scene.view.facts.some(d=>d.fact.kind==="hosted_on"))types.push(["host","按部署设备"]);
+      if(current.scene.view.facts.some(d=>d.fact.kind==="hosted_on"))types.push(["host",current.sample.pilot?"按所在设备":"按部署设备"]);
       const select=options("投影分组",types,current.query.grouping||"levels",grouping=>{
         current.query.grouping=grouping;
         hidden.clear();

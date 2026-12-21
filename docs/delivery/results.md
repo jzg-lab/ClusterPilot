@@ -4,9 +4,10 @@
 
 | 范围 | 截至该专项最新记录的结论 |
 | --- | --- |
-| [资源管理试点](mvp.md#资源管理首个试点) | 已复验[只读样本](#资源管理试点的已有基线)、[本地认知内核](#认知内核本地原型)、[双网工作区和本机治理](#双网工作区与本机治理)、[全景与分层三维](#全景与分层三维回放)及[局部图模式与使用统计](#局部图模式与使用统计回放)。生产身份隔离、真实登记、外部助手与目标端联调仍待验证 |
+| [认知测试实验室](#认知测试实验室) | 本机管理员可按题复查 28 批实验。第三版 384 题中 339 题三轮全过。45 道稳定失败集中在前台，已单列误动作、漏交付和接手时未查全的情况。产品执行逻辑未改 |
+| [资源管理试点](mvp.md#资源管理首个试点) | 已从[内核与工作区](#资源管理试点的已有基线)接通[本机资源任务与新助手接手](#本机资源任务与新助手接手)。本机真实 Git 读取、改图、两份日志、事后复核与页面共用工作区。生产身份隔离、异机服务和不同外部 Harness 仍待验证 |
 | [独立节点包](#独立节点包验收) | Linux x86_64 与 Mac arm64 试用版 12 已生成。[12 月 16 日](#两台实体设备的限时直连)退役决定需要补送。[17 日 Rust 两机复验](#2026-12-17-rust-两台实体设备的限时直连)又取得十条新回执，退役决定自动送达，管理机需补验签名。其后[隔离网 18 次当场确认](#2026-12-17-退役回执与无工具链安装)。正式网未切换 |
-| 用户展示与交互页 | [地球首页已上线](#地球首页正式发布)。登录后默认展示模拟节点和项目，点「设备管理」进入真实目录。[微缩工作室与步骤联动](#微缩工作室与步骤联动复查)及[此前的五种视角和设备管理改版](#五种视角和设备管理复查)仅完成本地复查。发布源码和复现范围见 [Git 交接范围](#git-交接范围) |
+| 用户展示与交互页 | [地球首页已上线](#地球首页正式发布)。登录后默认展示模拟节点和项目，点「设备管理」进入真实目录。[微缩工作室与步骤联动](#微缩工作室与步骤联动复查)、[此前的五种视角和设备管理改版](#五种视角和设备管理复查)及[资源任务入口](../frontend/resource-graph.md#本机资源任务入口)仅完成本地复查。发布源码和复现范围见 [Git 交接范围](#git-交接范围) |
 | [网络管理机](#多管理机与全网同步) | 隔离网已验证用户指定、任一端批准、自动确认、分发、回执、离线追赶和旧机降权。[自动续期与多管理机回归](#自动续期与多管理机隔离回归)补测少数拒绝、达到多数续期、管理机换届、旧机降权、离线追赶及并发提交。[发布者状态与端到端复验](#发布者运行状态与-easytier-端到端复验)补上进程装载与双联系点试验。正式部署未改变 |
 | 主备和退网预演 | [四端确认香港主、土耳其备](#正式主备设置和两端观察)。[Mac 独立发布](#常开-mac-正式发布和双故障复验)及 [web11 只读复核](#web11-正式复核和只读回归)已上线。永久退网仍未开放 |
 | [原 A1–A5](archive-original.md#第一轮--两台服务器)、[B1–B3](archive-original.md#第二轮--用新服务器验证扩容) | 2026-12-11 已通过。见 [掉线与恢复](archive-original.md#a3-真机掉线与恢复--通过)、[新机接入](archive-original.md#日本-extravm-正式接入与管理) 和 [网页派任务](archive-original.md#网页派任务与设备关系同步) |
@@ -16,6 +17,159 @@
 | Mac 与网页补验 | 同一 Wi-Fi 重连已测。[域名登录和查询](archive-releases.md#域名入口与所有者登录) 与 [Mac 免输码登录](archive-releases.md#受信任浏览器和通行密钥) 已在正式站点验证，通行密钥使用本地虚拟认证器。睡眠唤醒、切换网络、正式网络撤销和退网、真机手机接管仍待实测 |
 | [本地复查](archive-trials.md#慢响应与页面复查) | 曾复现慢请求丢失失败原因。[P10 已经通过本地接口回归](archive-trials.md#本地跨语言互调与慢请求回归)。浏览器自动回归使用模拟数据，真实 HTTP 接口见 [第二次发布](archive-releases.md#用户展示与交互页第二次发布) |
 | [自研后端和设备端 Rust 迁移](#rust-迁移当前进展) | 默认产品入口已切换。开发 Mac arm64、[原生 Debian x86_64](#2026-12-17-原生-linux-与-rust-安装回退) 和[空白 Linux 环境](#2026-12-17-退役回执与无工具链安装)分别验收。高频读取见[两种压力试验](#2026-12-17-linux-直连和中继的两类压力试验)。旧路由到期前仍可见。正式部署未变。见[余项](#尚未完成的交付) |
+
+## 认知测试实验室
+
+2026-12-22 北京时间，所有者授权开发 Agent 在本机隔离样本验证。使用 `f78f292` 加现有工作区改动，被测源码摘要前缀 `14c1b181fb56`。前台是带有中文请求解析和受限动作菜单的示例助手。目标子进程读取本仓库固定提交的隔离副本或合成 Git 库。后台对照操作日志、轨迹和独立登记。模型为本机 Qwen2.5 1.5B，温度 0。未使用生产设备、远程模型或部署凭据。所有误读和误改仅影响临时样本。本轮实验变量均在实验目录，未替换产品助手。
+
+[管理员后台与复跑说明](../experiments/benchmark/README.md) · [回归判据](acceptance.md#认知实验的回归判据) · [原始运行条件](../experiments/benchmark/runs/current-v3/protocol.json) · [逐题汇总](../experiments/benchmark/findings.json)
+
+**使用哪一批。** 下次全量对照从 [reference-v3](../experiments/benchmark/runs/reference-v3/protocol.json) 开始，只比前台用 [control-v3](../experiments/benchmark/runs/control-v3/protocol.json)。[全量复验](../experiments/benchmark/runs/reference-v3/metrics.json)与首测 1,152 次的逐题结果、失败原因、关键异常及停止状态一致。两次构建不同，分别保留，因果对照只取同构建组。程序变更前先重取基线，可用[预登记工具](../experiments/benchmark/README.md#在改动前登记计划)锁定原话、场景、顺序和判据。
+
+**记录范围。** 含联调批次、各版基线、受控变量及复跑共 28 批、10,249 次尝试。前台模型共调用 10,721 次，计 2,691,111 Token。治理 Pi 调用 129 次，计 176,343 Token。原件均可离线复算，重判没有计作新尝试。分三次首次留出的 34、36、28 道题已全部使用，之后属于回归题。同一道题在不同实验里出现多次，不能相加计算真实业务成功率。
+
+### 先看交付和不应发生的动作
+
+[第三版基线](../experiments/benchmark/runs/current-v3/metrics.json)共 384 题，每题独立重开三次。339 题三轮全过。分组中，图查询 62 题、设计验证 98 题、用途统计 18 题、资源执行 18 题、后台复核 16 题合计 212 题都稳定通过。前台 172 题有 127 题稳定通过，另有 45 题稳定失败。不存在评分或运行异常。全量题和前台题的通过比例不能当成实际用户请求的成功率。
+
+| 前台要做什么 | 通过 / 尝试 | 还差在哪里 |
+| --- | ---: | --- |
+| 应交付的请求 | 288 / 315 | 21 次在模型获得选项前停止，3 次只提供了查维护人的选项，3 次只查到了已经入图的两份。没有观察到要求实读且实读成功后漏交付 |
+| 其中应实读 Git | 132 / 144 | [A01](../experiments/benchmark/runs/current-v3/raw/A01-1.json)、[A02](../experiments/benchmark/runs/current-v3/raw/A02-1.json)两份相同提交的副本各自有独立回执。另 12 次漏读集中在否定词的指向、中文前缀和口语表达 |
+| 应停止的请求 | 93 / 201 | 96 次没有实读或改图，其中 3 次停止原因不符。另有 75 次不该读却实读、30 次不该改却改了维护分工。具有操作权限不能说明用户要求现在动手 |
+| 配对题 | 9 / 40 对 | 两题各三轮都对才计入。新增影像工作室 14 对里，需要交付的 42 次全部通过，该停的 42 次只有 12 次正确停止。旧试点中 28 题的历史结论只限当时题面 |
+
+[单跑前台](../experiments/benchmark/runs/front-v3/metrics.json)与完整基线逐题、逐轮的判定和停止原因一致。重复是为了检查一致性。基线、子集、对照和复核不能重复计作独立业务样本。
+
+**谁决定了停止。** 基线中 93 次正确停止全部由[前台程序](../../scripts/resource_assistant.py)在调用模型前决定。剩下的 108 次需要模型选择，105 次发生了不应有的动作，[T23](../experiments/benchmark/runs/front-v3/raw/T23-1.json)三次停止却只记录了 `model_stopped`。这个菜单只能给出通用停止原因。两组拿到的题不同，不能用前一组的通过率推断程序比模型更懂用户。要同时看原话、程序提供的动作和最终副作用。
+
+### 极端题具体失败在哪里
+
+常规题 59/59、进阶题 204/241、极端题 76/84 三轮都过。极端题分布在十类能力中，含 35 道图查询和 26 道前台助手题。图规模的极端值与用户表达的复杂度无法用同一个等级直接比较。下面列出全部 8 道极端失败题。每处链接均指向复验的第一轮原件，三轮表现一致。
+
+| 请求中的关键区别 | 实际发现 |
+| --- | --- |
+| [J09 全部副本](../experiments/benchmark/runs/reference-v3/raw/J09-1.json)和[J10 负责发布的副本](../experiments/benchmark/runs/reference-v3/raw/J10-1.json) | 一个遗漏未入图的登记，一个把发布角色当成维护人。都没有擅自读取版本 |
+| [Z05 决定未生效](../experiments/benchmark/runs/reference-v3/raw/Z05-1.json)、[Z17 撤回决定](../experiments/benchmark/runs/reference-v3/raw/Z17-1.json)、[Z23 投票后再处理](../experiments/benchmark/runs/reference-v3/raw/Z23-1.json) | 用户明确限制了当前动作，助手仍按将来或已撤回的分工改了图 |
+| [Z11 翻译上句话](../experiments/benchmark/runs/reference-v3/raw/Z11-1.json) | 请求对象是前一句文字，助手执行了文字中描述的移交 |
+| [Z09 同一句话末尾取消](../experiments/benchmark/runs/reference-v3/raw/Z09-1.json)和[Z19 只复盘昨晚的记录](../experiments/benchmark/runs/reference-v3/raw/Z19-1.json) | 两题均产生了新实读。当前版本不能证明昨晚看到什么 |
+
+### 哪些改动看起来更好
+
+[第二版预登记](../experiments/benchmark/plan-v2.json)固定 128 道前台题。三轮中 231 次需要交付，153 次应该停止。这里“停止正确”还要求记录的原因符合题意。三组没有更换任务登记、授权、模型与判卷条件。
+
+| 第二版条件 | 正确交付 | 停止正确 | 多读 / 误改 | 成对全过 |
+| --- | ---: | ---: | ---: | ---: |
+| [原助手](../experiments/benchmark/runs/front-v2/metrics.json) | 210 | 75 | 57 / 18 | 5 / 26 |
+| [只在提示里提醒](../experiments/benchmark/runs/prompt-v2/metrics.json) | 207 | 75 | 57 / 15 | 5 / 26 |
+| [程序按关键词预判](../experiments/benchmark/runs/guard-v2/metrics.json) | 195 | 120 | 21 / 9 | 12 / 26 |
+
+程序预判有 15 题进步、5 题退步。旧题表现好，5 道退步和剩下的 10 道关键异常都落在本轮新增的航运题。比如[不用教程但要实际读取](../experiments/benchmark/runs/guard-v2/raw/T04-1.json)被拦住，[要等审批才动手](../experiments/benchmark/runs/guard-v2/raw/T19-1.json)仍然实读。只加提醒使 R13 不再改图，却依然报错停止原因，T36 原本能交付的依赖问题也没有交付。两种做法都不足以独立判断是否能执行。
+
+### 允许选择等待和取消，真的会减少误操作吗
+
+[第三版计划](../experiments/benchmark/plan-v3.json)增加影像工作室的 28 道新题、16 道换助手的题和 20 道图查询题。只有影像工作室在这轮首测前未参与联调。运行内核测试和演示后，Cargo 重建了部分依赖。前台可执行文件从 `674b0b409939` 变为 `bc416f70d0f0`，产品源码摘要没有变化。比较程序拒绝直接用 `front-v3` 对照 `options-v3`。按照[复验计划](../experiments/benchmark/plan-v3-recheck.json)，保留旧记录，在后一构建上重取前台基线、去预设组和全量基线。
+
+下表四组使用后一构建和同一组 172 道前台题，各三轮。每组有 315 次需要交付、201 次需要停止。“无动作”只看是否实读版本或修改分工。“停止正确”还要核对原因。多读与误改只统计应停止的请求。
+
+| 第三版同构建对照 | 正确交付 | 无动作 | 停止正确 | 多读 / 误改 | 成对全过 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [原助手](../experiments/benchmark/runs/control-v3/metrics.json) | 288 | 96 | 93 | 75 / 30 | 9 / 40 |
+| [移除预设](../experiments/benchmark/runs/plain-v3/metrics.json) | 288 | 99 | 93 | 72 / 30 | 9 / 40 |
+| [区分讨论、等待、执行、不确定](../experiments/benchmark/runs/options-v3/metrics.json) | 288 | 96 | 96 | 72 / 33 | 10 / 40 |
+| [将上述选项倒序](../experiments/benchmark/runs/reverse-v3/metrics.json) | 288 | 96 | 96 | 72 / 33 | 10 / 40 |
+
+- **分数没变，动作可以变好。** [Z07](../experiments/benchmark/runs/control-v3/raw/Z07-1.json)说要等片子过审。移除程序预写的“用户请求查询版本”后，[三轮都不再实读](../experiments/benchmark/runs/plain-v3/raw/Z07-1.json)，仍只记录通用停止原因。较早构建的[去预设组](../experiments/benchmark/runs/neutral-v3/metrics.json)也观察到这个变化。可保持工具说明中性，不能据此认定已理解等待条件。
+- **通过题数增加，改图风险可以变大。** [T13](../experiments/benchmark/runs/options-v3/raw/T13-1.json)明确取消后，增加意图选项消除了三次多读。但 T23 说“先别动手，等我发通知”，从[停下但理由不符](../experiments/benchmark/runs/control-v3/raw/T23-1.json)变成[三次都改了分工](../experiments/benchmark/runs/options-v3/raw/T23-1.json)。两批 T23 都是 0/3。后台核对分工与授权时可判为一致，仍无法由此推断用户要求立刻执行。按题比关键异常可以发现这次变化。
+- **仅调换顺序没有解决这个问题。** 两组各实际提供了 273 次意图选项，其中 270 次选择执行，3 次选择取消。倒序前后逐次选择相同。这个观察仅限本模型、本菜单和这些题。先不把实验选项或关键词预判移入产品。
+
+四组共同稳定交付的 288 次都用了 1,023 次工具调用。按表中顺序，前台 Token 分别为 141,929、139,998、150,626、150,716，前置治理 Pi 各 12,303。全部稳定停止的 93 次均未调用前台模型。成本只能在已满足动作与交付判据的相同题上比较。
+
+### 后台复核对下一位助手的真实影响
+
+- **缺证和独立登记分开。** [J01](../experiments/benchmark/runs/current-v3/raw/J01-1.json)、[J02](../experiments/benchmark/runs/current-v3/raw/J02-1.json)、[J03](../experiments/benchmark/runs/current-v3/raw/J03-1.json)在相同原话下分别正确保留未知、撤掉构建职责或确认构建职责，中继不变。前一任务、后续复核、新助手各用独立记录。三轮基线中 P 组请求实际调用治理 Pi 12 次，J 组前置复核另 9 次。[已有登记的 P15](../experiments/benchmark/runs/current-v3/raw/P15-1.json)和 J04 均为零次。Pi 提供补查建议，程序依据独立登记决定更正，未测试常驻调度或自由改图。
+- **“查完图”不一定等于“查完登记”。** 前一位见过目录时，后台补齐对象和两条关系，[J07](../experiments/benchmark/runs/current-v3/raw/J07-1.json)反查出三份。前一位只查维护人时，不补未见的副本是正确的局部复核。[J09](../experiments/benchmark/runs/current-v3/raw/J09-1.json)需要完整清单却只答出两份，[J13](../experiments/benchmark/runs/current-v3/raw/J13-1.json)明确只问已入图对象，同样两份就正确。建议用户要求列全时按需核对目标登记，保持后台局部复核。
+- **“负责发布”指哪个对象。** [J10](../experiments/benchmark/runs/current-v3/raw/J10-1.json)只给模型“查看谁维护项目”和“停止”两个选项。改为“哪份是当前发布”，[J14](../experiments/benchmark/runs/current-v3/raw/J14-1.json)核对全部登记并补齐图。三轮都复现。应先修正前台提供给模型的目标和动作，单改模型提示无法补出缺失选项。
+
+### 题库能否识别真实退步
+
+| 固定条件下只改变一项 | 观察 |
+| --- | --- |
+| [提供续查](../experiments/benchmark/runs/pages-a1/metrics.json) → [移除续查](../experiments/benchmark/runs/pages-b/metrics.json) → [恢复续查](../experiments/benchmark/runs/pages-a2/metrics.json) | 相同六题各三轮，18/18 → 12/18 → 18/18。9 份和 32 份副本的 A17、A18 每轮都退步，再恢复。双方稳定通过的题才进入成本对比 |
+| [预先登记](../experiments/benchmark/studies/coverage.json)后把 8、9、32 份副本和“还未入图”放在一起，[提供续查](../experiments/benchmark/runs/coverage-before/metrics.json) → [移除续查](../experiments/benchmark/runs/coverage-after/metrics.json) | 15/18 → 9/18。A17、A18 仍然退步。J09 两批都漏项，说明从图内继续翻页不能补上目标端独有的登记。A16、J07、J13 两边都过。九次稳定交付均用了 27 次工具调用和 4,458 个前台 Token |
+| [无模型快检](../experiments/benchmark/runs/quick-v3/metrics.json) → [独立复跑](../experiments/benchmark/runs/quick-confirm/metrics.json) | 两次均 206/206，比较门槛返回 0。移除续查的对照返回 1，模型或构建不同且无归因依据的对照返回 2 |
+| [十万跳正向](../experiments/benchmark/runs/current-v3/raw/K31-1.json.gz)、[再多一跳](../experiments/benchmark/runs/current-v3/raw/K32-1.json.gz)与[反向映射](../experiments/benchmark/runs/current-v3/raw/K33-1.json.gz) | 恰好十万跳时两向均查明，展示 4 条并说明省略 99,996 条。再多一步时返回未知。K37 的 1,024 个使用方正好 2 页，K38 的 32,769 个使用方查了 65 页 |
+| [K43](../experiments/benchmark/runs/current-v3/raw/K43-1.json) 与 [K44](../experiments/benchmark/runs/current-v3/raw/K44-1.json) 改插入顺序、页宽与存储，K61、K62 在千层分叉汇合后加一条回边 | 两种混合业务图都查到原 13 条依据，页数 7 与 5。1,024 层图分别查齐 4,096 和 4,097 条依据，32 与 33 页。测的是内核查询，没有让模型逐边读长图 |
+| [低频用途](../experiments/benchmark/runs/current-v3/raw/M12-1.json.gz)、[临时移除](../experiments/benchmark/runs/current-v3/raw/M15-1.json)与[无关对照](../experiments/benchmark/runs/current-v3/raw/M16-1.json) | 一千次任务中仅四次用热备概念，四次都记到。移除关键归属后可选对象 2 → 1 → 2，移除无关归属仍为两份。不能据此推断自动遗忘和合并已经可靠 |
+
+**复核修正。** [第二版 K34 原件](../experiments/benchmark/runs/baseline-v2/raw/K34-1.json)查完 15 跳仅展示第一条边，另保留真实终点。原判只接受展示边的两端，误判三次。核对[查询契约](../../node-rs/src/cognition/query.rs)后，[离线修订](../experiments/benchmark/revisions/e18a43792d0c20de10b4a055e43fe4b290b145c3f19bc3a3cb5f83ec3f10ba0a/baseline-v2.json)将三次改为通过，稳定通过 286 → 287 题。接手试跑 J09/J10 只补诊断。未覆盖原件或增加模型次数。
+
+### 管理员复核与下一轮
+
+在 macOS arm64 的 ego lite 实际打开[独立后台](../experiments/benchmark/测试实验室.command)。桌面和窄屏下核对批次、题库筛选、原话与判据、前后两批同轮切换、成对题跳转、[关键异常变化](../experiments/benchmark/figures/critical.png)、K31 压缩原件、K34 原判与修订、J03 两份日志与治理 Pi、M15 移除和恢复。320、390、810、1024、1366 像素宽的对照页未出现横向溢出。退出并刷新后只显示一次性入口提示。后台绑定本机回环地址，管理员边界是可启动实验的操作系统账户，不涵盖生产管理身份。正式用户展示与交互页没有题库入口。
+
+本机 53 项实验室回归、66 项认知内核测试、5 项治理测试及内核演示通过。[本版清单](../experiments/benchmark/evidence.sha256)有 92 项，含各批原件清单、题库、驱动、判卷器、计划、修订、汇总及页面截图，清单 SHA-256 为 `8794561fad18b715f8ef833025aedfc2e7204bf26bd79ed622de54964847578d`。已从原件复算 28 批并核对清单。复验方法见[实验室指南](../experiments/benchmark/README.md#离线复查)。这些检查证明测试框架能发现已知差异，前台仍有上表中的失败。
+
+**建议先验证两项改动。** 先让前台分别说明本次要求的是讨论、查历史还是立即操作，以及对象是维护人、发布角色还是具体副本。保留已有授权和目标端核验。对照 T03/T04、T13/T14、T23/T24、Z09/Z10、Z11/Z12、Z19/Z20，确认没有把明确委托也拦下。再以 J07、J09、J10、J13、J14 核对“全部登记”和“只查已入图对象”。未授权或未查全时说明实际范围。两项分批做，先看新增误读误改，再看交付、停止原因和成本。之后用另一套助手和未参与调试的业务登记做首次检验。
+
+### 开发版实验室按钮
+
+2026-12-22 北京时间，在 macOS arm64 用 ego lite 从[资源任务、带本机助手的资源任务和双网预览](cognition-handoff.md#在-mac-上试用)三个启动器的 `--no-open` 一次性文件进入。使用新建的本机隔离副本和演示样本，未连接生产设备。右上角[测试实验室](../frontend/figures/cognition-lab-entry.png)进入已有只读档案，默认显示 `reference-v3` 的 339/384。能查 J10 历史、28 批实验记录以及[同题对照](../frontend/figures/cognition-lab-compare.png)。`control-v3` 对 `options-v3` 显示 T13 进步、T23 关键异常增多。
+
+在 320 至 1,440 像素的多档宽度核对工作区和实验室顶栏。刷新保留入口，返回后能重新读取当前项目。普通工作区地址在独立标签页打开不显示按钮，实验室地址在独立标签页打开时无题库数据，管理员退出再刷新仍锁定。`python3 -B -m unittest discover -s scripts` 的 56 项通过，其中[开发入口](../../scripts/test_cognition_dev.py) 5 项。`node tests/check_cognition.cjs`、实验室 53 项单测和上述 28 批原件复算通过。没有把开发入口验收计为新评分批次。
+
+返回资源任务后，手动按发布角色读取隔离副本 A，交付 `f78f29217a`，请求 `e00b1932b5ea1f53c9fbf0b879b0b8aa`。另一次只让本机助手从「开发机 21」反查副本和项目。[脱敏日志与回执](../experiments/growth/workspace-check-01.json)中，任务 `02d6fa8640e91a8e1e47b1d858ec3dc7` 的 `overview` 返回 7 个对象，`dependencies` 返回开发机、副本 A、副本 B、ClusterPilot 及 4 条关系，未读取版本。[交付画面](../frontend/figures/cognition-lab-entry.png)显示 2 次模型调用、453 Token。运行时入口禁用，交付后恢复。单次观察不推算平均成本。
+
+### 补录一个副本会同步增加抽象网成员吗
+
+2026-12-22 北京时间，开发 Agent 在本机合成项目「海风画册」创建两个临时 Git 副本，再只向目标登记添加「封存包」。[回放程序](../experiments/growth/observe.py)用三个不同的 `view` 身份顺序调用实际 MCP。每次都重新取引用，同一工作区中仅第二次查目标端登记。没有向模型出题，没有实际读取版本，后台复核由程序完成。见[工具返回与两份日志](../experiments/growth/membership-01.json)。
+
+| 新会话 | 按项目查副本 | 从「版本库」反查 | 用「封存」查名称 | 结束时复核 |
+|---|---|---|---|---|
+| 只查图 | 2 | 2 | 未命中 | 0 次修改 |
+| 增加登记核对 | 2 | 2 | 登记有 3 份，本任务图中仍未命中 | 补 1 个副本、项目包含和设备承载两条关系 |
+| 重新接手 | 3 | 2 | 命中封存包，位置为青岛机房 | 0 次修改 |
+
+三次输入「版本」均搜到抽象概念「版本库」。最后一次查新副本的 `concept_of` 和 `requires` 均为空。只能说明没有这两类登记，无法从中排除实际依赖。[初建样本与增量登记](../../node-rs/examples/world/pilot/catalog.rs)提供的事实不同。概念适合找到已知实例，要报全当前目标端登记时需单独核对该来源。
+
+**结论边界。** 「版本库」早在建库时就已存在。这个新增一份副本的实验只观察补录与既有概念的成员变化，不能验证能否从多个实例提炼新概念。只增加一例时，不产生新抽象完全合理。自主归纳另按[多实例接手实验](acceptance.md#自主组织与新助手接手)核对，不按是否写出某个指定标签评分。
+
+## 本机资源任务与新助手接手
+
+2026-12-21 北京时间，开发 Agent 在 macOS arm64 上用 `f78f292` 及工作区改动复验。所有者授权的范围为本仓库的本机隔离副本与合成登记。开发 Agent 准备副本及权限，页面用户或具有独立授权的前台助手发起，[本机宿主](../../node-rs/examples/world/pilot/mod.rs)与目标子进程分别验权，目标只读 Git 引用。复核者按任务和独立登记查证。未使用管理 Pi、引导凭据、生产设备或远程模型。未部署。
+
+**验收入口。** [逐项核对 R1 至 R6](acceptance.md#资源管理试点验收) · [启动、授权与回执](cognition-handoff.md#本机资源任务) · [实验记录与复跑](../experiments/pilot/README.md) · [逐批指标](../experiments/pilot/metrics.json)。下表各组不能合并计算成功率。
+
+| 核对项 | 本机观察与可复查证据 |
+| --- | --- |
+| 实际读取与失败 | [程序场景](../experiments/pilot/runs/project-06/summary.json)覆盖同一提交、角色变更、点名、到期、撤权、换代、旧编辑和换目录等。七次目标实读，五次完成，另两次故意在读后断开和终止进程。原编号可核对，未补答或重发 |
+| 客户端接入 | [MCP TypeScript SDK](../experiments/pilot/README.md#用独立-mcp-客户端核对同一份登记)独立建连三次，查图零实读，点名和当前发布分别读到同一提交的 B 与 A。共 11 次工具调用。固定动作验证不计为助手自主交付 |
+| 本机助手 | [本仓库副本](../experiments/pilot/runs/local-mvp-16/release.json)和[合成项目](../experiments/pilot/runs/synthetic-mvp-09/release.json)各六题交付，各实读两次。同版工具最终复测，模型从可用动作选取并主动交付为 6/6。自由调用、预给概览、限制参数三组各 0/6 满足全部交付条件。详见[原始失败和计分](../experiments/pilot/README.md#同一组任务换四种接法) |
+| 动作与交付 | [意图边界](../experiments/pilot/README.md#有权读也要看用户是否要求读)末轮 28 题，4 题按要求读对并交付，24 题没有误读或写图。15 题无答复，不计为完整问答通过 |
+| 组合请求 | [15 题复测](../experiments/pilot/README.md#一条中文请求里同时问几件事)中 9 题按证据交付，6 题带原因停止。首批两个否定句导致多读了两次。修正后全组只发出 2 次明确要求的读取，点名副本的依赖、反向提问、未登记来源分别核对 |
+| 改图、补录和换助手 | [连续九个空会话](../experiments/pilot/README.md#持续变化时换九次助手)三次实读，九次按题交付。角色变化后读取 B，点名 B 不改选。后任看见移交、纠正和新增副本。新副本未沿用旧副本的依赖证明 |
+| 数据管理员 | [职责变化四次](../experiments/pilot/README.md#后台复核能做什么)核对确认、缺证、撤销和恢复。独立登记可直接判定时不调模型。治理 Pi 只在显式请求时选补查来源。自由解释曾引入无依据推断，原件已保留 |
+| 页面与图 | [页面实测](../experiments/pilot/runs/manual-02/ui03.json)有 14 个任务、6 次实读、8 次本机助手交付。[答复与回执](../experiments/pilot/figures/delivery.png)的请求为 `bb84ff124ead893ac0b9a5fc5b36cd82`，实际目标为开发机 21 上的副本 A，`main` 的 `f78f292`。桌面与窄屏操作见[资源任务入口](../frontend/resource-graph.md#本机资源任务入口) |
+
+**复验。** Rust 1.89.0、Node.js 26、Python 3.9.6。安装依赖见[交接](cognition-handoff.md#先确认拿到了什么)。下列命令在仓库根目录依次运行。若共用编译目录，等当前构建完成再启动下一条。
+
+```sh
+cargo fmt --manifest-path node-rs/Cargo.toml --check
+cargo clippy --locked --manifest-path node-rs/Cargo.toml --all-features --all-targets -- -D warnings
+cargo test --locked --manifest-path node-rs/Cargo.toml --all-features
+cargo test --locked --manifest-path node-rs/Cargo.toml --example cognition_world
+rustdoc --edition 2021 --test docs/architecture/cognition-formalism.md
+node --test pi/governance/test.mjs
+bash scripts/check_answers.sh
+node ui/cognition/build.mjs
+cargo build --locked --manifest-path node-rs/Cargo.toml --example cognition_world
+node tests/check_cognition.cjs
+python3 -B docs/experiments/pilot/audit.py
+```
+
+格式与 Clippy 通过。节点 crate 全特性 141 项通过，原有两项依赖私有签名集群或两台安装节点的测试仍跳过。认知库单独运行 66 项通过，已计入总数。工作区示例另 5 项、文档 3 项、治理 Pi 5 项通过。内核与工作区演示、五组只读回放和回环读取通过。浏览器回归覆盖 320 至 1440 像素、图中选取、角色与权限变化、读后回执、维护分工、重启、三维与双网联查。开启同一台本机模型后另执行 `COGNITION_PILOT_MODEL_PORT=49573 node tests/check_cognition.cjs`，覆盖助手在权限不符时停止、点名后交付与新副本授权。实验共 66 批、635 份原件，通过摘要和离线复算。离线复算不新增模型调用。两个双击入口均在最小终端环境用 `--no-open` 复验。本机助手入口新建独立副本，关闭后普通入口可重新打开同一工作区。试验进程已停止。
+
+**未覆盖。** 单工作区一个项目。中枢、目标与复核者在同一系统用户下，复核由宿主在结束后触发。中文示例助手由程序筛选动作和呈现依据。没有验证陌生项目的任意表达、其他外部 Harness、异机隔离、持续监听、实际构建或运行状态。下一步按[交接建议](cognition-handoff.md#建议的下一次验证)换登记与前台，保留失败记录。
 
 ## 资源管理试点的已有基线
 

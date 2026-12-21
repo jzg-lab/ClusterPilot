@@ -3,7 +3,7 @@
 const assert=require("node:assert/strict");
 const {spawn,execFileSync}=require("node:child_process");
 const {once}=require("node:events");
-const {mkdtempSync,rmSync}=require("node:fs");
+const {mkdtempSync,rmSync,realpathSync,mkdirSync,writeFileSync}=require("node:fs");
 const {tmpdir}=require("node:os");
 const {resolve,join}=require("node:path");
 const {createRequire}=require("node:module");
@@ -708,10 +708,134 @@ async function verifyWorkspace(browser){
   const result=JSON.parse(command(["query",dir],'{"read":{"op":"search","term":"本机演练","limit":1}}\n'));
   assert.equal(result.answer.nodes[0].layers.length,2);
 }
+async function verifyResourceTasks(browser){
+  // Synthetic Git references, isolated owner. Real project reads are
+  // covered separately by docs/experiments/pilot/exercise.py.
+  const base=realpathSync(temporary),workspace=join(base,"pilot");
+  const manifest=join(base,"manifest.json");
+  const makeCopy=(letter,i)=>{
+    const path=join(base,"copy-"+letter);
+    mkdirSync(join(path,".git/refs/heads"),{recursive:true});
+    writeFileSync(join(path,".git/HEAD"),"ref: refs/heads/main\n");
+    writeFileSync(join(path,".git/refs/heads/main"),String(i+1).repeat(40)+"\n");
+    return {name:"副本 "+letter,path,release:!i};
+  };
+  const copies=["A","B"].map(makeCopy);
+  writeFileSync(manifest,JSON.stringify({project:"页面样本",dependency:"素材库",host:"设备 21",
+    relay:"纯中继",relay_builds:false,copies}));
+  const admin=(op,...args)=>JSON.parse(command(["pilot",op,workspace,...args]));
+  admin("init",manifest);
+  const serve=fn=>launch(["pilot","serve",workspace,"0"],fn);
+  const open=async url=>{
+    const p=await browser.newPage({viewport:{width:1380,height:912}});
+    p.setDefaultTimeout(7500);
+    p.on("pageerror",err=>errors.push(err.message));
+    await p.goto(url);
+    await waitText(p,"核对依赖并读版本");
+    return p;
+  };
+  await serve(async url=>{
+    const p=await open(url);
+    await waitText(p,"等候首次核对");
+    admin("switch","102");
+    await press(p,"核对依赖并读版本");await waitText(p,"副本 B · 读取时的发布副本");
+    assert.equal(await p.locator(".pt-version strong").innerText(),"2".repeat(10));
+    assert.match(await p.locator(".pt-proof").innerText(),/副本 B/);
+    assert.doesNotMatch(await p.locator(".pt-proof").innerText(),/副本 A/);
+    const request=await p.locator(".pt-report>.pt-line code").first().innerText();
+    assert.equal(admin("receipt",request).registration.replica,102);
+    await press(p,"执行轨迹");await waitText(p,"请求目标端");
+    await press(p,"后台复核");await waitText(p,"本次核对 3 项");
+    await press(p,"重新核对当前登记");await waitText(p,"核对记录已更新");
+    assert.equal(admin("list").tasks.length,1);
+    await p.getByLabel("选择读取目标").selectOption({label:"只读 副本 A"});
+    await press(p,"核对依赖并读版本");await waitText(p,"副本 A · 用户指定的副本");
+    assert.equal(await p.locator(".pt-version strong").innerText(),"1".repeat(10));
+    await press(p,"变更维护方");await press(p,"取消");
+    assert.equal(admin("list").tasks.length,2);
+    await press(p,"变更维护方");await press(p,"确认变更");
+    await waitText(p,"维护方 · 本人");await waitText(p,"运维团队 → 本人");
+    await press(p,"在图中查看");await waitText(p,"包含副本");
+    await press(p,"副本 A 包含副本 · 副本");
+    await press(p,"选中这份副本");
+    await waitText(p,"尚未发起读取");
+    assert.equal(await p.getByLabel("选择读取目标").inputValue(),"101");
+    assert.equal(admin("list").tasks.length,3);
+    assert.equal(await p.locator(".pt-version").count(),0);
+    await press(p,"在图中查看");await waitText(p,"包含副本");
+    await press(p,"资源任务");await waitText(p,"核对副本登记");
+    await press(p,"核对副本登记");await waitText(p,"本次核对 6 项");
+    await press(p,"结果与依据");await waitText(p,"核对编号");
+    for(const width of [1440,1120,940,820,620,390,360,320]){
+      await p.setViewportSize({width,height:810});
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"overflow at "+width);
+    }
+    await p.setViewportSize({width:390,height:844});
+    await press(p,"核对依赖并读版本");await waitText(p,"已核对两端回执");
+    const head=await p.locator("#pt-detail").boundingBox();
+    assert.ok(head.y>=-1&&head.y<200);
+    const extra=join(base,"added.json");
+    writeFileSync(extra,JSON.stringify(makeCopy("C",2)));
+    admin("add",extra);
+    admin("switch","103");
+    await press(p,"核对副本登记");await waitText(p,"已修正 3 项");
+    await waitText(p,"仅登记");
+    const destination=p.getByLabel("选择读取目标");
+    await destination.selectOption("current");
+    assert.ok(await destination.locator('option[value="103"]').isDisabled());
+    assert.ok(await p.getByRole("button",{name:"核对依赖并读版本"}).isDisabled());
+    assert.equal(admin("list").tasks.length,6);
+    assert.equal(admin("receipt",request).registration.replica,102);
+    await p.close();
+  });
+  await serve(async url=>{
+    const p=await open(url);
+    await waitText(p,"维护方 · 本人");
+    await waitText(p,"核对了 3 份登记");
+    await press(p,"核对依赖并读版本");await waitText(p,"副本 C · 读取时的发布副本");
+    assert.equal(await p.locator(".pt-version strong").innerText(),"3".repeat(10));
+    await waitText(p,"仅确认项目的登记依赖");
+    await waitText(p,"副本 C 自身的依赖未证实");
+    admin("turnover","101");
+    await press(p,"核对依赖并读版本");await waitText(p,"未完成");
+    assert.equal(await p.locator(".pt-version").count(),0);
+    assert.ok(await p.getByRole("button",{name:"核对依赖并读版本"}).isDisabled());
+    assert.equal(admin("list").tasks.length,8);
+    await p.close();
+  });
+  // Optional local model. No model process is needed for the ordinary regression.
+  const port=process.env.COGNITION_PILOT_MODEL_PORT;
+  if(port)await launch(["pilot","serve",workspace,"0",port,"qwen2.5-1.5b-local"],async url=>{
+    const p=await open(url);
+    p.setDefaultTimeout(30000);
+    await press(p,"问本机助手");
+    await p.getByLabel("你的问题").fill("请读取页面样本的当前发布版本，给我完整提交号。");
+    await press(p,"交给本机助手");await waitText(p,"问题中的目标与本次授权不符");
+    const stopped=admin("list").tasks[0],record=admin("log",stopped.task);
+    assert.equal(stopped.state,"incomplete");
+    assert.equal(record.verified.length,0);
+    assert.equal(record.log.actions.at(-1).event.tool.result.reason,"scope_mismatch");
+    await press(p,"执行轨迹");await waitText(p,"问题中的目标与本次授权不符");
+    await press(p,"问本机助手");
+    await p.getByLabel("本次允许助手做什么").selectOption("102");
+    await p.getByLabel("你的问题").fill("只读「副本 B」的 Git 版本，给我请求编号，再核对该副本是否依赖素材库。");
+    await press(p,"交给本机助手");await waitText(p,"本机助手已交付");
+    await waitText(p,"副本 B · 用户指定的副本");
+    assert.equal(await p.locator(".pt-version strong").innerText(),"2".repeat(10));
+    const delivery=admin("log",admin("list").tasks[0].task);
+    const answer=delivery.log.actions.find(a=>a.event.delivery)?.event.delivery.text;
+    assert.match(answer,/副本 B → 素材库/);
+    assert.ok(answer.includes(delivery.verified[0].request));
+    await p.close();
+    console.log("Local assistant OK · explicit scope, stop reason, exact copy and evidence delivery");
+  });
+  console.log("Resource tasks OK · role switch, pinned copy, receipts, assignment, new copy, independent path, dual graph, mobile, restart and device replacement");
+}
 (async()=>{
   let browser;
   try{
     browser=await chromium.launch({channel:"chrome",args:["--enable-unsafe-swiftshader"]});
+    if(process.env.COGNITION_PILOT_ONLY){await verifyResourceTasks(browser);assert.deepEqual(errors,[]);return}
     if(!process.env.COGNITION_ATLAS_ONLY&&!process.env.COGNITION_SCALE_ONLY){
       await launch(["serve","0"],url=>verifyPatterns(browser,url));
       await verifyPatternWorkspace(browser);
@@ -727,6 +851,7 @@ async function verifyWorkspace(browser){
     await launch(["serve","0"],url=>verifyProjections(browser,url));
     await verifyWorkspace(browser);
     await verifyContinuation(browser);
+    await verifyResourceTasks(browser);
     assert.deepEqual(errors,[]);
     console.log("Cognition page OK · 3D, mapping, dependency projections, alternatives, directed paths, receipts, version checks, undo, fallback, private workspace, restart and 140-device continuation");
   }finally{

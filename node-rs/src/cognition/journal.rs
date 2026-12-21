@@ -4,7 +4,10 @@ use super::{kernel::*, model::*};
 use crate::support::valid_id;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+#[path = "tasks.rs"]
+mod tasks;
+pub use tasks::*;
 #[path = "usage.rs"]
 mod usage;
 pub use usage::*;
@@ -23,6 +26,18 @@ pub enum Event {
         keys: Vec<Key>,
     },
     Execution(Receipt),
+    /// Host-generated, bounded result of a tool. No prompt, credentials or arguments.
+    Tool {
+        name: String,
+        result: serde_json::Value,
+    },
+    /// The local host received a report explicitly selected by the model.
+    /// This records neither a user prompt nor a claim of human receipt.
+    Delivery {
+        text: String,
+        turns: usize,
+        tokens: Option<u64>,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
@@ -414,7 +429,29 @@ impl Kernel {
     /// Task boundary supplied by the host. A replay only revisits unresolved
     /// observations and never sends an action to an executor.
     pub fn finish_task(&mut self, reviewer: &Context<'_>) -> Outcome<TaskReview> {
-        let first = self.review(reviewer)?;
+        self.finish_scoped(reviewer, None)
+    }
+
+    fn finish_scoped(
+        &mut self,
+        reviewer: &Context<'_>,
+        fresh: Option<&BTreeSet<Key>>,
+    ) -> Outcome<TaskReview> {
+        // A collector that has just checked a live registry can explicitly
+        // report no information. A cached observation cannot fill that gap.
+        let check = |k: &Kernel| -> Outcome<Review> {
+            let mut r = k.review(reviewer)?;
+            if let Some(keys) = fresh {
+                for f in &mut r.findings {
+                    if !keys.contains(&f.key) {
+                        f.verdict = Verdict::MissingEvidence;
+                        f.evidence = None;
+                    }
+                }
+            }
+            Ok(r)
+        };
+        let first = check(self)?;
         let mut corrected = Vec::new();
         // Object keys precede links. A missing endpoint or an uncertain change
         // stays in the report and must not prevent unrelated corrections.
@@ -431,7 +468,7 @@ impl Kernel {
         let review = if corrected.is_empty() {
             first
         } else {
-            self.review(reviewer)?
+            check(self)?
         };
         Ok(TaskReview { corrected, review })
     }

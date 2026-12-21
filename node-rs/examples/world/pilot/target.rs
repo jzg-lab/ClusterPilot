@@ -1,0 +1,467 @@
+//! A real, isolated revision service on a private pipe. The process owns its
+//! registry and checks the capability again. The caller cannot supply a path,
+//! a grant, an authorization clock or a revision. No Git commands are run.
+use super::*;
+use clusterpilot_node::access::{Action as Permit, Principal, Rule};
+use clusterpilot_node::support::{nonce, valid_id};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use std::process::{Command, Stdio};
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ticket {
+    key: String,
+    request: String,
+    task: String,
+    actor: String,
+    policy: i64,
+    expected: Registration,
+    fixed: Option<Id>,
+    until: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Sample {
+    pub request: String,
+    pub task: String,
+    pub actor: String,
+    pub policy: i64,
+    pub observed: i64,
+    pub role: String,
+    pub registration: Registration,
+    pub branch: Option<String>,
+    pub commit: String,
+}
+
+fn principal(g: &Grant) -> Principal<'_> {
+    Principal {
+        source: "local-hub",
+        agent: &g.actor,
+    }
+}
+fn rule(g: &Grant) -> Rule<'_> {
+    Rule {
+        principal: principal(g),
+        node: "local-target",
+        version: g.version as u64,
+        expires: Some(g.until),
+    }
+}
+fn role(fixed: Option<Id>) -> String {
+    if fixed.is_none() {
+        "release"
+    } else {
+        "selected"
+    }
+    .into()
+}
+fn validate(ticket: &Ticket, sample: &Sample, now: i64) -> Outcome<()> {
+    if sample.request != ticket.request
+        || sample.task != ticket.task
+        || sample.actor != ticket.actor
+        || sample.policy != ticket.policy
+        || sample.registration != ticket.expected
+        || sample.role != role(ticket.fixed)
+        || sample.observed > now
+        || now >= ticket.until
+        || !(valid_hex(&sample.commit, 40) || valid_hex(&sample.commit, 64))
+    {
+        return Err(Fault::Stale);
+    }
+    Ok(())
+}
+pub fn recorded(dir: &Path, id: &str) -> Outcome<Sample> {
+    let raw: String = db(dir)?
+        .query_row("SELECT body FROM receipts WHERE request=?", [id], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .ok_or(Fault::Denied)?;
+    Ok(serde_json::from_str(&raw)?)
+}
+fn serve(dir: &Path, ticket: Ticket) -> Outcome<Sample> {
+    if !valid_id(&ticket.request) || !valid_id(&ticket.task) {
+        return Err(Fault::Invalid("request"));
+    }
+    let mut db = db(dir)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let time = now();
+    let g = authenticate(&tx, &ticket.key, time)?;
+    if ticket.actor != g.actor || ticket.policy != g.version || !g.permits(ticket.fixed) {
+        return Err(Fault::Denied);
+    }
+    let c = catalog(&tx)?;
+    let id = ticket.fixed.unwrap_or(c.release);
+    let slot = c.slot(id)?;
+    let r = &slot.registration;
+    if r != &ticket.expected || g.generation != r.generation || time >= r.until.min(ticket.until) {
+        return Err(Fault::Stale);
+    }
+    if !rule(&g).admits(
+        principal(&g),
+        &r.node,
+        Permit::Revision(&r.service_key),
+        time,
+        1,
+        |a| matches!(a,Permit::Revision(key) if g.granted.iter().any(|s|s==key)),
+    ) {
+        return Err(Fault::Denied);
+    }
+    if tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM receipts WHERE request=?)",
+        [&ticket.request],
+        |r| r.get::<_, bool>(0),
+    )? {
+        return Err(Fault::Conflict);
+    }
+    let path = checkout(&tx, id)?;
+    let revision = projects::sample(&path).map_err(Fault::Invalid)?;
+    if checkout(&tx, id)? != path {
+        return Err(Fault::Stale);
+    }
+    let observed = now();
+    if observed < time || observed >= g.until.min(r.until) {
+        return Err(Fault::Stale);
+    }
+    let sample = Sample {
+        request: ticket.request.clone(),
+        task: ticket.task.clone(),
+        actor: g.actor,
+        policy: g.version,
+        observed,
+        role: role(ticket.fixed),
+        registration: r.clone(),
+        branch: revision.branch,
+        commit: revision.commit,
+    };
+    validate(&ticket, &sample, observed)?;
+    tx.execute(
+        "INSERT INTO receipts VALUES(?,?,?)",
+        params![
+            sample.request,
+            sample.actor,
+            serde_json::to_string(&sample)?
+        ],
+    )?;
+    tx.commit()?;
+    Ok(sample)
+}
+
+pub fn receive(dir: &Path) -> Value {
+    let input = io::stdin().lock().take(8192);
+    let result = serde_json::from_reader(input)
+        .map_err(Fault::Encoding)
+        .and_then(|t| serve(dir, t));
+    match result {
+        Ok(sample) => json!({"sample":sample}),
+        Err(e) => json!({"error":code(&e)}),
+    }
+}
+
+fn send(dir: &Path, ticket: &Ticket) -> Outcome<Sample> {
+    let offline = || Fault::Invalid("target_unavailable");
+    let mut child = Command::new(std::env::current_exe().map_err(|_| offline())?)
+        .env_clear()
+        .arg("pilot")
+        .arg("target")
+        .arg(dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| offline())?;
+    let sent = child
+        .stdin
+        .take()
+        .ok_or_else(offline)?
+        .write_all(&serde_json::to_vec(ticket)?);
+    let reply = child.wait_with_output().map_err(|_| offline())?;
+    if sent.is_err() || !reply.status.success() || reply.stdout.len() > 8192 {
+        return Err(offline());
+    }
+    let response: Value = serde_json::from_slice(&reply.stdout)?;
+    if let Some(err) = response["error"].as_str() {
+        return Err(match err {
+            "denied" => Fault::Denied,
+            "stale" => Fault::Stale,
+            "project_unsupported" => Fault::Invalid("project_unsupported"),
+            "project_access_denied" => Fault::Invalid("project_access_denied"),
+            "project_changing" => Fault::Invalid("project_changing"),
+            "project_unavailable" => Fault::Invalid("project_unavailable"),
+            _ => offline(),
+        });
+    }
+    let sample: Sample = serde_json::from_value(response["sample"].clone())?;
+    validate(ticket, &sample, now())?;
+    if recorded(dir, &sample.request)? != sample {
+        return Err(Fault::Conflict);
+    }
+    Ok(sample)
+}
+
+impl Session {
+    pub fn read_version(&mut self, k: &mut Kernel, fixed: Option<Id>) -> Outcome<Sample> {
+        if !self.grant.permits(fixed) {
+            return Err(Fault::Denied);
+        }
+        if self.attempted {
+            return Err(Fault::Invalid("read_already_attempted"));
+        }
+        let db = db(&self.dir)?;
+        let current = catalog(&db)?;
+        let slot = current.slot(fixed.unwrap_or(current.release))?;
+        let r = &slot.registration;
+        if self.seen.slot(r.replica)?.registration != *r || self.grant.generation != r.generation {
+            return Err(Fault::Stale);
+        }
+        let grant = authenticate(&db, &self.key, now())?;
+        if grant != self.grant {
+            return Err(Fault::Denied);
+        }
+        let reference = Reference {
+            at: self.stamp.clone(),
+            id: r.replica,
+        };
+        let selected = k.select(&self.context(), &reference, r)?;
+        k.recheck_read(
+            &self.context(),
+            &selected,
+            r,
+            ReadCheck {
+                principal: principal(&grant),
+                rule: rule(&grant),
+                floor: 1,
+                granted: &grant.granted,
+            },
+        )?;
+        let request = nonce().map_err(|_| Fault::Invalid("request"))?;
+        let ticket = Ticket {
+            key: self.key.clone(),
+            task: self.id.clone(),
+            actor: grant.actor.clone(),
+            policy: grant.version,
+            expected: r.clone(),
+            fixed,
+            request: request.clone(),
+            until: selected.until.min(grant.until),
+        };
+        // Persist the intent before sending, even if the pipe later breaks.
+        k.trace_tool(
+            &self.context(),
+            "dispatch",
+            json!({"request":request,"copy":r.replica,"mode":role(fixed),
+                "policy":grant.version,"generation":r.generation}),
+        )?;
+        self.attempted = true;
+        let sample = send(&self.dir, &ticket)?;
+        self.check(k)?;
+        let current = catalog(&db)?;
+        if current.slot(fixed.unwrap_or(current.release))?.registration != sample.registration {
+            return Err(Fault::Stale);
+        }
+        k.recheck_read(
+            &self.context(),
+            &selected,
+            &sample.registration,
+            ReadCheck {
+                principal: principal(&grant),
+                rule: rule(&grant),
+                floor: 1,
+                granted: &grant.granted,
+            },
+        )?;
+        k.receipt(
+            &self.context(),
+            Receipt {
+                request,
+                initiator: ORIGIN,
+                relay: None,
+                executor: HOST,
+                observed: sample.observed,
+                inspected: slot.facts().into_iter().map(|f| f.key()).collect(),
+            },
+        )?;
+        self.sample = Some(sample.clone());
+        Ok(sample)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn setup() -> (tempfile::TempDir, PathBuf, Ticket) {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let dir = root.join("workspace");
+        let copies = ["one", "two"]
+            .into_iter()
+            .map(|name| {
+                let path = root.join(name);
+                fs::create_dir_all(path.join(".git")).unwrap();
+                fs::write(path.join(".git/HEAD"), "a".repeat(40)).unwrap();
+                Checkout {
+                    name: name.into(),
+                    path,
+                    release: name == "one",
+                }
+            })
+            .collect();
+        init(
+            &dir,
+            Manifest {
+                project: "project".into(),
+                dependency: "db".into(),
+                host: "host".into(),
+                relay: "relay".into(),
+                relay_builds: None,
+                copies,
+            },
+        )
+        .unwrap();
+        let mut k = Kernel::open(dir.join("graph.sqlite")).unwrap();
+        let (g, key) = issue(&dir, &mut k, "agent-reader", Scope::Release, 600, None).unwrap();
+        let expected = catalog(&db(&dir).unwrap()).unwrap().slots[0]
+            .registration
+            .clone();
+        let ticket = Ticket {
+            key,
+            request: nonce().unwrap(),
+            task: nonce().unwrap(),
+            actor: g.actor,
+            policy: g.version,
+            expected,
+            fixed: None,
+            until: g.until,
+        };
+        (tmp, dir, ticket)
+    }
+
+    #[test]
+    fn page_delegation_retains_only_initial_checkouts() {
+        let (_tmp, dir, _) = setup();
+        let mut k = Kernel::open(dir.join("graph.sqlite")).unwrap();
+        let (parent, _) = issue(&dir, &mut k, "agent-page-owner", Scope::Page, 600, None).unwrap();
+        let path = dir.parent().unwrap().join("new");
+        fs::create_dir_all(path.join(".git")).unwrap();
+        let registry = change(
+            &dir,
+            Change::Add(Checkout {
+                name: "third".into(),
+                path,
+                release: false,
+            }),
+        )
+        .unwrap();
+        let (g, _) = issue(
+            &dir,
+            &mut k,
+            "agent-local-test",
+            Scope::Release,
+            60,
+            Some(&parent),
+        )
+        .unwrap();
+        assert_eq!(g.granted, parent.granted);
+        assert!(g.includes(&registry.slots[0].registration));
+        assert!(!g.includes(&registry.slots[2].registration));
+        assert!(matches!(
+            issue(
+                &dir,
+                &mut k,
+                "agent-local-other",
+                Scope::Copy(FIRST_COPY + 2),
+                60,
+                Some(&parent)
+            ),
+            Err(Fault::Denied)
+        ));
+        revoke(&dir, &mut k, &parent.actor).unwrap();
+        assert!(matches!(
+            issue(
+                &dir,
+                &mut k,
+                "agent-local-after",
+                Scope::View,
+                60,
+                Some(&parent)
+            ),
+            Err(Fault::Denied)
+        ));
+    }
+
+    #[test]
+    fn one_request_has_one_immutable_target_receipt() {
+        let (_tmp, dir, ticket) = setup();
+        let sample = serve(&dir, ticket.clone()).unwrap();
+        assert_eq!(sample.commit, "a".repeat(40));
+        assert_eq!(sample.branch, None);
+        assert!(matches!(serve(&dir, ticket.clone()), Err(Fault::Conflict)));
+        assert_eq!(recorded(&dir, &ticket.request).unwrap(), sample);
+        let value = serde_json::to_value(&sample).unwrap();
+        for (field, other) in [
+            ("request", json!("other")),
+            ("task", json!("other")),
+            ("policy", json!(2)),
+            ("actor", json!("other")),
+            ("role", json!("selected")),
+            ("commit", json!("incomplete")),
+            ("observed", json!(sample.observed + 1)),
+        ] {
+            let mut changed = value.clone();
+            changed[field] = other;
+            let actual = serde_json::from_value(changed).unwrap();
+            assert!(
+                matches!(
+                    validate(&ticket, &actual, sample.observed),
+                    Err(Fault::Stale)
+                ),
+                "{field}"
+            );
+        }
+        assert!(matches!(
+            validate(&ticket, &sample, ticket.until),
+            Err(Fault::Stale)
+        ));
+    }
+
+    #[test]
+    fn target_checks_current_role_grant_and_device_before_sampling() {
+        let (_tmp, dir, ticket) = setup();
+        assert!(matches!(
+            serve(
+                &dir,
+                Ticket {
+                    fixed: Some(FIRST_COPY),
+                    ..ticket.clone()
+                }
+            ),
+            Err(Fault::Denied)
+        ));
+        change(&dir, Change::Switch(FIRST_COPY + 1)).unwrap();
+        assert!(matches!(serve(&dir, ticket.clone()), Err(Fault::Stale)));
+        change(&dir, Change::Switch(FIRST_COPY)).unwrap();
+        let updated = change(&dir, Change::Turnover(FIRST_COPY)).unwrap();
+        let current = updated.slots[0].registration.clone();
+        assert!(matches!(serve(&dir, ticket.clone()), Err(Fault::Stale)));
+        assert!(matches!(
+            serve(
+                &dir,
+                Ticket {
+                    expected: current,
+                    ..ticket.clone()
+                }
+            ),
+            Err(Fault::Stale)
+        ));
+        let mut k = Kernel::open(dir.join("graph.sqlite")).unwrap();
+        revoke(&dir, &mut k, &ticket.actor).unwrap();
+        assert!(matches!(serve(&dir, ticket.clone()), Err(Fault::Denied)));
+        assert!(matches!(
+            recorded(&dir, &ticket.request),
+            Err(Fault::Denied)
+        ));
+    }
+}

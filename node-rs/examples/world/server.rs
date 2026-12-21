@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 
 struct App {
     graph: Mutex<Kernel>,
+    pilot: Option<pilot::page::Page>,
     host: String,
     info: Value,
     key: Option<String>,
@@ -154,22 +155,60 @@ async fn rpc(
     Json(input): Json<Value>,
 ) -> Result<impl IntoResponse, StatusCode> {
     same_origin(&app, &h, true)?;
+    // The isolated target and SQLite can block. Keep the HTTP reactor free.
+    let answer = tokio::task::spawn_blocking(move || process(&app, input))
+        .await
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)??;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(answer)))
+}
+
+fn process(app: &App, input: Value) -> Result<Value, StatusCode> {
     let mut k = app
         .graph
         .lock()
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    if input == "workspace"
+    let page_until = app
+        .pilot
+        .as_ref()
+        .map(|p| p.authorize().map(|g| g.until))
+        .transpose()
+        .map_err(|_| StatusCode::FORBIDDEN)?;
+    if (input == "workspace" || input.get("pilot").is_some())
         && let Some(directory) = &app.directory
         && matches!(k.stamp(&ctx("editor", "focus", now())), Err(Fault::Stale))
     {
         *k = open_workspace(directory).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     }
-    let answer=dispatch(&mut k,&app.info,input).unwrap_or_else(|e|json!({"error":match e{
+    let reply = if let Some(page) = &app.pilot
+        && let Some(question) = input.get("assistant")
+    {
+        drop(k);
+        page.ask(question.clone())
+    } else if let Some(page) = &app.pilot
+        && let Some(action) = input.get("pilot")
+    {
+        page.handle(&mut k, action.clone())
+    } else if let Some(page) = &app.pilot
+        && input == "workspace"
+    {
+        dispatch(&mut k, &app.info, input).and_then(|mut v| {
+            v["pilot"] = json!(true);
+            v["until"] = json!(page_until);
+            v["relay_builds"] = json!(page.builder_status()?);
+            Ok(v)
+        })
+    } else {
+        dispatch(&mut k, &app.info, input)
+    };
+    let answer=reply.unwrap_or_else(|e|json!({"error":match e{
         Fault::Denied=>"denied",Fault::Stale=>"stale",Fault::Confirmation=>"confirmation_required",
         Fault::Invalid(msg)=>msg,Fault::Conflict=>"conflict",Fault::Encoding(_)=>"invalid_request",
         Fault::Storage(_)=>"storage_unavailable"
     }}));
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(answer)))
+    if page_until.is_some_and(|t| now() >= t) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok(answer)
 }
 
 pub async fn serve(
@@ -177,6 +216,16 @@ pub async fn serve(
     info: Value,
     directory: Option<String>,
     port: u16,
+) -> Result<(), Box<dyn std::error::Error>> {
+    listen(k, info, directory, port, None).await
+}
+
+pub async fn listen(
+    k: Kernel,
+    info: Value,
+    directory: Option<String>,
+    port: u16,
+    pilot: Option<pilot::page::Page>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let html = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/concept-dist/cognition.html"),
@@ -196,6 +245,7 @@ pub async fn serve(
             .unwrap_or_default()
     );
     let app = Arc::new(App {
+        pilot,
         graph: Mutex::new(k),
         host,
         info,

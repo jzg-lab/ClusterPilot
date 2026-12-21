@@ -79,7 +79,7 @@ export function analyze(spec,view){
       headline=business.length===1?business[0].name+"可能受影响":business.length?
         business.length+" 个项目可能受影响":count?count+" 个对象可能受影响":
           view.coverage_complete?"已核范围内未发现依赖":"影响尚未核实";
-      detail="沿部署和依赖反查，找到 "+count+" 个关联对象。";
+      detail="沿承载和依赖关系反查，找到 "+count+" 个关联对象。";
       if(!view.coverage_complete)caveats.push("登记范围尚未核全。备用路径、在途任务和未登记依赖仍需核对。");
       else if(view.coverage)detail+=" "+view.coverage;
       goals.sort((a,b)=>Number(is(b.node,"project"))-Number(is(a.node,"project")));
@@ -87,7 +87,7 @@ export function analyze(spec,view){
     }
     case "dependencies":{
       headline=devices.length?"关联 "+devices.length+" 台设备":"当前范围未找到设备";
-      detail=count?"沿依赖、副本和部署关系找到 "+count+" 个对象。同一设备只计一次。":"当前没有可见的下游登记。";
+      detail=count?"沿依赖、副本和承载关系找到 "+count+" 个对象。同一设备只计一次。":"当前没有可见的下游登记。";
       goals.sort((a,b)=>Number(is(b.node,"device"))-Number(is(a.node,"device")));
       break;
     }

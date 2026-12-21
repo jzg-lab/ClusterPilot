@@ -16,12 +16,4 @@ fi
 node ui/cognition/build.mjs
 cargo build --locked --manifest-path node-rs/Cargo.toml --example cognition_world
 node-rs/target/debug/examples/cognition_world serve 0 |
-while IFS= read -r line; do
-  if [[ "$line" =~ ^http://127\.0\.0\.1:[0-9]+/$ ]]; then
-    url="$line?view=atlas"
-    printf '\n在本机查看双网与查询投影\n%s\n\n保持窗口打开，按 Control+C 结束并清理临时演示。\n' "$url"
-    if [[ "${1:-}" != "--no-open" ]]; then
-      open "$url" || echo '请用浏览器打开上面的地址。'
-    fi
-  fi
-done
+  python3 -B scripts/cognition_dev.py --atlas "$@"

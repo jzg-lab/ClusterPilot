@@ -1,10 +1,14 @@
 # 认知内核开发交接
 
-给接手第二层认知内核的开发 Agent。**本次交接优先做[前台 Agent 只读接入](#前台-agent-只读接入)**，文末有[可复制的提示词](#新窗口提示词)。要看交互，先看[三维局部旋转](../frontend/figures/cognition-studio-motion-2026-12-20.gif)、[二维抽象网](../frontend/figures/cognition-abstract-2026-12-20.jpg)和[共性对照](../frontend/figures/cognition-patterns-2026-12-21.jpg)。
+给接手第二层认知内核的开发 Agent。先运行[本机资源任务](#本机资源任务)，对照[实验记录](../experiments/pilot/README.md)和[验收标准](acceptance.md#资源管理试点验收)。下方保留[早期只读对照](#前台-agent-只读接入)与[独立双网工作区](#启动双网工作区)。文末有[新窗口提示词](#新窗口提示词)。
 
-**这段时间交付了什么。** 上一轮打通双网工作区、分层全景、局部三维、按问题投影和改图复核。本轮让程序从获准的直接关系中找共性、保留原始证据、只重查变化端点，并能在用户展示与交互页对照忽略一条连线的结果。已分开核对字段与成员归属，按任务统计两种显式概念用途。治理 Pi 的解释仍可能重复已知关系，真实前台助手能否少漏查尚未验证。[本轮实测](results.md#局部图模式与使用统计回放)与[长期目标](../architecture/resource-model.md#认知怎样生长和精简)分开阅读。
+**当前进度。** 单个本机 Git 项目已打通查图、获准实读、回执、改图、复核和新会话接手。前台只读示例可接本机模型，终端另可授予精确的改图权限。先前[双网、共性发现与使用统计](results.md#局部图模式与使用统计回放)继续保留。生产中枢、跨机隔离及不同外部 Harness 仍需单独验证。
+
+**下一阶段。** 先读[本机阶段小结和实施顺序](../product/roadmap.md#本机资源任务阶段小结)。在独立授权下打通前台通用写入，随后接后台局部维护，再用没有旧会话的助手验证。不要让题目或工具提前给出对象应该归入哪个概念。参照[当前查询与改图边界](#前台现在能查什么)和[验收方法](acceptance.md#自主组织与新助手接手)。语义搜索尚未实装，扫描和返回上限保留现值，后续单独做实验。
 
 ## 先确认拿到了什么
+
+**修改引擎、工具或助手前。** 查看[测试实验室](../experiments/benchmark/README.md)的固定题组，在隔离工作区保存对照基线。管理员点[开发版右上角「测试实验室」](../frontend/resource-graph.md#开发版测试实验室入口)或从[本机独立启动器](../experiments/benchmark/测试实验室.command)查原件，受测助手只看到本次任务及获准工具结果。现有[实验结论](results.md#认知测试实验室)揭示了有权限却没有执行意图时的误动作。先用成对请求复查这些问题，保留中断和漏交付。
 
 从[仓库入口](../../README.md)和[工作约定](../../AGENTS.md)开始。先在仓库根目录核对版本与文件，保留其他窗口正在进行的工作。
 
@@ -25,15 +29,102 @@ cargo test --locked --manifest-path node-rs/Cargo.toml --lib cognition::
 cargo run --locked --manifest-path node-rs/Cargo.toml --example cognition -- demo
 ```
 
-[内核入口](../../node-rs/src/cognition/mod.rs)、[终端演示](../../node-rs/examples/cognition.rs)和[性能样本](../../node-rs/examples/cognition_probe.rs)可分别复查。本轮结果见[局部图模式与使用统计回放](results.md#局部图模式与使用统计回放)。上一轮的独立复建见[全景与分层三维回放](results.md#全景与分层三维回放)。
+[内核入口](../../node-rs/src/cognition/mod.rs)、[终端演示](../../node-rs/examples/cognition.rs)和[性能样本](../../node-rs/examples/cognition_probe.rs)可分别复查。本轮接手结果见[本机资源任务与新助手接手](results.md#本机资源任务与新助手接手)，早期结果见[局部图模式与使用统计回放](results.md#局部图模式与使用统计回放)。上一轮的独立复建见[全景与分层三维回放](results.md#全景与分层三维回放)。
 
 早期[复验记录](results.md#认知内核本地原型)包含 26 项内核测试。旧命令 `cognition demo` 应能从官网沿两份副本找到同一台东京机和两个概念。21 移交以后，20 和新增的 22 仍归运维团队。q2 留下更正和原始轨迹，重开版本 5 仍能看到移交结果。演示退出时清理临时库。需要逐条问图时用[本地回放的 stdio 示例](acceptance.md#认知内核本地回放)。
 
+## 本机资源任务
+
+用户问「按登记 ClusterPilot 是否依赖 SQLite，再只读当前发布副本的版本」。开发 Agent 在所有者批准的本机隔离范围里启动中枢。人从用户展示与交互页发起，或给前台助手单独授权。Rust 目标子进程只读本机副本的 Git 引用。双方按同一请求编号核对。后台复核者能改限定的认知记录，没有业务执行权限。整个过程不使用 A 上旧管理 Pi，也不借用持有引导凭据的执行服务。
+
+### 在 Mac 上试用
+
+先按上节准备 Rust、Node 和页面依赖，另需 Git、Python 3.9 或更高版本。双击[资源任务.command](../../ui/cognition/资源任务.command)，或运行下面第一行。按 Control+C 关闭本次服务。重开可获得新会话。
+
+**开发版入口。** 这两个启动器和[双网预览](../../ui/cognition/预览.command)都经由[本机启动程序](../../scripts/cognition_dev.py)打开。用 `--no-open` 时，在三分钟内打开终端提示的一次性 HTML 文件，才能从右上角进实验室。另列的地址仅用于工作区。文件和资源任务地址含临时凭据，不发给助手、不写进文档或截图。工作区页面授权最长 8 小时，实验室独立会话最长 4 小时。直接运行内核 `serve` 或 `pilot serve` 只开工作区。
+
+```sh
+bash scripts/resource_pilot.sh
+# 另一种启动方式，需本机已有模型
+ui/cognition/资源任务与本机助手.command
+```
+
+- **第一次启动。** [启动脚本](../../scripts/resource_pilot.sh)把仓库已提交的 HEAD 克隆到 `artifacts/resource-pilot/local/a` 和 `b`，核对两个副本的 `node-rs/Cargo.toml` 中有 rusqlite 的 bundled 依赖。此后复用本机副本和工作区，不自动刷新源码。要从新 HEAD 重建，设置 `CLUSTERPILOT_PILOT_HOME` 指向未占用的新目录。不要删除原库来重试。设备名、维护分工、香港中继和发布角色是隔离登记。分支、提交号和请求编号来自实际读取。它们无法证明生产环境部署了哪版。
+- **手动。** 先选「只读 副本 B」并核对依赖与版本。也可从「在图中查看」点副本，再点「选中这份副本」。核对目标后才会读取。查看「结果与依据」「执行轨迹」「后台复核」。变更维护方会写本机认知网络，不改变设备权限。详见[页面操作](../frontend/resource-graph.md#本机资源任务入口)。
+- **本机助手。** [带模型启动器](../../scripts/resource_pilot_local.py)使用 `artifacts/resource-pilot/runtime/bin/llama-server` 与 `artifacts/resource-pilot/runtime/model.gguf`，可通过 `CLUSTERPILOT_LLAMA_SERVER` 和 `CLUSTERPILOT_MODEL_FILE` 指定本机文件。模型和运行时都不入库。它仅启动一次本机回环服务并随启动器退出。已有兼容服务可改用 `CLUSTERPILOT_LOCAL_PORT=49573 CLUSTERPILOT_LOCAL_MODEL=qwen2.5-1.5b-local bash scripts/resource_pilot.sh`。该入口不会停止已有服务。只选可信本地进程，问题与获准可见结果会发给它。
+- **每次独立授权。** 点「问本机助手」，默认仅查关系。选「还可读取当前发布版本」或只读一份具体副本，核对题目，点「交给本机助手」。每次是空会话和独立临时身份，只在父授权内签发，结束撤回。只支持[示例助手](../../scripts/resource_assistant.py)能明确处理的中文任务，不承诺任意表达都能理解。只看图和手动读取不依赖模型。
+- **怎样判断完成。** 页面显示「工具已完成」只代表宿主接受了结束请求。看到「本机助手已交付」才说明宿主收到这次答复。外部 Harness 的最终文字由它自己交付，须另行核对。中断按失败处理，查看已有记录，不补答、不重发。复核是结束后在同一进程以独立身份和事务执行的程序步骤。未完成复核可用 `drain`。没有常驻治理进程。
+- **再试两个容易混淆的问题。** 只读副本 B 时问「读一下副本 B的 Git 版本，再看这份副本是否依赖 SQLite」。核对实际回执与路径都来自 B。换为仅查关系，问「SQLite 依赖 ClusterPilot 吗？」核对方向。在仅查关系时要求实读应看到范围不符和未交付。见[中文组合问题](../experiments/pilot/README.md#一条中文请求里同时问几件事)。
+
+### 接自选前台助手
+
+以下由本机工作区所有者在仓库根目录操作。先跑过上面的任一启动器，或用 `bash scripts/resource_pilot.sh init "$PWD/artifacts/resource-pilot/my-trial"` 建新目录。示例默认用 `local`。换目录时同步修改 `home`。一个授权名只用一次，另一次试验换新名。名称不以 `local-` 或 `page-` 开头。有效期 1 至 86400 秒。
+
+```sh
+umask 077
+world="$PWD/node-rs/target/debug/examples/cognition_world"
+home="$PWD/artifacts/resource-pilot/local"
+ws="$home/workspace"
+"$world" pilot list "$ws"
+"$world" pilot grant "$ws" reader-01 release 600 "$home/reader-01.grant"
+```
+
+在可信 Harness 里将 stdio MCP 命令设为 `$world` 的绝对路径，参数依次为 `pilot`、`mcp`、工作区绝对路径和授权文件绝对路径。配置不展开 shell 变量时用真实路径。[独立 MCP 客户端](../experiments/pilot/README.md#用独立-mcp-客户端核对同一份登记)已验证查图、点名和按角色读取。服务是[本机 MCP 适配](../../node-rs/examples/world/pilot/mcp.rs)，只把工具交给模型。不得让模型取得终端、授权文件或目录访问能力。不要把授权值写进指令或参数。文件独占创建，权限 0600。也可在相同本机模型已就绪时运行下列示例。运行后另在终端查记录。
+
+```sh
+python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
+  '请查 ClusterPilot 的当前发布版本，给出提交号和请求编号。' \
+  --port 49573 --model qwen2.5-1.5b-local
+"$world" pilot list "$ws"
+"$world" pilot revoke "$ws" reader-01
+```
+
+| 授权 | 前台最多能做什么 |
+|---|---|
+| `view` | 查本项目登记和可见关系，含概览、全名、依赖路径、按页续查、维护分工与副本登记。禁止读版本 |
+| `release` | 增加 `read_release`，按实际读取时的角色选择已授权的副本。角色切到授权外即停 |
+| `copy-102` | 增加 `read_copy`，只读登记号 102，角色变化不替换。先用 `list` 查真实编号 |
+| `maintain` | 增加 `assign_self`，只允许将登记设备日常维护交给本人，不给版本读取权限 |
+| `builder` | 限定项目与中继的局部读取及单条 `record_builder`。用于核对误记、缺证及纠错。不开放任意构建操作 |
+
+一次授权可在期限内建立多次任务，每次任务至多发起一次版本读取。工具会话先用 `overview` 或 `resolve_name` 取得本任务引用。沿 `explore`、`dependency_route` 和 `dependencies` 查证，按 `next` 调 `resume`。用 `inspect_registry` 核对角色。其登记核对编号不能当版本回执。读取可加 `dependency`，按实际副本核对登记路径。改图后旧引用立即失效。已读版本须将本任务回执的原始 `request` 传给 `finish`，`outcome` 取 `complete`。只有查询时可用 `lookup_only: true`。未完成用 `incomplete`，可选填工具列出的 `reason`。停止原因只记入执行轨迹，不作为资源判断依据。任务结束或引用过期后按新请求重新取证。
+
+### 前台现在能查什么
+
+以[本机 MCP 菜单](../../node-rs/examples/world/pilot/mcp.rs)及[调用实现](../../node-rs/examples/world/pilot/session.rs)为准。`view` 提供下列 11 个查询和 `finish`。每次任务限在一个隔离项目及其可见资源内，按当前身份、有效期和版本取证。`builder` 只给前八个查询，图上只见项目、中继及二者的构建关系。指定只读副本 B 限定实际版本读取，仍能查同一项目内其他可见副本的登记。
+
+| 工具 | 实际范围与边界 |
+|---|---|
+| `overview` | 上层可见对象，通常收起组员和项目副本，保留有特殊分工的对象。概念不在开场概览内。点名授权的副本可另列 |
+| `search` | 按名称或别名做不分大小写的子串匹配，数字保留。可跨实体、集合、概念，在可见目录中找入口，不限当前节点周围 |
+| `resolve_name` | 限指定类型，匹配完整名称或完整别名。可以传 `entity: "concept"` 查概念。同名仍可能多解 |
+| `explore` | 从本任务已见对象沿入边或出边查一跳，可限制关系类型。`concept_of` 出边从实体到概念，入边从概念回到已有归属的实例。可以换点再查 |
+| `dependencies` | 多跳查 `requires`、`has_copy`、`hosted_on`。`shared: true` 从资源反查使用方，从项目出发则先找资源再反查 |
+| `dependency_route` | 核对两点间一条有向最短依赖路径。`reverse` 只改变核对起点。预算耗尽时保留未知，可换端或改用 `dependencies` |
+| `resume` | 仅续 `explore` 或 `dependencies` 返回的 `next`。沿用同一任务和版本，一次性游标 |
+| `relation` | 按本任务已见关系引用核对两端与方向。登记不能证明当前运行状态 |
+| `owner` | 针对一个对象核对直接分工、默认分工及例外。冲突与未知单列 |
+| `maintained_by` | 从维护人或团队反查，逐项核对，最多 64 项。有未知或截断时不能报完整名单 |
+| `inspect_registry` | 用项目引用查目标端当前全部副本登记、发布角色和可读标记。能看到尚未入图的副本。核对编号不能充当读版本的回执 |
+
+**读多大。** [内核](../../node-rs/src/cognition/query.rs)按对象编号遍历可见目录，名称检索可能查看许多行。前三个工具请求上限各 64 个对象，MCP 目前没接出目录分页 `after`。返回 `truncated: true` 时不能断定唯一或完整。关系遍历每次预算为扫描 2,048 项、输出 16 条关系，路径中段可以省略。16 是返回量，不限制为 16 跳。每个任务最多 128 次非结束调用。实读须另获 `read_copy` 或 `read_release` 授权。
+
+**三个入口的差别。** [本机示例助手](../../scripts/resource_assistant.py)先取概览，程序按中文表达和已知名称挑选动作，必要时核对全名或登记，模型最多选九轮。模型不能随意调用上述全部工具。[开发页](../../ui/cognition/dialogs.js)的「查找概念」空输入只列概念，输入文字后先取最多 80 项混合结果再筛概念，可能遗漏后面的命中。内核另有按网分层、属性详情、候选筛选、影响分析和模式发现能力。前台 MCP 无权任意读属性、Wiki 或证据正文，也没有向量搜索。
+
+**哪些知识会留下。** [资源任务](../../node-rs/examples/world/pilot/catalog.rs)初建时预置「设备」「版本库」等样本。网页助手只有查询和获准实读。外接助手分别取得 `maintain` 或 `builder` 后，能直接写对应的一条分工，单任务最多改一次。改完旧引用和游标失效。通用建实体、建概念、任意连边尚未开放。任务结束后由独立复核身份按两份日志和现行登记局部核对。查到新副本时，[后台补录的内容](results.md#补录一个副本会同步增加抽象网成员吗)与[独立的双网整理试验](../architecture/resource-model.md#双网怎样按变化整理)要分开看。后一条链路尚未接成前台自主建模。
+
+### 查看和演化工作区
+
+- 在所有者终端用 `"$world" pilot log "$ws" TASK` 看两份日志和复核结果，`"$world" pilot receipt "$ws" REQUEST` 对原始回执。替换示例中的大写编号。任务编号与每次目标调用编号用途不同。进程突然消失时，下次 `serve`、`mcp` 或 `pilot drain "$ws"` 只收尾已失去进程锁的任务。若复核未存成，按任务执行 `pilot review "$ws" TASK`。
+- 在**隔离库**里用 `pilot switch "$ws" 102` 改发布角色。用 `pilot turnover "$ws" 101` 模拟同一台设备换代，整机副本旧读取授权失效。用 `pilot add "$ws" COPY.json` 登记一个新的本机副本，文件只给 `name` 和规范的绝对目录 `path`。核对副本登记后后台只补证实的副本、项目与承载关系。新副本须另获授权。所有者重开页面可获得当前目录的新授权。
+- 用 `pilot builder "$ws" yes`、`no` 或 `unknown` 更新独立的构建职责登记。缺证不清除关系。新依据优先复核最近未明修改，已确认分工发生变化则另记任务。相同时间的冲突留待复核。确有未核实的构建职责时，可在准备好 `pi/governance` 依赖后显式调用 `pilot explain "$ws" TASK LOCAL_PORT MODEL`，只让本机治理 Pi 选择补查来源。结论与[实际限制](../experiments/pilot/README.md#后台复核能做什么)分开核对。
+- 另一个本机项目需所有者批准。参考[样本清单](../../scripts/resource_pilot.sh)，用 `pilot init NEW_WORKSPACE MANIFEST.json` 指定一个项目、一个承载设备、一个中继、一项共同依赖、2 至 32 个不同 Git 目录和唯一的发布角色。仅用独立副本，必须有独立的 `.git` 目录。清单中的共同依赖会登记给所有初始副本，需事先核实。不要用它指向生产路径。以 `pilot serve NEW_WORKSPACE 0` 启动。上述命令省略的可执行文件前缀均为 `"$world"`。
+
 ## 启动双网工作区
 
-当前接手优先跑[双网回放](acceptance.md#双网工作区回放)，核对[全景与分层三维回放](results.md#全景与分层三维回放)和[本机治理的实测与未完成项](results.md#双网工作区与本机治理)。[本机宿主](../../node-rs/examples/cognition_world.rs)与[用户展示与交互页的开发版](../../ui/cognition/app.js)独立于已发布页面和旧 Pi 扩展。开发 Agent 只在本机运行，不需要设备引导凭据。
+单独复查图时运行[双网回放](acceptance.md#双网工作区回放)，核对[全景与分层三维回放](results.md#全景与分层三维回放)和[本机治理的实测与未完成项](results.md#双网工作区与本机治理)。[本机宿主](../../node-rs/examples/cognition_world.rs)与[用户展示与交互页的开发版](../../ui/cognition/app.js)独立于已发布页面和旧 Pi 扩展。开发 Agent 只在本机运行，不需要设备引导凭据。
 
-在已装好项目依赖的 macOS 上，可双击[预览.command](../../ui/cognition/预览.command)，先打开[全景](../frontend/figures/cognition-atlas-2026-12-20.jpg)。点「立体」看按登记分开的点群，再点「查看周围」，拖动核对两台渲染机的前后位置。详见[从全景进入局部](../frontend/resource-graph.md#从全景进入局部)。终端执行 `ui/cognition/预览.command --no-open` 只打印地址，便于用指定浏览器核对。脚本只启动临时演示。也可按下列命令分别构建和运行。
+在已装好项目依赖及 Python 3.9 或更高版本的 macOS 上，可双击[预览.command](../../ui/cognition/预览.command)，先打开[全景](../frontend/figures/cognition-atlas-2026-12-20.jpg)。点「立体」看按登记分开的点群，再点「查看周围」，拖动核对两台渲染机的前后位置。详见[从全景进入局部](../frontend/resource-graph.md#从全景进入局部)。终端执行 `ui/cognition/预览.command --no-open` 时按[开发版入口](#在-mac-上试用)选择一次性文件或普通地址。图数据来自临时演示，实验室独立读取已有档案。也可按下列命令分别构建和运行。
 
 ```sh
 node ui/cognition/build.mjs
@@ -103,9 +194,9 @@ npm test --prefix pi/governance
 | 事实在哪里，改图后怎样重开 | [主库与增量](../../node-rs/src/cognition/storage.rs) · [快照](../../node-rs/src/cognition/snapshot.rs) · [存储测试](../../node-rs/src/cognition/tests.rs) | 主库是恢复依据。快照可以重建。切勿把内存索引、演示库或快照当作完整备份 |
 | 一个对象如何跨层、跨网 | [类型与规则](../../node-rs/src/cognition/model.rs) · [层级](../../node-rs/src/cognition/levels.rs) · [局部投影](../../node-rs/src/cognition/projection.rs) · [查询](../../node-rs/src/cognition/query.rs) | `plane` 取本页投影，`explore` 逐步展开，`route` 查已知两端之间的最短路径。具体限制见[调用边界](../architecture/cognition-formalism.md#内核调用边界) |
 | 全景、三维局部和查询投影怎样切换 | [分页](../../node-rs/src/cognition/atlas.rs) · [点图](../../ui/cognition/network.js) · [布局](../../ui/cognition/layout.js) · [分层](../../ui/cognition/strata.js) · [局部模型](../../ui/cognition/space.js) · [切换](../../ui/cognition/canvas.js) · [投影](../../ui/cognition/projection.js) | `atlas` 给人按页看全景。助手从受限概览或指定对象起查。画面省略的关系仍需查证，位置变化不等于事实变化。见[回放](results.md#全景与分层三维回放) |
-| 新助手能读写什么 | [JSON 入口](../../node-rs/src/cognition/tool.rs) · [授权与提交](../../node-rs/src/cognition/kernel.rs) | 本地接口是 `stamp`、`levels`、`atlas`、`project`、`read`、`map`、`patterns`、`patterns_without`、`preview`、`simulate`、`apply`。宿主绑定身份、时钟和任务。演示身份可写，真实只读试点须另设最小授权 |
+| 新助手能读写什么 | [JSON 入口](../../node-rs/src/cognition/tool.rs) · [授权与提交](../../node-rs/src/cognition/kernel.rs) | 本地接口是 `stamp`、`levels`、`atlas`、`project`、`read`、`map`、`patterns`、`patterns_without`、`preview`、`simulate`、`apply`。宿主绑定身份、时钟和任务。演示身份可写。[资源任务助手](#本机资源任务)用独立授权和专用工具 |
 | 改错、漏改与重复回执 | [日志与复核](../../node-rs/src/cognition/journal.rs) · [场景测试](../../node-rs/src/cognition/scenarios.rs) | 已有按任务复核和有限规则的纠正。治理 Pi 的[提示词草案](../architecture/resource-model.md#内置治理-pi-基础提示词草案)与这里的开发交接提示词用途不同 |
-| 怎样交给目标执行 | [副本预检](../../node-rs/src/cognition/handoff.rs) · [已有读取服务](../architecture/access.md#已登记项目的版本读取) | `select` 和 `recheck_read` 核对受信登记、设备代次与服务授权。代码到本地预检为止，未向设备发送请求 |
+| 怎样交给目标执行 | [副本预检](../../node-rs/src/cognition/handoff.rs) · [本机目标](../../node-rs/examples/world/pilot/target.rs) · [任务与复核](../../node-rs/examples/world/pilot/session.rs) | 本机私有管道已打通，跨机使用的[原有读取服务](../architecture/access.md#已登记项目的版本读取)仍需单独接入 |
 
 ## 接手抽象网
 
@@ -130,11 +221,11 @@ printf '%s\n' '{"read":{"op":"search","term":"素材库","limit":4}}' | "$world"
 
 **仅在已备妥[本机模型](#用本机模型整理)时**，用 `"$world" interpret "$workspace" "$LOCAL_PORT" "$LOCAL_MODEL" 53 105 106` 复验受限解释。省略中心时沿用近期范围。每次最多调用四次，只记建议。同一份证据立即重跑应复用记录。先核对 `calls`、`reused`、`pending` 和 `usage`，再看建议能否帮助下一次查询。更换模型做对照时要用新工作区，避免重用上一轮的复核记录。`govern` 和 `cycle` 不包含这次显式解释。
 
-**下一项具体操作。** 从[第三组项目](results.md#局部图模式与使用统计回放)开始，让没有旧会话的同一助手分别只看登记、另看一跳结构、再加入解释，回答「迁移这个库还要找谁核对」。核对直接项目、经副本抵达的项目和无关项目，记录检查次数、输入量、漏报和误报。若解释重复已有事实，保留程序结果，暂缓让模型把建议写进 Wiki。见[实施顺序](../product/roadmap.md#抽象网的下一步)。
+**三组只读对照已完成。** 核对[迁库实验](../experiments/front-agent/README.md)与[工具说明的对照](../experiments/README.md#哪些做法有实验依据)。未看到给每题都附加 Pi 解释的稳定收益。保留语义短说明及按需查证。
 
 ## 前台 Agent 只读接入
 
-**下一项工作交给负责前台 Agent 的窗口。** 用户希望把一批资源交给任意新助手，换助手也能接着用。先让助手自己选工具回答一个陌生项目的问题。只有接入前台 Harness 才能验证这件事。准备样本和协议检查都可以在本机离线完成。后台治理 Pi、A 上旧管理 Pi 和持有引导凭据的执行服务都无需接入本次查询。
+**以下用于重放早期对照。** [首次实验](../experiments/front-agent/README.md)已完成，真正接入资源请改用[本机资源任务](#本机资源任务)的 MCP 入口。
 
 | 谁 | 负责什么 | 从哪里核对 |
 | --- | --- | --- |
@@ -176,26 +267,30 @@ printf '%s\n' '{"read":{"op":"search","term":"归档库","limit":4}}' | "$world"
 - 适配器先开放定位、按方向展开与续查、依赖和单条关系核对。宿主按任务提供同一组工具，不能提前替助手选定查询路径。每次限制扫描和返回量，保留截断与未知。遇到 `stale` 或 `denied` 停用旧引用，按当前身份重新核对。
 - `query` 使用开发用的 `viewer`，在本机样本内可见完整拓扑。受限身份试验需由宿主用独立的 `Policy::reader` 和 `Context` 调用 `Kernel::dispatch`，或者给演示宿主增加独立受限身份。只做本机合成试验，无需把通用写入口、治理工具、整份审计日志或网页凭据交给助手。
 - `shapes.json` 仅供宿主选择可披露的结构。跨样本只传 `shape` 中的类型、方向和关系，不能把另一工作区的对象、证据、授权或结论搬进来。可选的治理说明取自练习库的 `interpret`，另存原始回答用于比较。没有可用解释时如实记录。
-- 真实助手接入还需明确所用 Harness、模型与允许交付的数据范围。工具回放和前台实际会话分别记录到[结果页](results.md#局部图模式与使用统计回放)。只在有独立授权后继续[副本读取](#建议的下一次验证)。
+- 改换模型或 Harness 时重新确认授权、资料去向与独立身份。将实验留在 [docs/experiments](../experiments/README.md)，主线文档只链接结论。
 
 ## 建议的下一次验证
 
-**单独的资源调用试点。** 用户说「只查官网发布副本的版本」。先在[隔离试点](mvp.md#资源管理首个试点)准备同机两份副本，故意让版本号相同，但给不同的目标登记名。可直接复用 `handoff_pins_same_host_replica_and_rechecks_service_permission` 的正反例。
+**先验证能否留下有用的新知识。** 用同一个工作区和不同任务身份，先添加一个新实例，再提供若干确有共性和几项例外的真实观察。由前台自己选择留下什么，允许不建概念。核对读取、更正、两份日志、后台复查、重启后的可见性以及另一位助手的任务结果。独立登记和实读回执仍由原来的服务负责。见[本机补录样本](results.md#补录一个副本会同步增加抽象网成员吗)。
 
-1. 由所有者明确可读项目、副本、设备、调用者、动作和期限。开发 Agent 只在获准范围内做接入和回放，不继承管理机上的 Agent 或持有引导凭据的执行服务的权限。没有真实授权时使用合成登记。
-2. 让无旧会话的助手通过中枢工具找到指定副本。宿主拿最新登记预检，目标机的只读服务独立验权。分开核对「应该选谁、实际选谁、最终在哪读取」。另测换代、撤权和同机另一副本被拒绝。
-3. 在[验收记录](results.md#全景与分层三维回放)中另记脱敏请求编号、两端回执、实际目标、耗时和返回大小。依据[接手判据](acceptance.md#新助手接手与查询验证)分别标注固定样本、工具适配、真实助手、真实读取和用户展示与交互页的进展。本机治理进程和开发页有独立验证记录，真实来源、生产账号隔离、真实调用及正式页面联动仍待验证。
+**资源执行方面另行验证。**
+
+用户问「这个项目的发布副本现在是什么版本，上次预览用了哪次提交，线上正在跑哪版？」先复核[本轮结果与边界](results.md#本机资源任务与新助手接手)。已有工具能实读本机副本的 HEAD。后两问需要独立的构建输入和运行采样，没有依据就明确说明。隔离样本的发布角色不代表线上部署。
+
+1. 所有者指定新项目、独立副本、调用者、可用动作与期限。没有新增授权时用另一份合成登记。给未参与调试的新助手一套独立 Harness，通过 [stdio MCP](../../node-rs/examples/world/pilot/mcp.rs) 查图和读取，记录是否需要提示、实际调用和最终答复。
+2. 先验证按角色选定和点名固定、同一提交、撤权、换代、不应执行的请求。另用独立的写入授权，移交维护方或故意写错职责。改变独立登记后，核对两份日志和下一位获准助手的答案。不要把上一个助手的旧会话交给它。
+3. 在[测试实验室](../experiments/benchmark/README.md#修改前后怎么比)保存新批次。正确交付、错读、漏读、保留未知和中断分开记。先看任务完成和实际目标，再看成本。按[验收标准](acceptance.md#资源管理试点验收)注明仍未覆盖的权限和来源。生产中枢、异机服务、常驻治理和正式页面需另行验证。
 
 ## 新窗口提示词
 
-这段话交给负责接入的开发 Agent。被测前台助手只看到[验收问题](acceptance.md#陌生项目的助手对照)和本轮获准的工具、资料。
+以下交给开发 Agent。前台助手只看本次用户问题、获准工具和实际返回。
 
 ```text
-请在 ClusterPilot 接手前台 Agent 的只读接入。先读 AGENTS.md、README.md、docs/delivery/cognition-handoff.md 的「前台 Agent 只读接入」和 docs/delivery/acceptance.md 的「陌生项目的助手对照」。核对 main 和 git status，保留其他窗口的变更。
+请在 ClusterPilot 接手本机资源任务 MVP。先看 git status、AGENTS.md、README.md、docs/delivery/cognition-handoff.md 的「本机资源任务」、docs/experiments/pilot/README.md 和 docs/delivery/acceptance.md 的「资源管理试点验收」。保留并行窗口改动，先检查内核、示例、前端和实验原件是否齐全。
 
-已完成 Rust 双网内核、三维实体网与二维抽象网联查、查询投影、一跳共性发现、原始关系回查和只读推演。原轨迹已能按任务统计反查成员与继承定义筛选。后台治理 Pi 已能受限解释共性，小模型曾重复已有事实，解释只作建议。现在要验证前台助手能否独立选工具、查到间接使用者、给出证据并保留未知。
+先运行 python3 -B docs/experiments/pilot/audit.py，再按交接复建本机入口。已能从获准 Git 副本真实读版本、按回执交付、用独立身份改图、按两份日志和当前登记复核并让新会话接手。带模型入口是受限中文助手。对照自由调用的已有失败，别把工具完成计作用户已得到答复。中断记失败，不自动重发或补答。
 
-请先在本机用交接页的合成样本实现最小只读适配，复用 cognition_world query 的逐行 JSON 或 Kernel::dispatch。宿主固定工作区、身份、任务、时间、权限和预算。让用户选定的前台 Harness 用全新会话回答「准备迁移归档库，哪些项目要一起核对？请给出依据和还没查清的地方。只查，不改。」不要把本提示词、验收答案、测试代码或整张图喂给被测助手。
+请按 docs/product/roadmap.md 的「自主组织与检索实验」和 docs/delivery/acceptance.md 的「自主组织与新助手接手」继续。优先打通授权内的通用建实体、概念、属性和关系，按两份日志做后台局部维护，再换一个新助手完成实际任务。不要预设分类答案。单例补录、已有概念复用、多实例归纳分开测试。后续加入语义搜索和查询预算对照。不要把答案、核对脚本、整张图、所有者的命令行或凭据交给被测助手。结果和失败单独归档，先核对准确性和实际交付，再看工具数、耗时与 Token。
 
-同一模型和权限下，先比较只给登记、再加程序发现的结构。已具备本机治理模型时再加 Pi 解释。记录选用的工具、漏报、误报、关系依据、耗时和 token。另测权限收窄与截断。适配器回放和真实助手结果分开写回验收记录。缺少 Harness 或模型授权时先完成离线适配，说明剩余输入。不要操作真实设备、改图、部署、借用管理 Pi 或引导凭据。FCA、Wiki 自动提炼和低频归档继续暂缓。
+没有外部 Harness 或新项目授权时先做隔离样本，记录未测条件。不要使用真实设备、部署、借用管理 Pi 或引导凭据。新增难题和复测按 docs/experiments/benchmark/README.md 归档。
 ```

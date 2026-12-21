@@ -5,13 +5,20 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 
 // A local OpenAI-compatible server may implement guided decoding. The host
 // independently checks the answer, including allowed IDs and graph version.
-function responseFormat({topic,inspection,layers,peers,pattern,may_propose}) {
+function responseFormat({topic,inspection,layers,peers,pattern,may_propose,task_check}) {
   const text={type:"string",minLength:1,maxLength:60};
   const ids=items=>({type:"integer",enum:items.map(item=>item.id)});
   const branch=(key,props)=>({
     type:"object",additionalProperties:false,
     properties:{action:{const:key},...props},required:["action",...Object.keys(props)]
   });
+  if(task_check){
+    const oneOf=[
+      branch("check",{source:{type:"string",enum:["service_registry","build_history"]}}),
+      branch("defer",{})
+    ];
+    return {type:"json_schema",json_schema:{name:"task_check",strict:true,schema:{oneOf}}};
+  }
   if(pattern){
     const object=ids(pattern.examples.map(e=>e.center));
     const oneOf=[
@@ -84,14 +91,23 @@ async function run() {
     if (Buffer.byteLength(raw)>65536) throw Error("brief too large");
   }
   const brief = JSON.parse(raw);
-  if(brief.pattern){
+  const check=[
+    "本轮只查看一个任务中尚未核实的构建职责。操作日志说明前台写了 builds，轨迹只证明它登记过这个关系。没有独立构建执行回执。设备还承担中继，不能凭中继推断构建职责。",
+    "选择 check 建议核对长期分工登记 service_registry 或历史构建记录 build_history，或 defer 留待核对。只选来源，不附加解释，不派发操作、不提议授权、不改图。"
+  ];
+  if(brief.task_check){
+    const sample=brief.task_check;
+    if(Object.keys(brief).length!==1||Object.keys(sample).length!==4||
+      sample.edit!=="builds"||sample.trace!=="record_builder"||sample.neighbor!=="relay"||
+      !["missing_evidence","disputed"].includes(sample.status))throw Error("invalid task material");
+  }else if(brief.pattern){
     const samples=brief.pattern.examples;
     if(!Array.isArray(samples)||samples.length<2||samples.length>5||brief.topic||brief.resource||
       new Set(samples.map(e=>e.center.id)).size!==samples.length||
       samples.some(e=>!Number.isSafeInteger(e.center.id)||e.neighbors.length!==2||
         new Set(e.neighbors.map(w=>w.node.id)).size!==2))throw Error("invalid pattern sample");
   }else if (!brief?.topic?.examples?.length&&!(brief?.resource&&brief?.layers?.length)) throw Error("empty brief");
-  const systemPrompt=policy.concat(brief.pattern?patterns:brief.resource?placement:concepts).join("\n\n");
+  const systemPrompt=policy.concat(brief.task_check?check:brief.pattern?patterns:brief.resource?placement:concepts).join("\n\n");
   const model = {id, name:id, api:"openai-completions", provider:"local-governance", baseUrl,
     reasoning:false, input:["text"], cost:{input:0,output:0,cacheRead:0,cacheWrite:0},
     contextWindow:8192, maxTokens:512, compat:{supportsStore:false,supportsDeveloperRole:false}};
@@ -100,7 +116,9 @@ async function run() {
     auth:{apiKey:{name:"Local", resolve:async()=>({auth:{}})}},
     models:[model], api:openAICompletionsApi()}));
   let question;
-  if(brief.pattern){
+  if(brief.task_check){
+    question="现有材料不足以认定长期构建职责。下次应补查什么依据？";
+  }else if(brief.pattern){
     const shape=brief.pattern.shape;
     const describe=name=>({project:"项目",database:"数据库",service:"服务",device:"设备",replica:"副本"})[name]||name;
     const neighbor="多个"+describe(shape.neighbor);

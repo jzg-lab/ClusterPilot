@@ -25,7 +25,7 @@ pub use kernel::{Fault, Kernel, Outcome, Preview};
 pub use model::*;
 pub use query::*;
 pub use storage::{Change, Store};
-pub use tool::{Reply, Request};
+pub use tool::{READ_TOOL_DESCRIPTIONS_ZH, Reply, Request};
 #[cfg(test)]
 mod scenarios;
 #[cfg(test)]

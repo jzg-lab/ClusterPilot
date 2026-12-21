@@ -1,14 +1,16 @@
-import {$,el,button,actions,notify,problem,show,close,rpc,sameVersion,evidence,describe} from "./view.js";
+import {$,el,button,actions,notify,problem,show,close,rpc,sameVersion,evidence,describe,verbs} from "./view.js";
 import {browse,organize,transfer} from "./dialogs.js";
 import {inspector} from "./inspector.js";
 import {stage} from "./canvas.js";
 import {discover,discoveryPanel,patternEvidence} from "./patterns.js";
 import {ask,initial,route,projection,queryScene,trace,examples} from "./projection.js";
+import {taskBoard} from "./pilot.js";
 
 const budget={scans:2048,output:256};
 const trail=[];
 let state,serial=0,saving=false,lastEntity,lightId,markId,expiry;
 const callbacks={
+  taskFor:copy=>showTasks(copy),
   pick,visit,submit,local,overview,inspectPoint:n=>pick(n,true),
   discover:scope=>load({mode:"patterns",id:state.selected.id,scope},{push:true}),
   batch:batches=>load({mode:"patterns",id:state.selected.id,scope:"catalog",batches}),
@@ -36,6 +38,18 @@ const callbacks={
   findConcept:()=>browse(visit,{caption:"查找概念",at:state.at,plane:"concepts"})
 };
 const sceneView=stage(callbacks);
+const board=taskBoard((mode,id)=>{
+  board.hide();
+  const req={mode,id};
+  if(mode==="projection")req.spec={kind:"dependencies",root:id};
+  load(req,{rebase:true});
+});
+function showTasks(copy){
+  clear();
+  ready(true);
+  for(const b of $("modes").children)b.setAttribute("aria-pressed",String(b.dataset.mode==="tasks"));
+  board.open(undefined,undefined,copy);
+}
 
 function mark(id){
   if(markId===id)return;
@@ -87,7 +101,7 @@ function render(settings){
 function scheduleExpiry(){
   clearTimeout(expiry);
   if(state.sample.demo)return;
-  const until=Math.min(...[state.scene.view,state.details,state.owner,state.atlas,state.discovery?.report,state.discovery?.before].filter(Boolean).map(a=>a.until));
+  const until=Math.min(state.sample.until??Infinity,...[state.scene.view,state.details,state.owner,state.atlas,state.discovery?.report,state.discovery?.before].filter(Boolean).map(a=>a.until));
   const wait=until*1000-Date.now();
   if(wait<=0){
     clear();
@@ -136,7 +150,16 @@ async function load(req={},opts={}){
     const sample=await rpc("workspace");
     if(turn!==serial)return;
     const {at}=sample;
-    document.querySelector(".source span").textContent=sample.demo?"本机模拟数据":"本机工作区";
+    $("tasks-button").hidden=!sample.pilot;
+    if(sample.pilot){
+      verbs.set("hosted_on",["位于","承载"]);
+      verbs.set("builds",sample.relay_builds===true?["登记为构建方","登记的构建方"]:
+        ["构建职责待核实","构建职责待核实"]);
+    }
+    document.querySelector(".source span").textContent=sample.pilot?"本机隔离项目":sample.demo?"本机模拟数据":"本机工作区";
+    if(opts.start&&sample.pilot&&!new URLSearchParams(location.search).has("view")){
+      showTasks();return true;
+    }
     if(state&&["subject","workspace","policy"].some(key=>state.at[key]!==at[key])){
       clear();
       return load();
@@ -279,11 +302,11 @@ function exit(){
   const root=state.nodes.get(state.query.spec.root);
   load({id:root.id,mode:root.class==="concept"?"concept":"space"},{back:trail.length});
 }
-function refresh(){load(snapshot(),{rebase:true})}
+function refresh(){if(board.active())board.open();else load(snapshot(),{rebase:true})}
 async function submit(message){
   if(saving)return;
   saving=true;serial++;
-  $("modal").inert=true;
+  $("modal").inert=$("lab-button").disabled=true;
   try{
     const result=await rpc(message);
     close();saving=false;
@@ -293,10 +316,15 @@ async function submit(message){
     if(err.code==="denied")fail(err);
     else problem(err);
   }
-  finally{saving=false;$("modal").inert=false}
+  finally{saving=false;$("modal").inert=$("lab-button").disabled=false}
 }
 
 function modeChange(mode){
+  if(mode==="tasks"){
+    if(!saving&&!board.active())showTasks(state?.selected?.class.entity==="replica"?state.selected.id:undefined);
+    return;
+  }
+  if(board.active()){board.graph(mode);return}
   if(!state)return;
   if(mode==="projection"){
     if(state.query){callbacks.layout(state.query.layout==="list"?"space":state.query.layout);return}
@@ -313,6 +341,22 @@ function modeChange(mode){
   }
   if(state.mode!==mode)load({id:state.selected.id,mode,tab:state.tab==="results"||state.discovery?"links":state.tab},{push:true});
 }
+// Retain only the viewer's local port for this browser history entry. The
+// grant stays at its own origin. Restore the usual workspace fragment before RPC.
+function developmentLab(){
+  if(location.hostname!=="127.0.0.1"||location.protocol!=="http:")return;
+  const entry=/^#dev:([1-9]\d{0,4}):([a-f0-9]{32})?$/.exec(location.hash);
+  if(entry){
+    const url=location.pathname+location.search+(entry[2]?"#"+entry[2]:"");
+    history.replaceState({labPort:entry[1]},"",url);
+  }
+  const port=history.state?.labPort;
+  if(!/^[1-9]\d{0,4}$/.test(port)||Number(port)>65535||port===location.port)return;
+  const lab=$("lab-button");
+  lab.hidden=false;
+  lab.onclick=()=>location.assign("http://127.0.0.1:"+port+"/from-workspace");
+}
+developmentLab();
 ready(false);
 $("refresh").onclick=refresh;
 $("depth").onchange=()=>load({...snapshot(),depth:Number($("depth").value)});
@@ -339,7 +383,7 @@ for(const b of $("tabs").children)b.onclick=async()=>{
   state.tab=tab;inspector(state,tab,callbacks);$("inspector").scrollTop=0;
 };
 document.addEventListener("keydown",event=>{
-  if($("modal").open||!state)return;
+  if($("modal").open||!state||board.active())return;
   if(event.key==="Escape"&&document.body.classList.contains("wide"))sceneView.widen();
   else if(event.key==="Escape"&&state.query)exit();
   if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){
@@ -347,6 +391,7 @@ document.addEventListener("keydown",event=>{
   }
 });
 window.addEventListener("pagehide",e=>{if(!e.persisted)sceneView.dispose()});
-window.addEventListener("pageshow",e=>{if(e.persisted){clear();load()}});
-window.addEventListener("hashchange",()=>{clear();load()});
+function resetWorkspace(){board.hide();clear();load({},{start:true})}
+window.addEventListener("pageshow",e=>{if(e.persisted)resetWorkspace()});
+window.addEventListener("hashchange",resetWorkspace);
 load({},{start:true});

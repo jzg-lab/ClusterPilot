@@ -9,7 +9,15 @@
 
 [阶段成果与接手顺序](docs/product/roadmap.md#认知框架阶段小结) · [项目愿景](docs/product/vision.md) · [总架构](docs/architecture/system.md) · [当前试点](docs/delivery/mvp.md) · [前端任务书](docs/frontend/resource-graph.md) · [试用节点包](#下载节点试用版) · [文档导航](#项目文档)
 
-> **早期项目。** 设备互联已有[公开试用包](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12)，容量和项目版本读取已有独立试点。第二层认知内核已有[本地工作区与交接说明](docs/delivery/cognition-handoff.md)，支持增量建图、双网联查和[本机模型整理试验](docs/delivery/results.md#双网工作区与本机治理)。用户展示与交互页的开发版使用本机数据，尚未连接生产设备。
+> **本机资源任务 MVP 已可试用。** 新助手可以核对项目关系、只读获准副本的 Git 版本，按请求编号交付。独立写入身份改图后，后台核对两份日志和当前登记。用户展示与交互页、助手和三维图共用本机工作区。未接入生产设备。设备互联仍有独立的[公开试用包](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12)。
+
+### 先试一次资源任务
+
+在安装项目依赖的 Mac 上，打开[资源任务.command](ui/cognition/资源任务.command)，或在仓库根目录运行 `bash scripts/resource_pilot.sh`。第一次启动会从当前仓库已提交的版本创建两份独立副本。选「只读 副本 B」再点「核对依赖并读版本」。点「在图中查看」可以从三维图选另一份副本。点选本身不会读取版本。
+
+已准备本机模型时，打开[资源任务与本机助手.command](ui/cognition/资源任务与本机助手.command)。点「问本机助手」，选「还可读取当前发布版本」，再点「交给本机助手」。[看一次真实答复与回执](docs/experiments/pilot/figures/delivery.png) · [接入与授权](docs/delivery/cognition-handoff.md#本机资源任务) · [复查实验和失败记录](docs/experiments/pilot/README.md)。模型文件需在本机另备。这里的发布角色来自隔离登记，实际读取的是本机 Git 引用。
+
+**查看改动前后的表现。** 从上面任一启动器或[双网预览](ui/cognition/预览.command)打开本机开发版，点[右上角「测试实验室」](docs/frontend/figures/cognition-lab-entry.png)。管理员可以[查题、看历次结果、对比同题批次](docs/experiments/benchmark/README.md#管理员怎么查看)。只看档案也可直接打开[测试实验室.command](docs/experiments/benchmark/测试实验室.command)。普通工作区链接和助手授权不含此权限。
 
 **查看双网工作区** · [平面全景](docs/frontend/figures/cognition-atlas-2026-12-20.jpg) → [分层全景](docs/frontend/figures/cognition-atlas-spatial-2026-12-20.jpg) → [三维局部动图](docs/frontend/figures/cognition-studio-motion-2026-12-20.gif) → [二维抽象网](docs/frontend/figures/cognition-abstract-2026-12-20.jpg) → [发现共性](docs/frontend/figures/cognition-patterns-2026-12-21.jpg) · [操作说明](docs/frontend/resource-graph.md#从全景进入局部)
 
@@ -47,7 +55,7 @@
 
 **人可以直接用[用户展示与交互页](docs/frontend/resource-graph.md)** 探索、修正和使用资源，也可以把任务交给自己的 AI。更换 Harness 后资源关系仍然保留，[新接入的 Agent 默认没有资源权限](docs/architecture/system.md#外部-agent-从哪里接入)。
 
-按目标设计，用户自选的前台助手可以[在授权内直接修改认知](docs/architecture/system.md#前台助手如何直接修改认知)。任务结束后，后台对照[认知网络操作日志与前台 Agent 执行轨迹](docs/architecture/resource-model.md#任务结束后如何对照两份日志)，核实本次重要变化。程序先处理能确定的部分，第二层的内置治理 Pi 负责需要理解含义的整理与纠错。
+前台助手可以[在授权内直接修改认知](docs/architecture/system.md#前台助手如何直接修改认知)。任务结束后，后台对照[认知网络操作日志与前台 Agent 执行轨迹](docs/architecture/resource-model.md#任务结束后如何对照两份日志)，核实本次重要变化。程序先处理能确定的部分。本机试点仅在缺证时按需请治理 Pi 选择补查来源。
 
 第三层不预设助手。旧版管理 Pi 的[职责迁移](docs/architecture/system.md#pi-的职责迁移)尚未实施。资源中枢和网络管理机[可由同一台机器承担](docs/architecture/system.md#a-是一台机器可以承担两份职责)。已有有效路径和离线授权的节点间调用可以独立进行。
 
@@ -143,13 +151,14 @@
 | 分布式网络 | [Mac 与 Linux 公网直连、重启、升级与回退](docs/delivery/results.md#2026-12-17-rust-两台实体设备的限时直连)。隔离网已验证[多管理机换届、并发续期和离线追赶](docs/delivery/results.md#自动续期与多管理机隔离回归) | 独立故障域换角色、完整续期周期和[正式网冷启动](docs/delivery/results.md#额外一次冷启动窗口) |
 | 退出与隔离 | [换机期间持续读取](docs/delivery/results.md#换机期间的连续读取)、[Linux 崩溃恢复和两平台旧会话](docs/delivery/results.md#崩溃恢复和已建连接)、[退役决定与回执](docs/delivery/results.md#2026-12-17-退役回执与无工具链安装)和[固定样本交接](docs/delivery/results.md#第三阶段逐台退出和任务交接)均有隔离证据 | 公网退役决定自动送达，签名需补验。后续回执修正待跨机复测。正式设备撤权、旧地址消失和任意应用长连接仍需分别验证 |
 | 项目、资源和 Agent | 独立部署已支持[按容量选机](docs/delivery/mvp.md#本轮已扩展的只读范围)和[查询已登记项目的版本](docs/architecture/access.md#已登记项目的版本读取) | 资源概览、通用构建和多用户隔离仍在规划 |
-| 认知引擎 | [本地内核](docs/delivery/results.md#认知内核本地原型)已验证双网、受控查询、改图复核和两种索引。[全景回放](docs/delivery/results.md#全景与分层三维回放)覆盖分层全景、三维局部、查询投影与大图分页。[抽象网回放](docs/delivery/results.md#局部图模式与使用统计回放)覆盖一跳共性、只读推演和两种概念用途 | [新助手选择副本](docs/delivery/cognition-handoff.md#建议的下一次验证)、真实登记、目标端独立验权和正式页面联调仍需隔离验证 |
+| 认知引擎 | [双网内核](docs/delivery/results.md#认知内核本地原型)与[三维投影](docs/delivery/results.md#全景与分层三维回放)已接入[本机资源任务](docs/delivery/results.md#本机资源任务与新助手接手)。已验证角色切换、点名读取、改图、补漏、复核后换助手。另有[共性与使用统计](docs/delivery/results.md#局部图模式与使用统计回放) | 陌生项目、不同外部 Harness、实际构建依据、跨机验权和正式页面联调 |
 
 ### 接下来做什么
 
-- **接入前台 Agent。** 先用[两份独立登记](docs/delivery/cognition-handoff.md#前台-agent-只读接入)让新助手回答「迁移归档库要找哪些项目核对」。用[同一问题](docs/delivery/acceptance.md#陌生项目的助手对照)比较只看登记、加一跳结构、再加治理解释的结果。
+- **让 AI 自己组织认知。** 从[本机资源任务阶段小结](docs/product/roadmap.md#本机资源任务阶段小结)继续，先向单独获准的前台开放创建实体、概念、属性和关系的通用工具，再让后台按两份日志局部维护。换一位没有旧会话的助手做真实任务，按结果验收。语义搜索和查询预算列入[后续对照](docs/product/roadmap.md#自主组织与检索实验)。
+- **判断改动是否更好。** 从[认知测试实验室](docs/experiments/benchmark/README.md)取固定题目和基线。先核对不应执行时的实读与改图，再看该做的任务能否交付。换一份未经调试的登记和另一种前台 Harness，独立保存新对照。
 - **抽象网。** 按[本机复验](docs/delivery/cognition-handoff.md#接手抽象网)打开 `?view=patterns`，从[订单库和素材库](docs/frontend/resource-graph.md#从抽象网发现共性)看程序怎样找到共性。对照[认知演化图](docs/architecture/resource-model.md#认知怎样生长和精简)，按[实际帮助](docs/product/roadmap.md#抽象网的下一步)决定哪些说明值得保留。
-- **资源调用。** 验证[新助手能否选对一次读取](docs/product/roadmap.md#下一步建议--让新助手选对一次读取)，按[资源管理试点](docs/delivery/mvp.md#资源管理首个试点)和[验收标准](docs/delivery/acceptance.md#资源管理试点验收)推进。
+- **资源调用。** 依照[下一项验证](docs/delivery/cognition-handoff.md#建议的下一次验证)，区分副本今天的 HEAD、历史构建输入和实际运行版本。按[验收标准](docs/delivery/acceptance.md#资源管理试点验收)核对。
 - **互联层。** 冷启动、撤权和跨机验证继续按[网络专项](docs/network/maintenance.md)跟踪。正式网未切换，现有试验不能代替[切换与回退验收](docs/delivery/acceptance.md#多管理机正式切换)。
 
 ## 项目文档
@@ -158,7 +167,9 @@
 
 | 要做的事 | 推荐阅读顺序 |
 | --- | --- |
-| 从其他窗口接手认知内核 | [交接提示词](docs/delivery/cognition-handoff.md#新窗口提示词) → [前台 Agent 接入](docs/delivery/cognition-handoff.md#前台-agent-只读接入) → [启动工作区](docs/delivery/cognition-handoff.md#启动双网工作区) → [验收方法](docs/delivery/acceptance.md#双网工作区回放) → [实测结果](docs/delivery/results.md#局部图模式与使用统计回放) |
+| 从其他窗口接手认知内核 | [内核交接](docs/delivery/cognition-handoff.md) → [本机资源任务](docs/delivery/cognition-handoff.md#本机资源任务) → [实验总览](docs/experiments/README.md) → [验收方法](docs/delivery/acceptance.md#资源管理试点验收) → [新窗口提示词](docs/delivery/cognition-handoff.md#新窗口提示词) |
+| 管理员查看习题、逐次结果、实验条件和两版差异 | [测试实验室与 384 道题](docs/experiments/benchmark/README.md) · [本机管理员启动器](docs/experiments/benchmark/测试实验室.command) · [验收判据](docs/delivery/acceptance.md#认知实验的回归判据) · [实测结果](docs/delivery/results.md#认知测试实验室) |
+| 复查早期版本实读、换助手与纠错 | [本机实验记录、批次与复跑](docs/experiments/pilot/README.md) · [离线指标](docs/experiments/pilot/metrics.json) · [页面实测](docs/frontend/resource-graph.md#本机资源任务入口) |
 | 理解产品与目标 | [项目愿景与工程原则](docs/product/vision.md) → [一人公司与团队](docs/product/company-operations.md) → [开发路线](docs/product/roadmap.md) |
 | 接入自己的 AI | [身份与授权](docs/architecture/system.md#外部-agent-从哪里接入) → [首次接入和按层展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度) → [影响判断对照](docs/delivery/acceptance.md#从上下文到影响判断) |
 | 接手资源层 | [总架构](docs/architecture/system.md) → [资源建模与治理](docs/architecture/resource-model.md) → [调用与授权实现](docs/architecture/access.md) |
@@ -182,6 +193,9 @@
 | 接入、换路、退网 | [网络层](docs/network/network-layer.md) · [节点互调试点](docs/network/peer-trial.md) · [主备设置与退网预演](docs/network/contact-order.md) · [移除与隔离](docs/network/member-lifecycle.md) |
 | 安装、升级、排障 | [节点维护与构建](docs/operations/node-install.md) · [English quick start](docs/operations/quickstart-en.md) · [原部署运行说明](docs/operations/runbook.md) |
 | 确认交付和验收 | [MVP 方案](docs/delivery/mvp.md) · [验收标准](docs/delivery/acceptance.md) · [当前验证结果](docs/delivery/results.md) |
+| 复核新助手的隔离实验 | [分轮证据与复验](docs/experiments/README.md#分轮证据与复验) · [副本选择与后台复核](docs/experiments/cognition/README.md)及[记录](docs/experiments/cognition/results.md) · [只读查图](docs/experiments/front-agent/README.md)及[记录](docs/experiments/front-agent/results.md) · [续查、线索和交付](docs/experiments/resource-use/README.md)及[设计](docs/experiments/resource-use/protocol.md)与[记录](docs/experiments/resource-use/results.md) |
+| 比较助手如何翻页、跨来源核实和自行选工具 | [多来源查证](docs/experiments/exploration/README.md) · [实验设计](docs/experiments/exploration/protocol.md) · [逐次记录](docs/experiments/exploration/results.md) |
+| 判断查名、两点依赖、长链和大量项目的适用查法，复核小模型与远程模型的错误 | [前台工具压力实验](docs/experiments/limits/README.md) · [对照条件](docs/experiments/limits/protocol.md) · [分组记录](docs/experiments/limits/results.md) · [可筛选报告](docs/experiments/limits/report.html) |
 | 复查历史试验 | [发布与异地验证](docs/delivery/archive-releases.md) · [本地与隔离验证](docs/delivery/archive-trials.md) · [原两轮 MVP](docs/delivery/archive-original.md) |
 
 ### 按前端任务选文档

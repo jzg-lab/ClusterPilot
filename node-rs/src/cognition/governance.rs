@@ -1274,6 +1274,7 @@ impl Kernel {
             let raw = row.get::<_, String>(4)?;
             let subject = match decode::<(String, Id)>(&raw) {
                 Ok((tag, id)) if tag == "placement" => object(&tx, id)?.name,
+                _ if raw.starts_with("[\"task_check\",") => "任务复核 · 待核实".into(),
                 _ => match decode::<(String, Definition)>(&raw) {
                     Ok((field, _)) => field,
                     Err(_) => pattern_subject(&raw)?,

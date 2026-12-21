@@ -11,7 +11,7 @@ const questions={
 };
 const glyphs={impact:"GitBranch",dependencies:"Server",shared:"GitMerge",route:"Route",walk:"SlidersHorizontal",filter:"SlidersHorizontal"};
 const directions=[["outgoing","正向"],["incoming","反向"]];
-const relations=[["","不限关系"],...[...verbs].map(([k,names])=>[k,names[0]])];
+const relations=()=>[["","不限关系"],...[...verbs].map(([k,names])=>[k,names[0]])];
 
 export function initial(node){
   const root=node.id;
@@ -80,7 +80,7 @@ function custom(state,root,run){
   const repeat=el("input");repeat.type="checkbox";repeat.checked=!!previous?.repeat;
   const all=el("div","hops");
   const add=button("增加一步","Plus",()=>{steps.push({direction:"outgoing",kind:null});draw()});
-  const fields=[...relations];
+  const fields=relations();
   for(const {fact} of state.scene.view.facts){
     if(fact.kind?.related&&!fields.some(([k])=>k==="="+fact.kind.related)){
       fields.push(["="+fact.kind.related,fact.kind.related]);
@@ -109,7 +109,7 @@ export function route(state,root,run){
   const origin=state.nodes.get(root);
   let target=old?.kind==="route"&&old.target!==root?state.nodes.get(old.target):null;
   const direction=options("路径方向",directions,old?.direction||"outgoing");
-  const relation=options("限制关系",relations,old?.predicate||"");
+  const relation=options("限制关系",relations(),old?.predicate||"");
   function configure(){
     const pick=button(target?.name||"选择终点","LocateFixed",()=>{
       browse(item=>{target=item;configure()},{caption:"选择路径终点",exclude:root,at:state.at});

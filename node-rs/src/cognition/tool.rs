@@ -5,6 +5,11 @@ use super::{Atlas, AtlasRequest, Comparison, Projection, Question, RankedLevel, 
 use super::{PatternReport, PatternRequest};
 use serde::{Deserialize, Serialize};
 
+/// Optional per-operation descriptions for a host building a read-only menu.
+/// These are static semantics, never a grant, a workspace listing or a prompt
+/// attached to each reply. Expose only the operations the host actually offers.
+pub const READ_TOOL_DESCRIPTIONS_ZH: &str = include_str!("read-tools.zh.json");
+
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {

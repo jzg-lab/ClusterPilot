@@ -6,9 +6,10 @@ use crate::{
     access::{Action, Principal, Rule},
     support::valid_id,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Eq, PartialEq, Serialize)]
+#[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Registration {
     pub project: Id,
     pub replica: Id,

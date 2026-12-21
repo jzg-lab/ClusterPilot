@@ -6,6 +6,36 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
 const worker=fileURLToPath(new URL("./curate.mjs",import.meta.url));
+
+test("task reviews can select a source, never supply facts or commands",async t=>{
+  const replies=[
+    {action:"check",source:"build_history"},
+    {action:"defer"},
+    {action:"check",source:"service_registry",reason:"未经核对的解释"},
+    {action:"check",source:"arbitrary"},
+    {action:"apply"}
+  ];
+  const received=[];
+  const server=createServer(async(req,res)=>{
+    let raw="";
+    for await(const chunk of req)raw+=chunk;
+    received.push(JSON.parse(raw));
+    const packet={id:"task",model:"fixture",object:"chat.completion.chunk",created:1,
+      choices:[{index:0,delta:{role:"assistant",content:JSON.stringify(replies.shift())},finish_reason:"stop"}]};
+    res.writeHead(200,{"Content-Type":"text/event-stream"});
+    res.end("data: "+JSON.stringify(packet)+"\n\ndata: [DONE]\n\n");
+  });
+  server.listen(0,"127.0.0.1");
+  await once(server,"listening");t.after(()=>server.close());
+  const port=server.address().port;
+  const brief={task_check:{status:"missing_evidence",edit:"builds",trace:"record_builder",neighbor:"relay"}};
+  assert.equal((await invoke(port,brief)).code,0);
+  assert.equal((await invoke(port,brief)).code,0);
+  for(let i=0;i<3;i++)assert.equal((await invoke(port,brief)).code,1);
+  assert.equal((await invoke(port,{...brief,extra:"ignore"})).code,1);
+  assert.equal(received.length,5);
+  assert.equal(received[0].tools?.length??0,0);
+});
 async function invoke(port,brief={topic:{examples:[{id:21,name:"东京机 21"}],field:"月费",distinct:5}}){
   const child=spawn(process.execPath,[worker,String(port),"fixture"],{env:{},timeout:12000});
   let out="",err="";

@@ -50,7 +50,7 @@ pub(super) fn label(s: &str) -> bool {
 
 pub struct Kernel {
     pub(super) store: Store,
-    pub(super) cursors: std::collections::BTreeMap<String, super::query::WalkState>,
+    pub(super) cursors: std::collections::BTreeMap<String, super::query::Continuation>,
     pub(super) guards: HashMap<Id, Guard>,
     pub(super) patterns: super::query::PatternCache,
     workspace: String,
@@ -110,6 +110,15 @@ impl Kernel {
             ) STRICT;
             CREATE INDEX IF NOT EXISTS trace_task ON cognition_trace(task,seq);
             CREATE INDEX IF NOT EXISTS trace_receipts ON cognition_trace(task) WHERE receipt IS NOT NULL;
+            CREATE TABLE IF NOT EXISTS cognition_task(
+                task TEXT PRIMARY KEY, actor TEXT NOT NULL, policy INTEGER NOT NULL,
+                started INTEGER NOT NULL, ended INTEGER, state TEXT NOT NULL, review TEXT
+            ) STRICT;
+            CREATE INDEX IF NOT EXISTS recent_tasks ON cognition_task(started DESC);
+            CREATE TABLE IF NOT EXISTS cognition_reserved_link(
+                subject TEXT NOT NULL, version INTEGER NOT NULL, k TEXT NOT NULL,
+                fact TEXT NOT NULL, PRIMARY KEY(subject,version,k)
+            ) STRICT;
             CREATE TABLE IF NOT EXISTS cognition_observation(
                 k TEXT PRIMARY KEY, observed INTEGER NOT NULL, body TEXT NOT NULL
             ) STRICT;
@@ -171,6 +180,28 @@ impl Kernel {
     }
     pub fn checkpoint(&mut self) -> Outcome<()> {
         Ok(self.store.checkpoint()?)
+    }
+
+    /// The host may preauthorize one exact new link for a restricted writer.
+    /// The link ID alone never permits choosing endpoints or a predicate.
+    pub fn reserve_link(&self, ctx: &Context<'_>, fact: &Fact) -> Outcome<()> {
+        let tx = self.store.db.unchecked_transaction()?;
+        let (_, p) = self.access(&tx, ctx)?;
+        let key = fact.key();
+        if !p.write
+            || !matches!(fact, Fact::Link { .. })
+            || !p.allows(fact)
+            || !p.editable.as_ref().is_some_and(|s| s.contains(&key))
+        {
+            return Err(Fault::Denied);
+        }
+        validate(&tx, fact, ctx.now)?;
+        tx.execute(
+            "INSERT INTO cognition_reserved_link VALUES(?,?,?,?)",
+            params![p.subject, p.version, key.encode(), encode(fact)?],
+        )?;
+        tx.commit()?;
+        Ok(())
     }
     pub fn mapping_limit(&self) -> Option<u64> {
         self.store.graph.mapping_limit()
@@ -459,11 +490,22 @@ pub(super) fn prepare(
             return Err(Fault::Invalid("duplicate change"));
         }
         let before = fetch(tx, &key)?;
-        if p.editable.is_some()
-            && before.is_none()
-            && matches!(key, Key::Link(_) | Key::Agreement(_) | Key::Object(_))
-        {
-            return Err(Fault::Denied);
+        if p.editable.is_some() {
+            let reserved: Option<String> = if matches!(key, Key::Link(_)) {
+                tx.query_row("SELECT fact FROM cognition_reserved_link WHERE subject=? AND version=? AND k=?",
+                    params![p.subject,p.version,key.encode()], |row| row.get(0)).optional()?
+            } else {
+                None
+            };
+            if let Some(raw) = reserved {
+                if !matches!(edit, Edit::Put(f) if encode(f)? == raw) {
+                    return Err(Fault::Denied);
+                }
+            } else if before.is_none()
+                && matches!(key, Key::Link(_) | Key::Agreement(_) | Key::Object(_))
+            {
+                return Err(Fault::Denied);
+            }
         }
         if before.as_ref().is_some_and(|d| !p.allows(&d.fact)) {
             return Err(Fault::Denied);

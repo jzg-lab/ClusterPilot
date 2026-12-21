@@ -9,8 +9,20 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 #[path = "world/fixture.rs"]
 mod fixture;
+#[path = "world/pilot/mod.rs"]
+mod pilot;
+#[path = "../src/projects.rs"]
+mod projects;
 #[path = "world/server.rs"]
 mod server;
+
+// Reuse the node's fixed Git reference reader, including its path checks.
+fn valid_hex(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+fn invalid(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, message)
+}
 
 fn ctx(subject: &'static str, task: &'static str, now: i64) -> Context<'static> {
     Context { subject, task, now }
@@ -100,16 +112,21 @@ fn open_workspace(directory: &str) -> Result<Kernel, Box<dyn std::error::Error>>
     Ok(Kernel::open(dir.join("graph.sqlite"))?)
 }
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let command = args.first().map_or("demo", String::as_str);
     const USAGE: &str = concat!(
-        "usage: cognition_world demo | serve [PORT] | sample | pattern-sample | create DIR | ingest DIR | ",
+        "usage: cognition_world demo | read-tools | serve [PORT] | sample | pattern-sample | create DIR | ingest DIR | ",
         "govern DIR LOCAL_PORT MODEL | cycle DIR LOCAL_PORT MODEL | open DIR [PORT] | query DIR [TASK] | usage DIR TASK... | ",
-        "patterns DIR [CENTER...] | interpret DIR LOCAL_PORT MODEL [CENTER...]"
+        "patterns DIR [CENTER...] | interpret DIR LOCAL_PORT MODEL [CENTER...] | pilot help"
     );
     match (command, args.as_slice()) {
+        ("pilot", [_, rest @ ..]) => pilot::command(rest).await?,
+        ("read-tools", [_]) => {
+            let descriptions: Value = serde_json::from_str(READ_TOOL_DESCRIPTIONS_ZH)?;
+            println!("{descriptions}");
+        }
         ("demo" | "serve", _) if args.len() <= 2 => {
             let dir = tempfile::tempdir()?;
             let path = dir.path().join("sample.sqlite");

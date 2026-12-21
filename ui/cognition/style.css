@@ -34,6 +34,15 @@ nav button[aria-pressed=true],nav button[aria-pressed=true]:hover{color:white;ba
 .source span:before{background:var(--orange)}
 .source button,#back,#close,#widen{padding:6px;min-width:36px}
 .source button{border:var(--line);border-radius:50%;background:#fffdfa}
+#lab-button{padding:6px 12px;border-radius:12px;white-space:nowrap;font-weight:550;color:var(--ink);gap:6px}
+#lab-button svg{width:16px;height:16px;color:var(--accent)}
+#lab-button:hover:enabled{border-color:#caada0;background:var(--wash)}
+@media(min-width:781px) and (max-width:1250px),(max-width:450px){
+  .source:has(#lab-button:not([hidden]))>span{display:none}
+}
+@media(max-width:380px){
+  #lab-button{padding-inline:5px;gap:4px}
+}
 main{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,26vw,412px);gap:18px;height:max(640px,calc(100dvh - 76px));padding:0 22px 20px}
 #map,#inspector{border:var(--line);border-radius:24px;min-height:0;min-width:0;background:var(--panel)}
 #map{display:grid;grid-template-rows:auto minmax(0,1fr) auto;position:relative;
