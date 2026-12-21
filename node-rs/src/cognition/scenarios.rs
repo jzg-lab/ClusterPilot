@@ -1,6 +1,9 @@
 use super::*;
 use serde_json::json;
 
+#[path = "knowledge_tests.rs"]
+mod knowledge_tests;
+
 fn host(name: &str) -> Policy {
     Policy {
         subject: name.into(),

@@ -33,6 +33,28 @@
 
 用户平时只需看整理好的结果。日常缺项保留在相关对象上，有新证据再核实。意图有歧义或关键决定确实需要人判断时再询问。
 
+## 自主组织和条件读取
+
+用 `growth/` 下的[独立回放与复核脚本](growth/audit.py)检验「整理这段资料，以后别人能直接用吗」。所有者授权本机合成样本。开发 Agent 建临时 Git 副本和独立授权。前台只收本次问题、获准工具说明或其投影和局部返回。目标进程实读临时 Git 库，后台按任务复核，开发 Agent 查原件。禁止使用生产设备和真实私有资料。先读[结果与局限](../delivery/results.md#自主组织和条件读取)。
+
+| 复核哪一件事 | 从哪里进入 |
+|---|---|
+| 改图和复核接口是否可用 | [程序回放](growth/replay.py)按固定步骤查两个副本，在同一工作区切换身份。前台由脚本驱动，只有显式指定 `--pi` 才调用本机治理模型。[10 个会话](growth/replay-01/summary.json)与[治理请求和复用记录](growth/replay-01/pi.json) |
+| 前台自己怎样记录材料，后任能否找回 | [同一套材料](growth/handoff.py)和七种试验。按顺序看[完整工具菜单](growth/native-01/summary.json)、[结构化生成](growth/structured-01/summary.json)、[自选原句或改图](growth/excerpt-01/summary.json)、[选择留存位置](growth/anchor-01/summary.json)、[聚焦对象](growth/focus-01/summary.json)、[原文取名和条件词](growth/witness-01/summary.json)、[单独核对条件句](growth/clause-01/summary.json)。最后一批只跑两组有条件读取的任务。每个目录的 `plan.json` 对照材料、`*-writer.json` 查写入、`*-reader.json` 查新助手、`*-action.json` 查动作。`answered` 只表示产生了答复，不代表内容正确 |
+| 工具和输入都正确时还会不会误读 | [24 题](growth/conditions.json)仅供管理员。用[独立脚本](growth/conditions.py)给项目挂上固定原句，每题 3 种方法各 3 轮，每次独立助手，从同一有效授权范围重新查登记。只有当前助手收到自己需要的问题和资料。看[预存计划](growth/conditions-01/plan.json)、[逐题评分](growth/conditions-01/summary.json)及同目录原件。与原来的 384 题独立，不合计通过率 |
+
+**只核对原件**，在仓库根目录运行 `python3 -B docs/experiments/growth/audit.py`。检验每批文件摘要、来源脚本、调用次数、写入与回执，并离线重算条件题。短答是否忠于原意需另读原件。只用标准库，无需模型。原始材料和每批结果独立保存，禁止覆盖。修改旧实验方法时另存新版本并保留原判据。
+
+**重新跑一批**，按[本机交接](../delivery/cognition-handoff.md#本机资源任务)构建示例。需要模型时使用与[实验室相同的本机模型配置](benchmark/README.md#修改前后怎么比)，可用 `CLUSTERPILOT_LLAMA_SERVER` 和 `CLUSTERPILOT_MODEL_FILE` 指定绝对路径。`--pi` 另需 `npm ci --ignore-scripts --prefix pi/governance`。以下命令每次使用未占用的短名称。替换脚本名可以运行 `structured.py`、`excerpt.py`、`anchor.py`、`focus.py`、`witness.py` 或 `clause.py`。仓库不打包模型。
+
+```sh
+cargo build --locked --manifest-path node-rs/Cargo.toml --example cognition_world
+python3 -B docs/experiments/growth/replay.py replay-10 --pi
+python3 -B docs/experiments/growth/handoff.py native-10
+python3 -B docs/experiments/growth/conditions.py conditions-10 --repeat 3
+python3 -B docs/experiments/growth/audit.py
+```
+
 ## 哪些做法有实验依据
 
 | 建议 | 实际观察与边界 |

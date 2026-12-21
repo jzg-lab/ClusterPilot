@@ -4,7 +4,7 @@
 
 **当前进度。** 单个本机 Git 项目已打通查图、获准实读、回执、改图、复核和新会话接手。前台只读示例可接本机模型，终端另可授予精确的改图权限。先前[双网、共性发现与使用统计](results.md#局部图模式与使用统计回放)继续保留。生产中枢、跨机隔离及不同外部 Harness 仍需单独验证。
 
-**下一阶段。** 先读[本机阶段小结和实施顺序](../product/roadmap.md#本机资源任务阶段小结)。在独立授权下打通前台通用写入，随后接后台局部维护，再用没有旧会话的助手验证。不要让题目或工具提前给出对象应该归入哪个概念。参照[当前查询与改图边界](#前台现在能查什么)和[验收方法](acceptance.md#自主组织与新助手接手)。语义搜索尚未实装，扫描和返回上限保留现值，后续单独做实验。
+**从本机节点 `9850168` 继续。** [外接助手通用写入](#自主组织工具)已接到独立身份，按两份日志局部复核，后任可从空会话查图。先看[条件误读与接手实测](results.md#自主组织和条件读取)，再读[实施顺序](../product/roadmap.md#自主组织与检索实验)和[验收方法](acceptance.md#自主组织与新助手接手)。不要让题目或工具提前给出对象应该归入哪个概念。语义搜索尚未实装，扫描和返回上限保留现值，后续单独做实验。
 
 ## 先确认拿到了什么
 
@@ -86,6 +86,9 @@ python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
 | `copy-102` | 增加 `read_copy`，只读登记号 102，角色变化不替换。先用 `list` 查真实编号 |
 | `maintain` | 增加 `assign_self`，只允许将登记设备日常维护交给本人，不给版本读取权限 |
 | `builder` | 限定项目与中继的局部读取及单条 `record_builder`。用于核对误记、缺证及纠错。不开放任意构建操作 |
+| `learn` | 可查详情和多次调用 `write_knowledge`。仅维护 AI 整理的知识，无版本实读和分工登记权 |
+| `recall` | 可查对象详情、Wiki、属性定义与值，禁止改图和实读版本 |
+| `recall+release` 或 `recall+copy-102` | 在 `recall` 基础上分别增加按角色或固定登记号实读一次的能力。只有终端所有者可签发 |
 
 一次授权可在期限内建立多次任务，每次任务至多发起一次版本读取。工具会话先用 `overview` 或 `resolve_name` 取得本任务引用。沿 `explore`、`dependency_route` 和 `dependencies` 查证，按 `next` 调 `resume`。用 `inspect_registry` 核对角色。其登记核对编号不能当版本回执。读取可加 `dependency`，按实际副本核对登记路径。改图后旧引用立即失效。已读版本须将本任务回执的原始 `request` 传给 `finish`，`outcome` 取 `complete`。只有查询时可用 `lookup_only: true`。未完成用 `incomplete`，可选填工具列出的 `reason`。停止原因只记入执行轨迹，不作为资源判断依据。任务结束或引用过期后按新请求重新取证。
 
@@ -107,11 +110,25 @@ python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
 | `maintained_by` | 从维护人或团队反查，逐项核对，最多 64 项。有未知或截断时不能报完整名单 |
 | `inspect_registry` | 用项目引用查目标端当前全部副本登记、发布角色和可读标记。能看到尚未入图的副本。核对编号不能充当读版本的回执 |
 
-**读多大。** [内核](../../node-rs/src/cognition/query.rs)按对象编号遍历可见目录，名称检索可能查看许多行。前三个工具请求上限各 64 个对象，MCP 目前没接出目录分页 `after`。返回 `truncated: true` 时不能断定唯一或完整。关系遍历每次预算为扫描 2,048 项、输出 16 条关系，路径中段可以省略。16 是返回量，不限制为 16 跳。每个任务最多 128 次非结束调用。实读须另获 `read_copy` 或 `read_release` 授权。
+**读多大。** [内核](../../node-rs/src/cognition/query.rs)按对象编号遍历可见目录，名称检索可能查看许多行。前三个工具每页最多 64 个对象。`learn` 和三种 `recall` 授权可把返回的 `after` 传给原工具继续查，同名仍需核对。旧身份菜单不变。返回 `truncated: true` 时不能断定唯一或完整。关系遍历每次预算为扫描 2,048 项、输出 16 条关系，路径中段可以省略。16 是返回量，不限制为 16 跳。每个任务最多 128 次非结束调用。实读须另获 `read_copy` 或 `read_release` 授权。
 
-**三个入口的差别。** [本机示例助手](../../scripts/resource_assistant.py)先取概览，程序按中文表达和已知名称挑选动作，必要时核对全名或登记，模型最多选九轮。模型不能随意调用上述全部工具。[开发页](../../ui/cognition/dialogs.js)的「查找概念」空输入只列概念，输入文字后先取最多 80 项混合结果再筛概念，可能遗漏后面的命中。内核另有按网分层、属性详情、候选筛选、影响分析和模式发现能力。前台 MCP 无权任意读属性、Wiki 或证据正文，也没有向量搜索。
+**三个入口的差别。** [本机示例助手](../../scripts/resource_assistant.py)先取概览，程序按中文表达和已知名称挑选动作，必要时核对全名或登记，模型最多选九轮。模型不能随意调用上述全部工具。[开发页](../../ui/cognition/dialogs.js)的「查找概念」空输入只列概念，输入文字后先取最多 80 项混合结果再筛概念，可能遗漏后面的命中。内核另有按网分层、候选筛选、影响分析和模式发现能力。MCP 仅在独立知识权限下开放 `details`，不提供正文搜索、原始证据或向量搜索。
 
-**哪些知识会留下。** [资源任务](../../node-rs/examples/world/pilot/catalog.rs)初建时预置「设备」「版本库」等样本。网页助手只有查询和获准实读。外接助手分别取得 `maintain` 或 `builder` 后，能直接写对应的一条分工，单任务最多改一次。改完旧引用和游标失效。通用建实体、建概念、任意连边尚未开放。任务结束后由独立复核身份按两份日志和现行登记局部核对。查到新副本时，[后台补录的内容](results.md#补录一个副本会同步增加抽象网成员吗)与[独立的双网整理试验](../architecture/resource-model.md#双网怎样按变化整理)要分开看。后一条链路尚未接成前台自主建模。
+**哪些知识会留下。** [资源任务](../../node-rs/examples/world/pilot/catalog.rs)初建时预置「设备」「版本库」等样本。网页助手只有查询和获准实读。外接助手分别取得 `maintain` 或 `builder` 后，能直接写对应的一条分工，单任务最多改一次。独立的 `learn` 可以多次组织知识。查到新副本时，[后台补录的内容](results.md#补录一个副本会同步增加抽象网成员吗)与[旧的双网整理试验](../architecture/resource-model.md#双网怎样按变化整理)分开看。
+
+### 自主组织工具
+
+所有者仅在隔离项目使用上述 `pilot grant` 和 `pilot mcp`。为前台签发 `learn`，为后任另签 `recall` 或带指定读取权的组合，不转交上一份授权。工具按[本机菜单](../../node-rs/examples/world/pilot/mcp.rs)动态列出。旧的网页助手、管理员和 `builder` 不会自动获得新权限。项目内原有完整拓扑读权能看到新对象的名称与边。Wiki 与属性需要额外授权，本机试点按整个项目授予，不能用于跨团队保密分区。
+
+| 请求 | 如何使用 |
+|---|---|
+| 先查已有对象 | `resolve_name` 支持自定实体类型。`details(object)` 返回该对象说明、字段、定义、归属和冲突。`source: agent` 表明由助手整理。`unknown` 或 `conflict` 为真时保留未知。`explore` 可以用 `predicate` 限制自定义关系，和 `kind` 二选一 |
+| 写入 | `write_knowledge(evidence,changes)` 给出短来源和理由。每批 1 至 32 项，可多次提交。`entity`、`group`、`concept` 用 `$` 开头的临时名，同批可跨项引用。旧对象只传本任务工具给的引用。整批通过才落库，旧引用与游标立即失效。用 `refs` 中的新引用读回 |
+| 组织与修正 | `note` 留说明，`attribute` 留具体值，`define` 定义属性。`relate` 表达同一张网内的自定义联系，`member` 表达自建集合成员，`concept_of` 由实体指向概念。`unlink`、`clear_note`、`clear_attribute` 撤回 AI 整理的对应内容。新概念的 `basis` 记录 2 至 32 个不同的实体引用，归属另写。见[归纳与归属](../architecture/resource-model.md#ai-自行组织的知识) |
+| 核对 | `finish` 后由独立复核身份检查本次改动。用 `pilot log DIR TASK` 读 `entry.review.knowledge`。`paired` 核对两份日志，`current` 和 `superseded` 区分当前与后来的改动，`concepts` 是归纳依据。`missing_evidence` 保留为缺独立证据。复查用 `pilot review DIR TASK` |
+| 可选 Pi | 对尚未核实的新概念，从管理员记录取得概念号。所有者执行 `pilot explain DIR TASK LOCAL_PORT MODEL CONCEPT_ID`，使用本机治理进程。只发名称、理由、样本总数及至多八个样本的名称、类型与当前归属状态。只可留下一条待查问题或等待。用 `pilot log` 看 `concept_notes`。不传任务全文，不执行资源操作，不自动连边。同版本已有结论可复用 |
+
+终端运行[可复现实验](../experiments/README.md#自主组织和条件读取)。[授权入口](../../node-rs/src/cognition/kernel.rs)保留普通策略只读，只有[专用事务](../../node-rs/src/cognition/knowledge.rs)允许写入。不能用通用工具更改业务登记、责任、授权、观测和回执。AI 整理的内容不能覆盖人工登记或移除。写入有效不代表判断已核实。
 
 ### 查看和演化工作区
 
@@ -290,7 +307,7 @@ printf '%s\n' '{"read":{"op":"search","term":"归档库","limit":4}}' | "$world"
 
 先运行 python3 -B docs/experiments/pilot/audit.py，再按交接复建本机入口。已能从获准 Git 副本真实读版本、按回执交付、用独立身份改图、按两份日志和当前登记复核并让新会话接手。带模型入口是受限中文助手。对照自由调用的已有失败，别把工具完成计作用户已得到答复。中断记失败，不自动重发或补答。
 
-请按 docs/product/roadmap.md 的「自主组织与检索实验」和 docs/delivery/acceptance.md 的「自主组织与新助手接手」继续。优先打通授权内的通用建实体、概念、属性和关系，按两份日志做后台局部维护，再换一个新助手完成实际任务。不要预设分类答案。单例补录、已有概念复用、多实例归纳分开测试。后续加入语义搜索和查询预算对照。不要把答案、核对脚本、整张图、所有者的命令行或凭据交给被测助手。结果和失败单独归档，先核对准确性和实际交付，再看工具数、耗时与 Token。
+按 docs/product/roadmap.md 的「自主组织与检索实验」和 docs/delivery/acceptance.md 的「自主组织与新助手接手」继续。先运行 python3 -B docs/experiments/growth/audit.py，读本页「自主组织工具」和 docs/delivery/results.md 中的「自主组织和条件读取」。前台已能独立写入，后台按任务复核。下一步验证后任怎样区分有权限、条件成立和缺依据，尤其是撤销、同名和例外。不要预设分类答案。单例补录、已有概念复用、多实例归纳分开测试。语义搜索和查询预算后续另测。不要把答案、核对脚本、整张图、所有者的命令行或凭据交给被测助手。结果和失败单独归档，先核对准确性和实际交付，再看工具数、耗时与 Token。
 
 没有外部 Harness 或新项目授权时先做隔离样本，记录未测条件。不要使用真实设备、部署、借用管理 Pi 或引导凭据。新增难题和复测按 docs/experiments/benchmark/README.md 归档。
 ```

@@ -174,7 +174,7 @@ fn symbol(db: &Connection, name: &str) -> Outcome<Option<Id>> {
         .optional()?)
 }
 
-struct Build<'a> {
+pub(super) struct Build<'a> {
     db: &'a Connection,
     reserved: BTreeSet<Id>,
     edits: BTreeMap<Key, Fact>,
@@ -184,7 +184,7 @@ struct Build<'a> {
     next: Id,
 }
 impl<'a> Build<'a> {
-    fn new(db: &'a Connection, origin: String) -> Outcome<Self> {
+    pub(super) fn new(db: &'a Connection, origin: String) -> Outcome<Self> {
         let next = db.query_row(
             "SELECT coalesce(min(id)-1,4294967295) FROM cognition_symbols",
             [],
@@ -201,7 +201,7 @@ impl<'a> Build<'a> {
         })
     }
 
-    fn allocate(&mut self, tag: String) -> Outcome<Id> {
+    pub(super) fn allocate(&mut self, tag: String) -> Outcome<Id> {
         if let Some(id) = symbol(self.db, &tag)? {
             return Ok(id);
         }

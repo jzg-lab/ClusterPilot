@@ -62,7 +62,20 @@ pub fn detail(k: &Kernel, dir: &Path, task: &str) -> Outcome<Value> {
     } else {
         None
     };
-    Ok(json!({"entry":entry,"log":log,"verified":verified,"review_note":note}))
+    let mut result = json!({"entry":entry,"log":log,"verified":verified,"review_note":note});
+    if let Some(concepts) = result["entry"]["review"]["knowledge"]["concepts"].as_object() {
+        let mut notes = serde_json::Map::new();
+        for key in concepts.keys() {
+            let concept = key.parse().map_err(|_| Fault::Conflict)?;
+            if let Some(note) = k.review_note(&c, &Key::Object(concept))? {
+                notes.insert(key.clone(), json!(note));
+            }
+        }
+        if !notes.is_empty() {
+            result["concept_notes"] = Value::Object(notes);
+        }
+    }
+    Ok(result)
 }
 impl Page {
     pub fn builder_status(&self) -> Outcome<Option<bool>> {

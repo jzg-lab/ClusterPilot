@@ -82,18 +82,30 @@ pub fn drain(k: &mut Kernel, dir: &Path) -> Outcome<Vec<String>> {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Tool {
-    Overview,
+    Overview {
+        after: Option<String>,
+    },
     ResolveName {
         name: String,
         entity: String,
+        after: Option<String>,
     },
     Search {
         term: String,
+        after: Option<String>,
+    },
+    Details {
+        object: String,
+    },
+    WriteKnowledge {
+        evidence: String,
+        changes: Vec<KnowledgeChange>,
     },
     Explore {
         object: String,
         direction: Direction,
         kind: Option<Kind>,
+        predicate: Option<String>,
     },
     Dependencies {
         object: String,
@@ -269,11 +281,50 @@ impl Session {
             .or_insert_with(|| format!("o{}-{}-{n}", &self.id[..12], self.reference_epoch))
             .clone()
     }
-    fn answer(&mut self, answer: Answer) -> Outcome<Value> {
+    fn fields(&mut self, answer: &Answer, learned: &BTreeSet<Key>) -> Outcome<Value> {
+        let mut fields = serde_json::Map::new();
+        for (name, field) in &answer.fields {
+            let mut definitions = vec![];
+            for doc in &field.definitions {
+                let Fact::Define {
+                    object, definition, ..
+                } = &doc.fact
+                else {
+                    return Err(Fault::Conflict);
+                };
+                let mut item = json!({"object":self.bind(*object),"definition":definition});
+                if learned.contains(&doc.fact.key()) {
+                    item["source"] = json!("agent");
+                }
+                definitions.push(item);
+            }
+            let mut entry = json!({"definitions":definitions,"conflict":field.conflict,
+                "unknown":field.conflict || field.value.is_none()});
+            if let Some(doc) = &field.value {
+                let Fact::Attribute { value, unit, .. } = &doc.fact else {
+                    return Err(Fault::Conflict);
+                };
+                entry["value"] = value.clone();
+                entry["unit"] = json!(unit);
+                entry["recorded"] = json!(doc.observed);
+                if learned.contains(&doc.fact.key()) {
+                    entry["source"] = json!("agent");
+                }
+            }
+            if let Some(until) = field.valid_until {
+                entry["valid_until"] = json!(until);
+            }
+            fields.insert(name.clone(), entry);
+        }
+        Ok(Value::Object(fields))
+    }
+    fn answer(&mut self, answer: Answer, learned: &BTreeSet<Key>, details: bool) -> Outcome<Value> {
         if answer.at != self.stamp || now() >= answer.until {
             return Err(Fault::Stale);
         }
         self.until = self.until.min(answer.until);
+        let fields = details.then(|| self.fields(&answer, learned)).transpose()?;
+        let mut note = None;
         let nodes: Vec<_> = answer
             .nodes
             .into_iter()
@@ -283,11 +334,28 @@ impl Session {
                     Class::Group => "group".into(),
                     Class::Concept => "concept".into(),
                 };
-                json!({"ref":self.bind(n.id),"type":kind,"name":n.name})
+                let mut node = json!({"ref":self.bind(n.id),"type":kind,"name":n.name});
+                if learned.contains(&Key::Object(n.id)) {
+                    node["source"] = json!("agent");
+                }
+                if self.grant.scope.knowledge()
+                    && let Some(matched) = n.matched
+                    && matched != n.name
+                {
+                    node["matched_alias"] = json!(matched);
+                }
+                node
             })
             .collect();
         let mut links = vec![];
         for d in answer.facts {
+            if details && let Fact::Wiki { text, .. } = &d.fact {
+                let mut value = json!({"text":text,"recorded":d.observed});
+                if learned.contains(&d.fact.key()) {
+                    value["source"] = json!("agent");
+                }
+                note = Some(value);
+            }
             if let Fact::Link {
                 id,
                 kind,
@@ -304,6 +372,13 @@ impl Session {
                     .clone();
                 let mut value =
                     json!({"ref":link,"from":self.bind(source),"kind":kind,"to":self.bind(target)});
+                if learned.contains(&Key::Link(id)) {
+                    value["source"] = json!("agent");
+                }
+                if let Kind::Related(predicate) = &kind {
+                    value["kind"] = json!("related");
+                    value["predicate"] = json!(predicate);
+                }
                 if id == BUILDER && kind == Kind::Builds {
                     value["registration"] = match catalog(&db(&self.dir)?)?.relay_builds {
                         Some(true) => json!("confirmed"),
@@ -315,6 +390,15 @@ impl Session {
             }
         }
         let mut result = json!({"objects":nodes,"links":links,"truncated":answer.truncated});
+        if let Some(fields) = fields {
+            result["fields"] = fields;
+            result["note"] = json!(note);
+        }
+        if self.grant.scope.knowledge()
+            && let Some(after) = answer.after
+        {
+            result["after"] = json!(self.bind(after.id));
+        }
         if let Some(decision) = answer.decision {
             result["decision"] = match decision {
                 Decision::Owner(id) => json!({"owner":self.bind(id)}),
@@ -339,11 +423,12 @@ impl Session {
 
     fn query(&mut self, k: &mut Kernel, q: Query) -> Outcome<Value> {
         let overview = matches!(q, Query::Overview { .. });
-        let answer = k.query(&self.context(), q)?;
-        let mut value = self.answer(answer)?;
+        let details = matches!(q, Query::Details { .. });
+        let (answer, learned) = k.query_with_origins(&self.context(), q)?;
+        let mut value = self.answer(answer, &learned, details)?;
         // A copy-scoped grant is an explicit starting point, even if the
         // overview normally folds that copy under its project.
-        if overview && let Scope::Copy(id) = self.grant.scope {
+        if overview && let Scope::Copy(id) = self.grant.scope.resource() {
             let slot = self.seen.slot(id)?;
             let r = Reference {
                 at: self.stamp.clone(),
@@ -406,13 +491,44 @@ impl Session {
                 changes: vec![Edit::Put(fact)],
             },
         )?;
+        self.advance(stamp);
+        Ok(json!({"written":true,"revision":self.stamp.revision,"references_expired":true}))
+    }
+    fn advance(&mut self, stamp: Stamp) {
         self.changed = true;
         self.reference_epoch += 1;
         self.stamp = stamp;
         self.objects.clear();
         self.links.clear();
         self.cursor.clear();
-        Ok(json!({"written":true,"revision":self.stamp.revision,"references_expired":true}))
+    }
+    fn write_knowledge(
+        &mut self,
+        k: &mut Kernel,
+        evidence: String,
+        changes: Vec<KnowledgeChange>,
+    ) -> Outcome<Value> {
+        if self.grant.scope != Scope::Learn {
+            return Err(Fault::Denied);
+        }
+        let count = changes.len();
+        let result = k.write_knowledge(
+            &self.context(),
+            &self.stamp,
+            evidence,
+            changes,
+            |name| Self::known(&self.objects, name),
+            |name| Self::known(&self.links, name),
+        )?;
+        self.advance(result.at);
+        let refs = result
+            .touched
+            .into_iter()
+            .map(|(name, id)| (name, self.bind(id)))
+            .collect::<BTreeMap<_, _>>();
+        Ok(
+            json!({"written":true,"revision":self.stamp.revision,"changes":count,"references_expired":true,"refs":refs}),
+        )
     }
 
     fn invoke(&mut self, k: &mut Kernel, tool: Tool) -> Outcome<Value> {
@@ -422,33 +538,59 @@ impl Session {
             output: 16,
         };
         let q = match tool {
-            Overview => Query::Overview {
-                after: None,
+            Overview { after } => Query::Overview {
+                after: after.as_deref().map(|r| self.reference(r)).transpose()?,
                 limit: 64,
             },
-            ResolveName { name, entity } => Query::ResolveName {
+            ResolveName {
+                name,
+                entity,
+                after,
+            } => Query::ResolveName {
                 term: name,
                 class: match entity.as_str() {
                     "group" => Class::Group,
                     "concept" => Class::Concept,
                     _ => Class::Entity(entity),
                 },
-                after: None,
+                after: after.as_deref().map(|r| self.reference(r)).transpose()?,
                 limit: 64,
             },
-            Search { term } => Query::Search {
+            Search { term, after } => Query::Search {
                 term,
-                after: None,
+                after: after.as_deref().map(|r| self.reference(r)).transpose()?,
                 limit: 64,
             },
+            Details { object } => {
+                if !self.grant.scope.knowledge() {
+                    return Err(Fault::Denied);
+                }
+                Query::Details {
+                    object: self.reference(&object)?,
+                    wiki: true,
+                }
+            }
+            WriteKnowledge { evidence, changes } => {
+                return self.write_knowledge(k, evidence, changes);
+            }
             Explore {
                 object,
                 direction,
                 kind,
+                predicate,
             } => Query::Explore {
                 walk: Walk {
                     root: self.reference(&object)?,
-                    steps: vec![Hop { direction, kind }],
+                    steps: vec![Hop {
+                        direction,
+                        kind: match (kind, predicate) {
+                            (None, Some(name)) if self.grant.scope.knowledge() => {
+                                Some(Kind::Related(name))
+                            }
+                            (kind, None) => kind,
+                            _ => return Err(Fault::Invalid("ambiguous_relation")),
+                        },
+                    }],
                     repeat: false,
                 },
                 budget,
@@ -639,7 +781,10 @@ impl Session {
                     || request.as_deref() != self.sample.as_ref().map(|s| s.request.as_str())
                     || !lookup_only && self.grant.scope.can_read() && self.sample.is_none()
                     || !lookup_only
-                        && matches!(self.grant.scope, Scope::Maintain | Scope::Builder)
+                        && matches!(
+                            self.grant.scope,
+                            Scope::Maintain | Scope::Builder | Scope::Learn
+                        )
                         && !self.changed
                 {
                     return Err(Fault::Invalid("missing_verified_result"));
@@ -657,6 +802,12 @@ impl Session {
         let result = self.invoke(k, tool);
         let summary = match &result {
             Err(e) => json!({"error":code(e)}),
+            Ok(v) if name == "write_knowledge" => {
+                json!({"written": v["written"],"revision":v["revision"],"changes":v["changes"]})
+            }
+            Ok(v) if name == "details" => {
+                json!({"fields":v["fields"].as_object().map(serde_json::Map::len),"note":!v["note"].is_null(),"links":v["links"].as_array().map(Vec::len)})
+            }
             Ok(v)
                 if matches!(
                     name,

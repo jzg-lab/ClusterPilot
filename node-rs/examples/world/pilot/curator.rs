@@ -3,6 +3,60 @@
 use super::*;
 
 #[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+enum ConceptAdvice {
+    Check { question: String },
+    Defer {},
+}
+
+/// The owner explicitly requests a semantic follow-up. The model can only
+/// leave a question about missing evidence, never decide membership.
+pub fn check_concept(
+    k: &mut Kernel,
+    dir: &Path,
+    id: &str,
+    port: u16,
+    model: &str,
+    concept: Id,
+) -> Outcome<Value> {
+    let report = review(k, dir, id)?;
+    let key = Key::Object(concept);
+    if !report
+        .knowledge
+        .as_ref()
+        .is_some_and(|c| c.paired && c.concepts.contains_key(&concept))
+        || !report.review.findings.iter().any(|f| {
+            f.key == key && matches!(f.verdict, Verdict::MissingEvidence | Verdict::Disputed)
+        })
+    {
+        return Ok(json!({"calls":0,"reason":"no_pending_concept"}));
+    }
+    let mut c = Context {
+        subject: "reviewer",
+        task: id,
+        now: now(),
+    };
+    if let Some(note) = k.review_note(&c, &key)? {
+        return Ok(json!({"calls":0,"reused":true,"note":note}));
+    }
+    let at = report.review.at;
+    let brief = k.concept_brief(&c, &at, concept)?;
+    let mut pi = Pi {
+        port,
+        model,
+        usage: vec![],
+    };
+    let note = match pi.ask::<ConceptAdvice>(&brief)? {
+        ConceptAdvice::Check { question } => format!("待核实 · {question}"),
+        ConceptAdvice::Defer {} => "等待新的独立依据".into(),
+    };
+    // note_pending rechecks both the graph version and the finding.
+    c.now = now();
+    k.note_pending(&c, &key, &at, &note)?;
+    Ok(json!({"calls":1,"brief":brief,"note":note,"usage":pi.usage,"changed_by_model":false}))
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Source {
     ServiceRegistry,

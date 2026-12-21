@@ -85,6 +85,9 @@ impl Kernel {
             CREATE TABLE IF NOT EXISTS cognition_policy(
                 subject TEXT PRIMARY KEY, version INTEGER NOT NULL, body TEXT NOT NULL
             ) STRICT;
+            CREATE TABLE IF NOT EXISTS cognition_learner(
+                subject TEXT PRIMARY KEY, version INTEGER NOT NULL
+            ) STRICT;
             CREATE TABLE IF NOT EXISTS cognition_fact(
                 k TEXT PRIMARY KEY, tag TEXT NOT NULL, owner INTEGER NOT NULL, body TEXT NOT NULL
             ) STRICT;
@@ -164,10 +167,24 @@ impl Kernel {
 
     /// Host only. Revoke by installing a newer, empty scope or one already expired.
     pub fn install(&mut self, p: &Policy) -> Outcome<()> {
+        self.install_access(p, false)
+    }
+
+    /// Host only. Grant structured knowledge edits for this policy version.
+    /// The ordinary policy remains read-only, including for dispatch/apply.
+    pub fn install_learner(&mut self, p: &Policy) -> Outcome<()> {
+        if p.write || p.audit || p.confirm || !p.full_topology() || !p.wiki || p.fields.is_some() {
+            return Err(Fault::Denied);
+        }
+        self.install_access(p, true)
+    }
+
+    fn install_access(&mut self, p: &Policy, learner: bool) -> Outcome<()> {
         if !valid_id(&p.subject) || p.version <= 0 || p.issued >= p.until {
             return Err(Fault::Invalid("policy"));
         }
-        let changed = self.store.db.execute(
+        let tx = self.store.db.transaction()?;
+        let changed = tx.execute(
             "INSERT INTO cognition_policy VALUES(?,?,?)
             ON CONFLICT(subject) DO UPDATE SET version=excluded.version,body=excluded.body
             WHERE excluded.version>cognition_policy.version",
@@ -176,6 +193,18 @@ impl Kernel {
         if changed != 1 {
             return Err(Fault::Stale);
         }
+        if learner {
+            tx.execute(
+                "INSERT OR REPLACE INTO cognition_learner VALUES(?,?)",
+                params![p.subject, p.version],
+            )?;
+        } else {
+            tx.execute(
+                "DELETE FROM cognition_learner WHERE subject=?",
+                [&p.subject],
+            )?;
+        }
+        tx.commit()?;
         Ok(())
     }
     pub fn checkpoint(&mut self) -> Outcome<()> {
@@ -418,7 +447,18 @@ impl Kernel {
         batch: &Batch,
         confirmed: bool,
     ) -> Outcome<(Stamp, storage::Update)> {
-        let (mut at, p) = self.access(tx, ctx)?;
+        let (at, p) = self.access(tx, ctx)?;
+        self.stage_authorized(tx, ctx, batch, confirmed, (at, p))
+    }
+
+    pub(super) fn stage_authorized(
+        &self,
+        tx: &Transaction<'_>,
+        ctx: &Context<'_>,
+        batch: &Batch,
+        confirmed: bool,
+        (mut at, p): (Stamp, Policy),
+    ) -> Outcome<(Stamp, storage::Update)> {
         let (plan, update) = prepare(tx, &self.store.graph, ctx, batch, &at, &p)?;
         if plan.needs_confirmation && !(confirmed && p.confirm) {
             return Err(Fault::Confirmation);

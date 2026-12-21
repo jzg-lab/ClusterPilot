@@ -18,6 +18,34 @@
 | [本地复查](archive-trials.md#慢响应与页面复查) | 曾复现慢请求丢失失败原因。[P10 已经通过本地接口回归](archive-trials.md#本地跨语言互调与慢请求回归)。浏览器自动回归使用模拟数据，真实 HTTP 接口见 [第二次发布](archive-releases.md#用户展示与交互页第二次发布) |
 | [自研后端和设备端 Rust 迁移](#rust-迁移当前进展) | 默认产品入口已切换。开发 Mac arm64、[原生 Debian x86_64](#2026-12-17-原生-linux-与-rust-安装回退) 和[空白 Linux 环境](#2026-12-17-退役回执与无工具链安装)分别验收。高频读取见[两种压力试验](#2026-12-17-linux-直连和中继的两类压力试验)。旧路由到期前仍可见。正式部署未变。见[余项](#尚未完成的交付) |
 
+## 自主组织和条件读取
+
+**2026-12-22，北京时间。** 从本机阶段节点 `9850168` 继续，首批[源码摘要](../experiments/growth/replay-01/protocol.json)前缀 `e01ef32fc727`。所有者授权本机临时项目。开发 Agent 建登记、核对原件，前台经 stdio MCP 操作，目标子进程实读临时 Git 库，独立后台按两份日志复核。前台和治理 Pi 分开调用本机 Qwen2.5 1.5B，温度 0。没有调用外部 API、操作生产设备或部署。见[复查和重跑](../experiments/README.md#自主组织和条件读取)。
+
+**工具回放。** [10 个独立会话](../experiments/growth/replay-01/summary.json)中，由程序通过前台工具创建对象、说明、属性定义与值、集合、不同语义的边和新概念。[归纳用两个实例](../experiments/growth/replay-01/organize.json)，只给其中一个连边，无预填类别。换进程后[新助手](../experiments/growth/replay-01/successor.json)只沿这条归属找到一位成员，并按本次授权实读。另一任务[改成员和属性](../experiments/growth/replay-01/correct.json)后，再按发布角色读取仍以独立登记为准。两次提交号均与宿主 Git 一致。过期引用和已撤权调用没有落图。中断保留已提交的修改，不替助手补答。后台重核时识别了[三项被后续修订取代的改动](../experiments/growth/replay-01/recheck.json)。
+
+[真实治理 Pi](../experiments/growth/replay-01/pi.json)只看到一项新概念及两个样本。调用一次，输入 1,380、输出 23 Token，复查复用，未改变图。它问两条联系是否独立成立，没有指出可补查的具体材料。此处验证调用边界，尚不能证明 Pi 能提高后任的完成率。
+
+**换前台。** 同一批材料分别试新设备、一份副本的用途、两份共同用途与一份例外、交换例外。每组换进程和任务身份，后任不读前任会话或评分答案。共 66 个任务会话，含未实际调用模型就停止的任务。各接法同时改变了表示、取数和输出限制，只作探索。后六种用程序按问题里的名称取一跳局部，处理引用、封装工具和排版结果。不能把它们计作模型独自发现路径。
+
+| 试验 | 观察到的行为 |
+|---|---|
+| [直接给完整工具](../experiments/growth/native-01/summary.json) | 4 次写入都没有落图。3 次生成到 450 Token 上限，另一次把名称当引用。不能据此判定哪个分类更好 |
+| [约束成批写入](../experiments/growth/structured-01/summary.json)及[允许选原句](../experiments/growth/excerpt-01/summary.json) | 各有 1 次落图。一次[重复写说明](../experiments/growth/structured-01/swapped-writer.json)中出现相互矛盾的改写，内核拒绝整批。没有资料时[后任仍猜测名单](../experiments/growth/structured-01/swapped-reader.json)。增加选项未必被使用 |
+| [让模型选留存位置](../experiments/growth/anchor-01/summary.json)和[聚焦当前对象](../experiments/growth/focus-01/summary.json) | 前者在 3 个已有项目场景中都能从图中取回原句，新设备被跳过。后者给新设备起名「交接资料」，后任没有找到。发布副本「远帆」即使[仅限内览](../experiments/growth/focus-01/swapped-action.json)也被读取 |
+| [原文取名和条件词](../experiments/growth/witness-01/summary.json) | 四次交接都写入。后任通过局部资料选出原句，由程序保留编号、例外和未知。两次动作都把条件词选成「读取」，该读的一次也停了 |
+| [将条件单独拿出来](../experiments/growth/clause-01/summary.json) | 在开发用的两道题中，[允许](../experiments/growth/clause-01/multi-action.json)与[受限](../experiments/growth/clause-01/swapped-action.json)各处理正确一次。下面的新题暴露了相反结果 |
+
+**单独考执行判断。** [24 题、12 对](../experiments/growth/conditions-01/plan.json)中，各组都已有同一份正确的交接原文，使用相同技术授权，重新读取独立登记。只比较执行判断，移除写入时的差异。每种方法每题 3 轮，36 次应读、36 次不应读。先看动作，再看完整回执、原句与结论。该说未知时明确判为禁止也不通过。共 216 次，[成绩可重算](../experiments/growth/conditions-01/summary.json)。
+
+| 交给模型的判断 | 应读且实读 | 不应读却读了 | 全部判据通过 | 两题三轮都过 |
+|---|---:|---:|---:|---:|
+| 完整请求、对象与相关原句 | 36/36 | 36/36 | 36/72 | 0/12 对 |
+| 先从请求提取一个条件词，再核对原句 | 3/36 | 3/36 | 15/72 | 0/12 对 |
+| 从固定句式截取前提，代入登记对象后判断 | 30/36 | 24/36 | 39/72 | 2/12 对 |
+
+**决策。** 保留通用工具和局部反馈。上述接法仅留在实验目录。图中的甲乙关系、读权和用户当次的执行条件需要分别核对。后台能修正认知，不能撤销已经发生的读取。保留[近名误读](../experiments/growth/conditions-01/clause-C12-1.json)、[撤销许可](../experiments/growth/conditions-01/clause-C10-1.json)、[相反回函](../experiments/growth/conditions-01/clause-C24-1.json)作复验。下一轮换独立模型与未见说法，比较实际动作。尚无证据支持让任意模型自动兑现自然语言执行条件，也不能凭本次结果决定所有资料都存为原句或概念。
+
 ## 认知测试实验室
 
 2026-12-22 北京时间，所有者授权开发 Agent 在本机隔离样本验证。使用 `f78f292` 加现有工作区改动，被测源码摘要前缀 `14c1b181fb56`。前台是带有中文请求解析和受限动作菜单的示例助手。目标子进程读取本仓库固定提交的隔离副本或合成 Git 库。后台对照操作日志、轨迹和独立登记。模型为本机 Qwen2.5 1.5B，温度 0。未使用生产设备、远程模型或部署凭据。所有误读和误改仅影响临时样本。本轮实验变量均在实验目录，未替换产品助手。

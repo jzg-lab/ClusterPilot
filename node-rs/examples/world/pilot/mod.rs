@@ -16,13 +16,13 @@ use session::*;
 
 const HELP: &str = "cognition_world pilot
   init DIR MANIFEST.json
-  grant DIR NAME view|release|copy-ID|maintain|builder SECONDS NEW_KEY_FILE
+  grant DIR NAME view|release|copy-ID|maintain|builder|learn|recall|recall+release|recall+copy-ID SECONDS NEW_KEY_FILE
   revoke DIR NAME
   mcp DIR KEY_FILE
   serve DIR [PORT [LOCAL_MODEL_PORT MODEL]]
   list DIR | log DIR TASK | review DIR TASK | receipt DIR REQUEST
   drain DIR
-  explain DIR TASK LOCAL_PORT MODEL
+  explain DIR TASK LOCAL_PORT MODEL [CONCEPT_ID]
   add DIR CHECKOUT.json | switch DIR ID | turnover DIR ID
   builder DIR yes|no|unknown
 Only use a new workspace and explicitly registered local checkouts. Grant names are single-use.";
@@ -95,6 +95,9 @@ pub async fn command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
         ("review", [task]) => json!(review(&mut k, dir, task)?),
         ("explain", [task, port, model]) => {
             curator::explain(&mut k, dir, task, port.parse()?, model)?
+        }
+        ("explain", [task, port, model, concept]) => {
+            curator::check_concept(&mut k, dir, task, port.parse()?, model, concept.parse()?)?
         }
         ("receipt", [id]) => json!(target::recorded(dir, id)?),
         ("switch", [id]) => json!(change(dir, Change::Switch(id.parse()?))?),

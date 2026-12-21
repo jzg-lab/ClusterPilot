@@ -145,6 +145,10 @@ impl Catalog {
 #[serde(rename_all = "snake_case")]
 pub enum Scope {
     View,
+    Learn,
+    Recall,
+    RecallRelease,
+    RecallCopy(Id),
     Release,
     Copy(Id),
     Maintain,
@@ -155,6 +159,14 @@ impl Scope {
     pub fn parse(input: &str) -> Outcome<Self> {
         Ok(match input {
             "view" => Self::View,
+            "learn" => Self::Learn,
+            "recall" => Self::Recall,
+            "recall+release" => Self::RecallRelease,
+            s if s.starts_with("recall+copy-") => Self::RecallCopy(
+                s["recall+copy-".len()..]
+                    .parse()
+                    .map_err(|_| Fault::Invalid("scope"))?,
+            ),
             "release" => Self::Release,
             "maintain" => Self::Maintain,
             "builder" => Self::Builder,
@@ -166,8 +178,23 @@ impl Scope {
             ),
         })
     }
+    pub fn knowledge(&self) -> bool {
+        matches!(
+            self,
+            Self::Learn | Self::Recall | Self::RecallRelease | Self::RecallCopy(_)
+        )
+    }
+    /// Knowledge access alone never changes the set of permitted targets.
+    pub fn resource(&self) -> Self {
+        match self {
+            Self::RecallRelease => Self::Release,
+            Self::RecallCopy(id) => Self::Copy(*id),
+            Self::Learn | Self::Recall => Self::View,
+            scope => scope.clone(),
+        }
+    }
     pub fn can_read(&self) -> bool {
-        matches!(self, Self::Release | Self::Copy(_) | Self::Page)
+        matches!(self.resource(), Self::Release | Self::Copy(_) | Self::Page)
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -185,9 +212,9 @@ impl Grant {
         self.generation == r.generation && self.granted.contains(&r.service_key)
     }
     pub fn permits(&self, requested: Option<Id>) -> bool {
-        match (&self.scope, requested) {
+        match (self.scope.resource(), requested) {
             (Scope::Release, None) | (Scope::Page, _) => true,
-            (Scope::Copy(allowed), Some(asked)) => *allowed == asked,
+            (Scope::Copy(allowed), Some(asked)) => allowed == asked,
             _ => false,
         }
     }
@@ -371,9 +398,9 @@ pub fn issue(
     p.issued = stamp;
     p.until = stamp + ttl;
     p.write = matches!(scope, Scope::Maintain | Scope::Builder | Scope::Page);
-    p.wiki = false;
+    p.wiki = scope.knowledge();
     p.evidence = false;
-    p.fields = Some(Default::default());
+    p.fields = (!scope.knowledge()).then(Default::default);
     // Context identity is assigned here. No tool accepts arbitrary graph edits.
     p.editable = match scope {
         Scope::Maintain | Scope::Page => Some([Key::Link(MAINTAINER)].into()),
@@ -384,7 +411,7 @@ pub fn issue(
         p.relations = Some([BUILDER].into());
         p.objects = Some([PROJECT, RELAY].into());
     }
-    if let Scope::Copy(id) = scope {
+    if let Scope::Copy(id) = scope.resource() {
         c.slot(id)?;
     }
     // A newly registered copy must neither expand the running page's
@@ -393,7 +420,7 @@ pub fn issue(
         .slots
         .iter()
         .filter(|s| parent.is_none_or(|g| g.includes(&s.registration)))
-        .filter(|s| match scope {
+        .filter(|s| match scope.resource() {
             Scope::Release | Scope::Page => true,
             Scope::Copy(id) => s.registration.replica == id,
             _ => false,
@@ -416,7 +443,11 @@ pub fn issue(
         "INSERT INTO grants VALUES(?,?,?)",
         params![actor, sha(key.as_bytes()), serde_json::to_string(&grant)?],
     )?;
-    k.install(&p)?;
+    if grant.scope == Scope::Learn {
+        k.install_learner(&p)?;
+    } else {
+        k.install(&p)?;
+    }
     if grant.scope == Scope::Builder {
         k.reserve_link(
             &Context {

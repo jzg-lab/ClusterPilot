@@ -176,6 +176,14 @@ impl Kernel {
         }
         drop(changes);
         report.corrected = corrected.into_iter().collect();
+        report.knowledge = super::super::knowledge::check_task(&tx, reviewer.task)?;
+        if let Some(check) = &report.knowledge {
+            for finding in &mut report.review.findings {
+                if check.superseded.contains(&finding.key) {
+                    finding.verdict = Verdict::Superseded;
+                }
+            }
+        }
         tx.execute(
             "UPDATE cognition_task SET review=? WHERE task=?",
             params![encode(&report)?, reviewer.task],

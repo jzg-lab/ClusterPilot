@@ -155,7 +155,7 @@
 
 ### 接下来做什么
 
-- **让 AI 自己组织认知。** 从[本机资源任务阶段小结](docs/product/roadmap.md#本机资源任务阶段小结)继续，先向单独获准的前台开放创建实体、概念、属性和关系的通用工具，再让后台按两份日志局部维护。换一位没有旧会话的助手做真实任务，按结果验收。语义搜索和查询预算列入[后续对照](docs/product/roadmap.md#自主组织与检索实验)。
+- **让 AI 自己组织认知。** 从[本机阶段节点](docs/product/roadmap.md#本机资源任务阶段小结)继续。外接助手凭独立授权可[写入和读回知识](docs/delivery/cognition-handoff.md#自主组织工具)。按[新实验的复核方法](docs/experiments/README.md#自主组织和条件读取)检查空会话接手与条件误读。[实验结果](docs/delivery/results.md#自主组织和条件读取)区分了工具可用、模型会用和该不该动手。语义搜索和查询预算列入[后续对照](docs/product/roadmap.md#自主组织与检索实验)。
 - **判断改动是否更好。** 从[认知测试实验室](docs/experiments/benchmark/README.md)取固定题目和基线。先核对不应执行时的实读与改图，再看该做的任务能否交付。换一份未经调试的登记和另一种前台 Harness，独立保存新对照。
 - **抽象网。** 按[本机复验](docs/delivery/cognition-handoff.md#接手抽象网)打开 `?view=patterns`，从[订单库和素材库](docs/frontend/resource-graph.md#从抽象网发现共性)看程序怎样找到共性。对照[认知演化图](docs/architecture/resource-model.md#认知怎样生长和精简)，按[实际帮助](docs/product/roadmap.md#抽象网的下一步)决定哪些说明值得保留。
 - **资源调用。** 依照[下一项验证](docs/delivery/cognition-handoff.md#建议的下一次验证)，区分副本今天的 HEAD、历史构建输入和实际运行版本。按[验收标准](docs/delivery/acceptance.md#资源管理试点验收)核对。

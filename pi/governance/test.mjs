@@ -7,6 +7,37 @@ import { fileURLToPath } from "node:url";
 
 const worker=fileURLToPath(new URL("./curate.mjs",import.meta.url));
 
+test("knowledge follow-up only leaves a question and keeps examples separate from membership",async t=>{
+  const calls=[];
+  const responses=[{action:"check",question:"两份说明是否仍适用于本月？"},{action:"defer"},
+    {action:"check",question:"归类",members:[1]},{action:"assign"},{action:"check",question:""}];
+  const server=createServer(async(req,res)=>{
+    let raw="";
+    for await(const chunk of req)raw+=chunk;
+    calls.push(JSON.parse(raw));
+    const packet={id:"knowledge",model:"fixture",object:"chat.completion.chunk",created:1,
+      choices:[{index:0,delta:{role:"assistant",content:JSON.stringify(responses.shift())},finish_reason:"stop"}]};
+    res.writeHead(200,{"Content-Type":"text/event-stream"});
+    res.end("data: "+JSON.stringify(packet)+"\n\ndata: [DONE]\n\n");
+  });
+  server.listen(0,"127.0.0.1");
+  await once(server,"listening");t.after(()=>server.close());
+  const port=server.address().port;
+  const material={concept:"日常",reason:"两份说明",total:2,
+    examples:[{name:"甲",type:"sample",linked:false},{name:"乙",type:"sample",linked:true}]};
+  const brief={knowledge_check:material};
+  assert.equal((await invoke(port,brief)).code,0);
+  assert.equal((await invoke(port,brief)).code,0);
+  for(let i=0;i<3;i++)assert.equal((await invoke(port,brief)).code,1);
+  for(const invalid of [{...brief,topic:{}},{knowledge_check:{...material,total:1}},
+    {knowledge_check:{...material,examples:[material.examples[0],{...material.examples[1],extra:true}]}}])
+    assert.equal((await invoke(port,invalid)).code,1);
+  assert.equal(calls.length,5);
+  assert.equal(calls[0].tools?.length??0,0);
+  assert.match(calls[0].messages[0].content,/不要指定分类/);
+  assert.doesNotMatch(calls[0].messages[0].content,/declared 是独立的类别登记/);
+});
+
 test("task reviews can select a source, never supply facts or commands",async t=>{
   const replies=[
     {action:"check",source:"build_history"},

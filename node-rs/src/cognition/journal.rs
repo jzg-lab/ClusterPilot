@@ -103,7 +103,7 @@ pub(super) fn record(
     Ok(())
 }
 
-fn entries(db: &Connection, task: &str) -> Outcome<Journal> {
+pub(super) fn entries(db: &Connection, task: &str) -> Outcome<Journal> {
     let mut journal = Journal::default();
     let mut changes = db.prepare(
         "SELECT revision,actor,at,delta FROM cognition_history WHERE task=? ORDER BY revision,k",
@@ -423,6 +423,8 @@ impl Kernel {
 pub struct TaskReview {
     pub corrected: Vec<Key>,
     pub review: Review,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub knowledge: Option<super::KnowledgeCheck>,
 }
 
 impl Kernel {
@@ -470,7 +472,11 @@ impl Kernel {
         } else {
             check(self)?
         };
-        Ok(TaskReview { corrected, review })
+        Ok(TaskReview {
+            corrected,
+            review,
+            knowledge: None,
+        })
     }
 
     /// Build a compensating change from immutable history. The caller still

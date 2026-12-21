@@ -3,6 +3,78 @@
 use super::*;
 use serde_json::Map;
 
+fn changes_schema() -> Value {
+    let mut variants = vec![];
+    let mut variant = |op: &str, args: &[&str], description: &str| {
+        let mut required = vec!["op"];
+        let mut properties = Map::new();
+        properties.insert("op".into(), json!({"const":op}));
+        for arg in args {
+            let field = arg.trim_end_matches('?');
+            if field == *arg {
+                required.push(field);
+            }
+            let spec = match field {
+                "id" => {
+                    json!({"type":"string","pattern":"^\\$.+","description":"本批唯一的 $临时名。"})
+                }
+                "basis" => {
+                    json!({"type":"array","items":{"type":"string"},"uniqueItems":true,"minItems":2,"maxItems":32})
+                }
+                "aliases" => json!({"type":"array","items":{"type":"string"},"maxItems":64}),
+                "value" => json!({"type":["string","number","boolean","array"]}),
+                "format" => json!({"type":"string","enum":["text","number","flag","list"]}),
+                "required" => json!({"type":"boolean"}),
+                "text" => json!({"type":"string","minLength":1,"maxLength":4096}),
+                _ => json!({"type":"string","minLength":1,"maxLength":256}),
+            };
+            properties.insert(field.into(), spec);
+        }
+        variants.push(json!({"type":"object","description":description,"properties":properties,"required":required,"additionalProperties":false}));
+    };
+    variant(
+        "entity",
+        &["id", "entity", "name", "aliases?"],
+        "新实体。entity 为自选类型名，不使用保留名 group 或 concept。",
+    );
+    variant("group", &["id", "name", "aliases?"], "在实体网创建集合。");
+    variant(
+        "concept",
+        &["id", "name", "basis", "aliases?"],
+        "从多个不同实体归纳。basis 只列举依据，不自动加入成员。",
+    );
+    variant("note", &["object", "text"], "记录或更新简短说明。");
+    variant(
+        "attribute",
+        &["object", "field", "value", "unit?"],
+        "记录或更新单个值，未核实的内容可先留说明。",
+    );
+    variant(
+        "define",
+        &["object", "field", "meaning", "format", "unit?", "required?"],
+        "定义属性含义，概念定义可被成员继承。",
+    );
+    variant(
+        "relate",
+        &["from", "predicate", "to"],
+        "在同一张网加自定义有向联系，不能代替业务登记。",
+    );
+    variant("member", &["group", "object"], "自建集合包含实体或集合。");
+    variant(
+        "concept_of",
+        &["object", "concept"],
+        "明确记录实体与概念的归属。",
+    );
+    variant("unlink", &["link"], "撤回 AI 整理的关系，传关系 ref。");
+    variant("clear_note", &["object"], "撤回 AI 整理的说明。");
+    variant(
+        "clear_attribute",
+        &["object", "field"],
+        "撤回 AI 整理的属性值。",
+    );
+    json!({"type":"array","minItems":1,"maxItems":32,"items":{"oneOf":variants}})
+}
+
 fn menu(scope: &Scope) -> Vec<Value> {
     let descriptions: Value =
         serde_json::from_str(READ_TOOL_DESCRIPTIONS_ZH).expect("tool descriptions");
@@ -18,6 +90,17 @@ fn menu(scope: &Scope) -> Vec<Value> {
             }
             let spec = match field {
                 "direction" => json!({"type":"string","enum":["incoming","outgoing"]}),
+                "changes" => changes_schema(),
+                "evidence" => {
+                    json!({"type":"string","minLength":1,"maxLength":256,"description":"简述来源和理由，不填凭据或私密原文。"})
+                }
+                "after" => json!({"type":"string","description":"同一目录查询上次返回的 after。"}),
+                "predicate" => {
+                    json!({"type":"string","description":"按自定义关系名精确查，不能与 kind 同用。"})
+                }
+                "entity" if scope.knowledge() => {
+                    json!({"type":"string","description":"实体类型名、group 或 concept。"})
+                }
                 "entity" => {
                     json!({"type":"string","enum":["device","project","replica","group","person","service","database","concept"]})
                 }
@@ -49,12 +132,31 @@ fn menu(scope: &Scope) -> Vec<Value> {
         }
         tools.push(json!({"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}}));
     };
-    add("overview", &[], "返回本任务的对象引用。");
-    add("resolve_name", &["name", "entity"], "");
-    add("search", &["term"], "");
+    if scope.knowledge() {
+        add(
+            "overview",
+            &["after?"],
+            "返回本任务的对象引用。若有 after，传回本工具续查。",
+        );
+        add("resolve_name", &["name", "entity", "after?"], "");
+        add("search", &["term", "after?"], "");
+        add(
+            "details",
+            &["object"],
+            "source 为 agent 的资料是 AI 整理的线索，不授予调用权。",
+        );
+    } else {
+        add("overview", &[], "返回本任务的对象引用。");
+        add("resolve_name", &["name", "entity"], "");
+        add("search", &["term"], "");
+    }
     add(
         "explore",
-        &["object", "direction", "kind?"],
+        if scope.knowledge() {
+            &["object", "direction", "kind?", "predicate?"]
+        } else {
+            &["object", "direction", "kind?"]
+        },
         "只查一跳，按 next 续查。构建职责若标为 unknown 或 contradicted，须保留待核实。",
     );
     add("dependencies", &["object", "shared?"], "");
@@ -74,7 +176,14 @@ fn menu(scope: &Scope) -> Vec<Value> {
             "核对选中项目在目标端的当前副本登记和用途。仅登记，未实际读版本。",
         );
     }
-    match scope {
+    if *scope == Scope::Learn {
+        add(
+            "write_knowledge",
+            &["evidence", "changes"],
+            "按任务需要自行组织知识，可多次调用。用本任务对象 ref 或本批 $临时名。整批成功后立即生效，旧引用失效，refs 给出新引用。不能改登记、授权、观测或执行设备操作。",
+        );
+    }
+    match scope.resource() {
         Scope::Release => add(
             "read_release",
             &["project", "dependency?"],
@@ -119,6 +228,16 @@ fn respond(id: &Value, r: Outcome<Value>) -> Value {
             Fault::Stale => "本次任务已停止。不可沿用旧引用或自动重发。",
             Fault::Invalid("missing_verified_result") => {
                 "尚未取得所需结果或回执编号不符。无法完成请用 incomplete。"
+            }
+            Fault::Invalid("distinct_entity_examples_required") => {
+                "新概念的 basis 需要多个不同的实体。单个实例可以先记录说明、属性或已有联系。"
+            }
+            Fault::Invalid("invalid_local_name") => "新对象的 id 用本批唯一的 $临时名。",
+            Fault::Invalid("relation_already_exists") => {
+                "这条关系已存在，整批未写入。请先核对已有联系。"
+            }
+            Fault::Invalid("invalid fact or network boundary") => {
+                "整批未写入。核对引用两端、方向、字段及两张网的边界。"
             }
             _ => "没有可确认的结果。勿自动重发资源操作。",
         };
@@ -249,6 +368,12 @@ fn valid_args(schema: &Value, args: &Value) -> bool {
                         .is_none_or(|choices| choices.contains(v))
                 }
                 Some("boolean") => v.is_boolean(),
+                Some("array") if k == "changes" => v.as_array().is_some_and(|items| {
+                    (1..=32).contains(&items.len())
+                        && items.iter().all(|item| {
+                            serde_json::from_value::<KnowledgeChange>(item.clone()).is_ok()
+                        })
+                }),
                 _ => false,
             }
         })

@@ -13,6 +13,8 @@ mod handoff;
 mod journal;
 pub use handoff::{ReadCheck, Registration, Selection};
 mod kernel;
+mod knowledge;
+pub use knowledge::{KnowledgeChange, KnowledgeCheck, KnowledgeResult};
 mod levels;
 pub use levels::RankedLevel;
 mod model;
