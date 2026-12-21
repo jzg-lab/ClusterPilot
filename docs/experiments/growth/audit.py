@@ -4,12 +4,13 @@ from pathlib import Path
 
 import conditions
 import handoff
+import transitions
 from replay import HERE, digest, verify
 
 SCRIPTS = {
     "native":"handoff", "structured":"structured", "excerpt":"excerpt",
     "anchor":"anchor", "focus":"focus", "witness":"witness", "clause":"clause",
-    "conditions":"conditions", "replay":"replay",
+    "conditions":"conditions", "replay":"replay", "transitions":"transitions",
 }
 
 
@@ -22,7 +23,7 @@ def protocol(folder, mode):
     data=load(folder/"protocol.json")
     assert data["helpers"]==digest(HERE/"replay.py"), folder
     assert data["harness"]==digest(HERE/(SCRIPTS[mode]+".py")), folder
-    if mode!="replay":
+    if mode not in ("replay", "transitions"):
         plan=load(folder/"plan.json")
         if mode=="conditions":
             assert plan["cases"]==load(HERE/"conditions.json")
@@ -77,6 +78,8 @@ def run():
         if (folder/"plan.json").exists():
             plan=load(folder/"plan.json")
             mode=plan.get("mode","conditions")
+        elif (folder/"observations.json").exists():
+            mode="transitions"
         else:
             mode="replay"
         info=protocol(folder,mode)
@@ -89,6 +92,10 @@ def run():
                       "missed",metrics["totals"]["missed"])
         elif mode=="replay":
             count=review_replay(folder)
+        elif mode=="transitions":
+            records=load(folder/"observations.json")
+            assert transitions.score(records)==load(folder/"summary.json")
+            count=len(records)
         else:
             count=review_handoff(folder)
         print(folder.name,info["product"][:12],count,"sessions")

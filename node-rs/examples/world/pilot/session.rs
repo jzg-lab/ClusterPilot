@@ -184,6 +184,9 @@ pub struct Session {
     pub id: String,
     pub stamp: Stamp,
     pub sample: Option<target::Sample>,
+    /// A role checked for a knowledge-dependent decision must still refer
+    /// to the same target when the host dispatches the read.
+    pub checked_release: Option<Id>,
     pub attempted: bool,
     pub closed: bool,
     pub changed: bool,
@@ -222,6 +225,7 @@ impl Session {
             grant,
             seen,
             sample: None,
+            checked_release: None,
             attempted: false,
             closed: false,
             changed: false,
@@ -477,6 +481,9 @@ impl Session {
                 inspected,
             },
         )?;
+        if self.grant.scope == Scope::RecallRelease {
+            self.checked_release = Some(current.release);
+        }
         Ok(json!({"registry_check":request,"copies":copies,"observed":observed}))
     }
     fn change(&mut self, k: &mut Kernel, fact: Fact, evidence: &str) -> Outcome<Value> {

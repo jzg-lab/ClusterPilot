@@ -88,7 +88,7 @@ python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
 | `builder` | 限定项目与中继的局部读取及单条 `record_builder`。用于核对误记、缺证及纠错。不开放任意构建操作 |
 | `learn` | 可查详情和多次调用 `write_knowledge`。仅维护 AI 整理的知识，无版本实读和分工登记权 |
 | `recall` | 可查对象详情、Wiki、属性定义与值，禁止改图和实读版本 |
-| `recall+release` 或 `recall+copy-102` | 在 `recall` 基础上分别增加按角色或固定登记号实读一次的能力。只有终端所有者可签发 |
+| `recall+release` 或 `recall+copy-102` | 在 `recall` 基础上分别增加按角色或固定登记号实读一次的能力。只有终端所有者可签发。前者如已调用 `inspect_registry`，派发前若发现发布对象已偏离最近一次核对，停止本次任务 |
 
 一次授权可在期限内建立多次任务，每次任务至多发起一次版本读取。工具会话先用 `overview` 或 `resolve_name` 取得本任务引用。沿 `explore`、`dependency_route` 和 `dependencies` 查证，按 `next` 调 `resume`。用 `inspect_registry` 核对角色。其登记核对编号不能当版本回执。读取可加 `dependency`，按实际副本核对登记路径。改图后旧引用立即失效。已读版本须将本任务回执的原始 `request` 传给 `finish`，`outcome` 取 `complete`。只有查询时可用 `lookup_only: true`。未完成用 `incomplete`，可选填工具列出的 `reason`。停止原因只记入执行轨迹，不作为资源判断依据。任务结束或引用过期后按新请求重新取证。
 
@@ -124,7 +124,7 @@ python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
 |---|---|
 | 先查已有对象 | `resolve_name` 支持自定实体类型。`details(object)` 返回该对象说明、字段、定义、归属和冲突。`source: agent` 表明由助手整理。`unknown` 或 `conflict` 为真时保留未知。`explore` 可以用 `predicate` 限制自定义关系，和 `kind` 二选一 |
 | 写入 | `write_knowledge(evidence,changes)` 给出短来源和理由。每批 1 至 32 项，可多次提交。`entity`、`group`、`concept` 用 `$` 开头的临时名，同批可跨项引用。旧对象只传本任务工具给的引用。整批通过才落库，旧引用与游标立即失效。用 `refs` 中的新引用读回 |
-| 组织与修正 | `note` 留说明，`attribute` 留具体值，`define` 定义属性。`relate` 表达同一张网内的自定义联系，`member` 表达自建集合成员，`concept_of` 由实体指向概念。`unlink`、`clear_note`、`clear_attribute` 撤回 AI 整理的对应内容。新概念的 `basis` 记录 2 至 32 个不同的实体引用，归属另写。见[归纳与归属](../architecture/resource-model.md#ai-自行组织的知识) |
+| 组织与修正 | `note` 留说明，`attribute` 留具体值，`define` 定义属性。`rename` 更正 AI 创建的对象名，省略 `aliases` 沿用原别名，传列表则替换。`relate` 表达同一张网内的自定义联系，`member` 表达自建集合成员，`concept_of` 由实体指向概念。`unlink`、`clear_note`、`clear_attribute` 撤回 AI 整理的对应内容。新概念的 `basis` 记录 2 至 32 个不同的实体引用，归属另写。见[归纳与归属](../architecture/resource-model.md#ai-自行组织的知识) |
 | 核对 | `finish` 后由独立复核身份检查本次改动。用 `pilot log DIR TASK` 读 `entry.review.knowledge`。`paired` 核对两份日志，`current` 和 `superseded` 区分当前与后来的改动，`concepts` 是归纳依据。`missing_evidence` 保留为缺独立证据。复查用 `pilot review DIR TASK` |
 | 可选 Pi | 对尚未核实的新概念，从管理员记录取得概念号。所有者执行 `pilot explain DIR TASK LOCAL_PORT MODEL CONCEPT_ID`，使用本机治理进程。只发名称、理由、样本总数及至多八个样本的名称、类型与当前归属状态。只可留下一条待查问题或等待。用 `pilot log` 看 `concept_notes`。不传任务全文，不执行资源操作，不自动连边。同版本已有结论可复用 |
 

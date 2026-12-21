@@ -46,6 +46,14 @@
 
 **决策。** 保留通用工具和局部反馈。上述接法仅留在实验目录。图中的甲乙关系、读权和用户当次的执行条件需要分别核对。后台能修正认知，不能撤销已经发生的读取。保留[近名误读](../experiments/growth/conditions-01/clause-C12-1.json)、[撤销许可](../experiments/growth/conditions-01/clause-C10-1.json)、[相反回函](../experiments/growth/conditions-01/clause-C24-1.json)作复验。下一轮换独立模型与未见说法，比较实际动作。尚无证据支持让任意模型自动兑现自然语言执行条件，也不能凭本次结果决定所有资料都存为原句或概念。
 
+### 混合改动、目标切换与改名
+
+`c9cc15b8` 的[切换回放](../experiments/growth/transitions-before/observations.json)复现两件事。前台在同一任务查看新增副本并补一条说明，后台补一项对象和两条关系。四次提交都留在原始日志中，但复核把后台的三笔也算到前台，误报两份日志不一致。另一次先查「远帆」，中途将发布角色换为「灯塔」，带知识读取权的助手仍读取了角色变化后的目标。
+
+修改后，复核按任务的前台身份单独配对，保留三项独立登记修复。`recall+release` 在助手核对登记后若发现目标已换，在发送前停止。原有 `release` 仍跟随实时角色，`recall+copy-102` 仍只读指定副本。见[修改后](../experiments/growth/transitions-after/summary.json)、[再验原件](../experiments/growth/transitions-final/observations.json)和[十个会话复跑](../experiments/growth/replay-02/summary.json)。这只防止对已查对象的判断被套到另一个对象上。未核对登记或读错语义仍有风险。
+
+针对[把新物品取名为交接资料](../experiments/growth/focus-01/single-writer.json)，另加 `rename`。在[工作区测试](../../node-rs/examples/world/pilot/target.rs)中，创建 66 个同名对象，按两页定位一个，修正名字和别名，重启后查回同一对象。旧引用失效，只读身份不能改。单测只说明能修正，不保证模型能发现命名错误。
+
 ## 认知测试实验室
 
 2026-12-22 北京时间，所有者授权开发 Agent 在本机隔离样本验证。使用 `f78f292` 加现有工作区改动，被测源码摘要前缀 `14c1b181fb56`。前台是带有中文请求解析和受限动作菜单的示例助手。目标子进程读取本仓库固定提交的隔离副本或合成 Git 库。后台对照操作日志、轨迹和独立登记。模型为本机 Qwen2.5 1.5B，温度 0。未使用生产设备、远程模型或部署凭据。所有误读和误改仅影响临时样本。本轮实验变量均在实验目录，未替换产品助手。

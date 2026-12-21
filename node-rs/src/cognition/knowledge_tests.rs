@@ -84,6 +84,82 @@ fn learning_needs_an_explicit_versioned_grant_and_an_active_task() {
 }
 
 #[test]
+fn correcting_a_generated_name_keeps_the_identity_class_and_explicit_aliases() {
+    let mut k = setup(":memory:");
+    let c = learner("rename");
+    k.install_learner(&policy()).unwrap();
+    k.begin_task(&c).unwrap();
+    let id = write(
+        &mut k,
+        &c,
+        json!([
+            {"op":"entity","id":"$e","name":"交接资料","entity":"打样设备","aliases":["Q7-Z9"]},
+            {"op":"note","object":"$e","text":"外借未知"}
+        ]),
+    )
+    .unwrap()
+    .touched["$e"];
+    assert!(matches!(
+        write(
+            &mut k,
+            &c,
+            json!([{"op":"rename","object":"21","name":"other"}])
+        ),
+        Err(Fault::Denied)
+    ));
+    assert!(matches!(
+        write(
+            &mut k,
+            &c,
+            json!([{"op":"note","object":"$e","text":"old"}])
+        ),
+        Err(Fault::Invalid("unknown_local_name"))
+    ));
+    write(
+        &mut k,
+        &c,
+        json!([{"op":"rename","object":id.to_string(),"name":"青岚打样机"}]),
+    )
+    .unwrap();
+    let find = |k: &mut Kernel, label: &str| {
+        k.query(
+            &c,
+            Query::ResolveName {
+                term: label.into(),
+                class: Class::Entity("打样设备".into()),
+                after: None,
+                limit: 10,
+            },
+        )
+        .unwrap()
+        .nodes
+    };
+    assert!(find(&mut k, "交接资料").is_empty());
+    assert_eq!(find(&mut k, "Q7-Z9")[0].id, id);
+    assert_eq!(find(&mut k, "青岚打样机")[0].id, id);
+    write(
+        &mut k,
+        &c,
+        json!([{"op":"rename","object":id.to_string(),"name":"青岚打样机","aliases":[]}]),
+    )
+    .unwrap();
+    assert!(find(&mut k, "Q7-Z9").is_empty());
+    assert!(
+        k.query(
+            &c,
+            Query::Details {
+                object: reference(&k, &c, id),
+                wiki: true
+            }
+        )
+        .unwrap()
+        .facts
+        .iter()
+        .any(|doc| matches!(&doc.fact,Fact::Wiki{text,..} if text=="外借未知"))
+    );
+}
+
+#[test]
 fn knowledge_origin_follows_the_exact_revision_and_respects_manual_removal() {
     let mut k = setup(":memory:");
     let c = learner("learn");

@@ -43,7 +43,16 @@ fn changes_schema() -> Value {
         &["id", "name", "basis", "aliases?"],
         "从多个不同实体归纳。basis 只列举依据，不自动加入成员。",
     );
-    variant("note", &["object", "text"], "记录或更新简短说明。");
+    variant(
+        "rename",
+        &["object", "name", "aliases?"],
+        "更正 AI 创建的对象名。省略 aliases 沿用原别名，提供列表则替换。",
+    );
+    variant(
+        "note",
+        &["object", "text"],
+        "记录或替换该对象的整段说明。同一批同一对象只能写一条说明。",
+    );
     variant(
         "attribute",
         &["object", "field", "value", "unit?"],
@@ -173,14 +182,18 @@ fn menu(scope: &Scope) -> Vec<Value> {
         add(
             "inspect_registry",
             &["project"],
-            "核对选中项目在目标端的当前副本登记和用途。仅登记，未实际读版本。",
+            if *scope == Scope::RecallRelease {
+                "核对当前副本登记和用途。仅登记，未实际读版本。按资料判断条件时先核对此登记，发布目标后来改变则停止。"
+            } else {
+                "核对选中项目在目标端的当前副本登记和用途。仅登记，未实际读版本。"
+            },
         );
     }
     if *scope == Scope::Learn {
         add(
             "write_knowledge",
             &["evidence", "changes"],
-            "按任务需要自行组织知识，可多次调用。用本任务对象 ref 或本批 $临时名。整批成功后立即生效，旧引用失效，refs 给出新引用。不能改登记、授权、观测或执行设备操作。",
+            "按任务需要自行组织知识，可多次调用。用本任务对象 ref 或本批创建的 $临时名，名称不能代替引用。整批成功后立即生效，旧引用失效，refs 给出新引用。不能改登记、授权、观测或执行设备操作。",
         );
     }
     match scope.resource() {
@@ -233,6 +246,8 @@ fn respond(id: &Value, r: Outcome<Value>) -> Value {
                 "新概念的 basis 需要多个不同的实体。单个实例可以先记录说明、属性或已有联系。"
             }
             Fault::Invalid("invalid_local_name") => "新对象的 id 用本批唯一的 $临时名。",
+            Fault::Invalid("unknown_local_name") => "整批未写入。$临时名 需在本批 entity、group 或 concept 中创建，已有对象请用本任务 ref。",
+            Fault::Invalid("duplicate change") => "整批未写入。同一字段、说明或关系在一批中只能改一次。核对内容后再决定。",
             Fault::Invalid("relation_already_exists") => {
                 "这条关系已存在，整批未写入。请先核对已有联系。"
             }

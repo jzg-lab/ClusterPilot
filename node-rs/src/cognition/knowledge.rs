@@ -31,6 +31,11 @@ pub enum KnowledgeChange {
         aliases: Vec<String>,
         basis: Vec<String>,
     },
+    Rename {
+        object: String,
+        name: String,
+        aliases: Option<Vec<String>>,
+    },
     Note {
         object: String,
         text: String,
@@ -93,21 +98,28 @@ pub struct KnowledgeCheck {
 }
 
 pub(super) fn check_task(db: &Connection, task: &str) -> Outcome<Option<KnowledgeCheck>> {
-    let has_edits: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM cognition_trace WHERE task=?1 AND json_extract(event,'$.tool.name')='knowledge_commit')
-         OR EXISTS(SELECT 1 FROM cognition_task t JOIN cognition_learner l ON t.actor=l.subject AND t.policy=l.version
-           WHERE t.task=?1 AND EXISTS(SELECT 1 FROM cognition_history WHERE task=?1))",
-        [task], |r| r.get(0))?;
+    let (author, has_edits): (String, bool) = db.query_row(
+        "SELECT t.actor,
+             EXISTS(SELECT 1 FROM cognition_trace WHERE task=t.task AND actor=t.actor
+                AND json_extract(event,'$.tool.name')='knowledge_commit')
+             OR (EXISTS(SELECT 1 FROM cognition_learner WHERE subject=t.actor AND version=t.policy)
+                AND EXISTS(SELECT 1 FROM cognition_history WHERE task=t.task AND actor=t.actor))
+         FROM cognition_task t WHERE task=?1",
+        [task],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
     if !has_edits {
         return Ok(None);
     }
     let log = journal::entries(db, task)?;
     let mut operations = BTreeMap::<_, BTreeSet<Key>>::new();
     let mut latest = BTreeMap::new();
-    for op in &log.operations {
+    // A registry repair has its own commit in the same task. It must not
+    // be attributed to the learner or require a second knowledge trace.
+    for op in log.operations.iter().filter(|op| op.actor == author) {
         let key = op.delta.key();
         operations
-            .entry((op.revision, &op.actor))
+            .entry(op.revision)
             .or_default()
             .insert(key.clone());
         latest.insert(key, op);
@@ -121,27 +133,25 @@ pub(super) fn check_task(db: &Connection, task: &str) -> Outcome<Option<Knowledg
     };
     let mut commits = BTreeSet::new();
     let mut traces = BTreeSet::new();
-    for action in &log.actions {
-        let index = (action.revision, &action.actor);
-        let Some(keys) = operations.get(&index) else {
-            continue;
-        };
+    for action in log.actions.iter().filter(|action| action.actor == author) {
+        let index = action.revision;
+        let keys = operations.get(&index);
         match &action.event {
             Event::Commit { keys: reported, .. } => {
                 check.paired &= commits.insert(index)
-                    && reported.len() == keys.len()
-                    && reported
-                        .iter()
-                        .collect::<BTreeSet<_>>()
-                        .into_iter()
-                        .eq(keys.iter());
+                    && keys.is_some_and(|actual| {
+                        reported.len() == actual.len()
+                            && reported.iter().cloned().collect::<BTreeSet<_>>() == *actual
+                    });
             }
             Event::Tool { name, result } if name == "knowledge_commit" => {
-                check.paired &= traces.insert(index) && result["changes"] == keys.len();
+                check.paired &=
+                    traces.insert(index) && keys.is_some_and(|k| result["changes"] == k.len());
                 let examples: BTreeMap<Id, BTreeSet<Id>> =
                     serde_json::from_value(result["concept_basis"].clone())?;
                 for (id, basis) in &examples {
-                    check.paired &= keys.contains(&Key::Object(*id)) && basis.len() >= 2;
+                    check.paired &=
+                        keys.is_some_and(|k| k.contains(&Key::Object(*id))) && basis.len() >= 2;
                 }
                 check.concepts.extend(examples);
             }
@@ -322,7 +332,10 @@ impl Kernel {
                 } => (id, Class::Concept, name, aliases),
                 _ => continue,
             };
-            if !local.strip_prefix('$').is_some_and(label) || touched.contains_key(local) {
+            if local.len() > 256
+                || !local.strip_prefix('$').is_some_and(label)
+                || touched.contains_key(local)
+            {
                 return Err(Fault::Invalid("invalid_local_name"));
             }
             let id = build.allocate(encode(&("knowledge_object", at.revision, local))?)?;
@@ -340,6 +353,9 @@ impl Kernel {
             if let Some(id) = touched.get(name) {
                 return Ok(*id);
             }
+            if name.starts_with('$') {
+                return Err(Fault::Invalid("unknown_local_name"));
+            }
             let id = known_object(name)?;
             touched.insert(name.into(), id);
             Ok(id)
@@ -348,11 +364,14 @@ impl Kernel {
             let edit = match change {
                 Entity { .. } | Group { .. } => continue,
                 Concept { id, basis, .. } => {
+                    if !(2..=32).contains(&basis.len()) {
+                        return Err(Fault::Invalid("distinct_entity_examples_required"));
+                    }
                     let sources = basis
                         .iter()
                         .map(|s| resolve(s))
                         .collect::<Outcome<BTreeSet<_>>>()?;
-                    if !(2..=32).contains(&sources.len()) || sources.len() != basis.len() {
+                    if sources.len() != basis.len() {
                         return Err(Fault::Invalid("distinct_entity_examples_required"));
                     }
                     for source in &sources {
@@ -373,6 +392,27 @@ impl Kernel {
                     // A source of an idea is not an assertion of membership.
                     examples.insert(resolve(&id)?, sources);
                     continue;
+                }
+                Rename {
+                    object,
+                    name,
+                    aliases,
+                } => {
+                    let id = resolve(&object)?;
+                    let Some(Fact::Object {
+                        class,
+                        aliases: old,
+                        ..
+                    }) = fetch(&tx, &Key::Object(id))?.map(|doc| doc.fact)
+                    else {
+                        return Err(Fault::Denied);
+                    };
+                    Edit::Put(Fact::Object {
+                        id,
+                        class,
+                        name,
+                        aliases: aliases.unwrap_or(old),
+                    })
                 }
                 Note { object, text } => {
                     if text.len() > 4096 {

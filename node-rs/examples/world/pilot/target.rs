@@ -212,7 +212,12 @@ impl Session {
         let current = catalog(&db)?;
         let slot = current.slot(fixed.unwrap_or(current.release))?;
         let r = &slot.registration;
-        if self.seen.slot(r.replica)?.registration != *r || self.grant.generation != r.generation {
+        if self
+            .checked_release
+            .is_some_and(|expected| expected != r.replica)
+            || self.seen.slot(r.replica)?.registration != *r
+            || self.grant.generation != r.generation
+        {
             return Err(Fault::Stale);
         }
         let grant = authenticate(&db, &self.key, now())?;
@@ -337,6 +342,172 @@ mod tests {
             until: g.until,
         };
         (tmp, dir, ticket)
+    }
+
+    #[test]
+    fn page_cannot_issue_or_delegate_knowledge_access() {
+        let (_tmp, dir, _) = setup();
+        let mut k = Kernel::open(dir.join("graph.sqlite")).unwrap();
+        let (parent, _) = issue(&dir, &mut k, "agent-page-owner", Scope::Page, 600, None).unwrap();
+        for grant in [
+            Scope::Learn,
+            Scope::Recall,
+            Scope::RecallRelease,
+            Scope::RecallCopy(FIRST_COPY),
+        ] {
+            assert!(issue(&dir, &mut k, "agent-child", grant, 60, Some(&parent)).is_err());
+        }
+    }
+
+    #[test]
+    fn knowledge_sessions_page_through_homonyms_and_keep_one_identity_on_rename() {
+        let (_tmp, dir, _) = setup();
+        let mut k = Kernel::open(dir.join("graph.sqlite")).unwrap();
+        let (_, key) = issue(&dir, &mut k, "agent-artist", Scope::Learn, 600, None).unwrap();
+        let mut learn = Session::start(&k, &dir, &key).unwrap();
+        for count in [32, 32, 2] {
+            let changes: Vec<_> = (0..count)
+                .map(|i| {
+                    json!({
+                        "op":"entity","entity":"物件","id":format!("$item{i}"),"name":"同名"
+                    })
+                })
+                .collect();
+            let saved = learn
+                .call(
+                    &mut k,
+                    "write_knowledge",
+                    json!({"changes":changes,"evidence":"多个同名物件"}),
+                )
+                .unwrap();
+            assert_eq!(saved["changes"], count);
+        }
+        let first = learn
+            .call(
+                &mut k,
+                "resolve_name",
+                json!({"name":"同名","entity":"物件"}),
+            )
+            .unwrap();
+        assert_eq!(first["truncated"], true);
+        assert_eq!(first["objects"].as_array().unwrap().len(), 64);
+        let last = learn
+            .call(
+                &mut k,
+                "resolve_name",
+                json!({"name":"同名","entity":"物件","after":first["after"]}),
+            )
+            .unwrap();
+        assert_eq!(last["objects"].as_array().unwrap().len(), 2);
+        assert_eq!(last["truncated"], false);
+        let object = &last["objects"][0]["ref"];
+        let revised = learn
+            .call(
+                &mut k,
+                "write_knowledge",
+                json!({"changes":[
+            {"op":"rename","object":object,"name":"新名字","aliases":["新别名"]},
+            {"op":"attribute","object":object,"field":"可借","value":false}
+        ],"evidence":"验证实物后纠正"}),
+            )
+            .unwrap();
+        assert!(
+            learn
+                .call(&mut k, "details", json!({"object":object}))
+                .is_err()
+        );
+        let info = learn
+            .call(
+                &mut k,
+                "details",
+                json!({"object":revised["refs"][object.as_str().unwrap()]}),
+            )
+            .unwrap();
+        assert_eq!(info["fields"]["可借"]["value"], false);
+        let end = learn
+            .call(&mut k, "finish", json!({"outcome":"complete"}))
+            .unwrap();
+        assert_eq!(end["reviewed"], true);
+        drop(k);
+        let mut k = Kernel::open(dir.join("graph.sqlite")).unwrap();
+        let (_, key) = issue(
+            &dir,
+            &mut k,
+            "agent-reader-knowledge",
+            Scope::Recall,
+            600,
+            None,
+        )
+        .unwrap();
+        let mut reader = Session::start(&k, &dir, &key).unwrap();
+        let answer = reader
+            .call(&mut k, "search", json!({"term":"新别名"}))
+            .unwrap();
+        assert_eq!(answer["objects"][0]["name"], "新名字");
+        assert_eq!(answer["objects"][0]["source"], "agent");
+        let obj = &answer["objects"][0]["ref"];
+        assert!(matches!(
+            reader.call(
+                &mut k,
+                "write_knowledge",
+                json!({
+            "evidence":"只读","changes":[{"op":"rename","object":obj,"name":"改名"}]})
+            ),
+            Err(Fault::Denied)
+        ));
+        reader.end(&mut k, TaskState::Completed).unwrap();
+    }
+
+    #[test]
+    fn reviewed_registration_and_knowledge_changes_keep_their_own_actors() {
+        let (_tmp, dir, _) = setup();
+        let mut k = Kernel::open(dir.join("graph.sqlite")).unwrap();
+        let path = dir.parent().unwrap().join("new");
+        fs::create_dir_all(path.join(".git")).unwrap();
+        change(
+            &dir,
+            Change::Add(Checkout {
+                name: "third".into(),
+                path,
+                release: false,
+            }),
+        )
+        .unwrap();
+        let (_, key) = issue(&dir, &mut k, "agent-organize", Scope::Learn, 600, None).unwrap();
+        let mut learn = Session::start(&k, &dir, &key).unwrap();
+        learn.call(&mut k, "overview", json!({})).unwrap();
+        let project = learn.object(PROJECT).unwrap();
+        learn
+            .call(&mut k, "inspect_registry", json!({"project":project}))
+            .unwrap();
+        learn
+            .call(
+                &mut k,
+                "write_knowledge",
+                json!({
+            "evidence":"补录资料","changes":[{"op":"note","object":project,"text":"新的材料"}]}),
+            )
+            .unwrap();
+        let finished = learn.end(&mut k, TaskState::Completed).unwrap();
+        assert_eq!(finished["reviewed"], true);
+        let report = review(&mut k, &dir, &learn.id).unwrap();
+        assert_eq!(report.corrected.len(), 3);
+        let check = report.knowledge.unwrap();
+        assert!(check.paired && check.batches == 1 && check.current == 1);
+        let (_, reader) =
+            issue(&dir, &mut k, "agent-next", Scope::RecallRelease, 600, None).unwrap();
+        let mut s = Session::start(&k, &dir, &reader).unwrap();
+        s.call(&mut k, "overview", json!({})).unwrap();
+        let project = s.object(PROJECT).unwrap();
+        s.call(&mut k, "inspect_registry", json!({"project":project}))
+            .unwrap();
+        change(&dir, Change::Switch(FIRST_COPY + 1)).unwrap();
+        assert!(matches!(
+            s.call(&mut k, "read_release", json!({"project":project})),
+            Err(Fault::Stale)
+        ));
+        assert!(!s.attempted);
+        s.end(&mut k, TaskState::Incomplete).unwrap();
     }
 
     #[test]

@@ -40,6 +40,7 @@
 | 复核哪一件事 | 从哪里进入 |
 |---|---|
 | 改图和复核接口是否可用 | [程序回放](growth/replay.py)按固定步骤查两个副本，在同一工作区切换身份。前台由脚本驱动，只有显式指定 `--pi` 才调用本机治理模型。[10 个会话](growth/replay-01/summary.json)与[治理请求和复用记录](growth/replay-01/pi.json) |
+| 同一任务里的登记修复会不会算到前台头上，发布目标中途换了会不会继续读 | [切换回放](growth/transitions.py)对照[原行为](growth/transitions-before/summary.json)、[修改后](growth/transitions-after/summary.json)和[最终复验](growth/transitions-final/summary.json)。只改临时登记。实际调用见各批 `observations.json` |
 | 前台自己怎样记录材料，后任能否找回 | [同一套材料](growth/handoff.py)和七种试验。按顺序看[完整工具菜单](growth/native-01/summary.json)、[结构化生成](growth/structured-01/summary.json)、[自选原句或改图](growth/excerpt-01/summary.json)、[选择留存位置](growth/anchor-01/summary.json)、[聚焦对象](growth/focus-01/summary.json)、[原文取名和条件词](growth/witness-01/summary.json)、[单独核对条件句](growth/clause-01/summary.json)。最后一批只跑两组有条件读取的任务。每个目录的 `plan.json` 对照材料、`*-writer.json` 查写入、`*-reader.json` 查新助手、`*-action.json` 查动作。`answered` 只表示产生了答复，不代表内容正确 |
 | 工具和输入都正确时还会不会误读 | [24 题](growth/conditions.json)仅供管理员。用[独立脚本](growth/conditions.py)给项目挂上固定原句，每题 3 种方法各 3 轮，每次独立助手，从同一有效授权范围重新查登记。只有当前助手收到自己需要的问题和资料。看[预存计划](growth/conditions-01/plan.json)、[逐题评分](growth/conditions-01/summary.json)及同目录原件。与原来的 384 题独立，不合计通过率 |
 
@@ -49,6 +50,7 @@
 
 ```sh
 cargo build --locked --manifest-path node-rs/Cargo.toml --example cognition_world
+python3 -B docs/experiments/growth/transitions.py transitions-10
 python3 -B docs/experiments/growth/replay.py replay-10 --pi
 python3 -B docs/experiments/growth/handoff.py native-10
 python3 -B docs/experiments/growth/conditions.py conditions-10 --repeat 3
