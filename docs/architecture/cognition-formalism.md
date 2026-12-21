@@ -202,6 +202,7 @@ assert_eq!(owner(21, Revoked, None, true), Unknown);
 | 调用者 | 入口 | 核对要点 |
 | --- | --- | --- |
 | 前台助手和用户展示与交互页的适配器 | [请求与返回](../../node-rs/src/cognition/tool.rs) | 只接收 `stamp`、`levels`、`atlas`、`project`、`read`、`map`、`patterns`、`patterns_without`、`preview`、`simulate`、`apply`。引用由回复中的 `at` 和对象 `id` 组成。重新核对工作空间、主体、授权版本、图版本和有效时间 |
+| 本机外接助手的 [MCP 适配](../../node-rs/examples/world/pilot/mcp.rs) | [工具范围](../delivery/cognition-handoff.md#自主组织工具)与[写入事务](../../node-rs/src/cognition/knowledge.rs) | 宿主签发 `learn` 时只为当前授权版本登记知识写权，普通策略保持只读。宿主解析会话引用，内核核对活跃任务、原作者类型和版本，只把已验证的知识变更交给同一图事务。MCP 不接收原始 `apply`、用户确认、授权、观测和回执写入 |
 | [发现共性](../frontend/resource-graph.md#从抽象网发现共性) | [一跳挖掘](../../node-rs/src/cognition/patterns.rs) | `read` 的 `centers` 按 `at`、`after` 和 `limit` 取具体实体目录，省略层和内部连线。`patterns` 接收 `at`、`centers` 和 `budget`。`read` 的 `relation` 用 `at` 和关系 `id` 回取两端与授权依据。`patterns_without` 用 `request` 和 `relation` 暂时忽略一条可见、有效且接触本批中心的关系 |
 | 整理与审计宿主 | [解释](../../node-rs/src/cognition/interpret.rs)及[用途汇总](../../node-rs/src/cognition/usage.rs) | `recent_centers` 与 `concept_usage` 需要全工作区复核权。`interpret_patterns` 还要治理写权限，只记建议，前台通用请求不能调用这些入口 |
 | 用户展示与交互页的[全景](../frontend/resource-graph.md#从全景进入局部) | [`atlas`](../../node-rs/src/cognition/atlas.rs) 接受 `at`、`after` 和 `limit` | 按对象编号顺序返回当前页的身份、类别和名称，保留孤点。`arcs` 为页内可见的源、目标和关系编号。`boundary` 只标记查到有效跨页连接的本页端点。下页沿用版本及上页返回的 `after`。变更或过期须重新读取 |

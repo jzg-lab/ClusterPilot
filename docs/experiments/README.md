@@ -40,11 +40,13 @@
 | 复核哪一件事 | 从哪里进入 |
 |---|---|
 | 改图和复核接口是否可用 | [程序回放](growth/replay.py)按固定步骤查两个副本，在同一工作区切换身份。前台由脚本驱动，只有显式指定 `--pi` 才调用本机治理模型。[10 个会话](growth/replay-01/summary.json)与[治理请求和复用记录](growth/replay-01/pi.json) |
+| 换客户端能否沿用同一张图 | [Node 客户端](growth/interop.cjs)写入，[Python 客户端](growth/interop.py)用别名找回并更正，Node 两次用相同范围的新授权核对稿件。对照[四个会话](growth/interop-01/summary.json)与[原计划](growth/interop-01/plan.json)。均按固定步骤，无模型 |
 | 同一任务里的登记修复会不会算到前台头上，发布目标中途换了会不会继续读 | [切换回放](growth/transitions.py)对照[原行为](growth/transitions-before/summary.json)、[修改后](growth/transitions-after/summary.json)和[最终复验](growth/transitions-final/summary.json)。只改临时登记。实际调用见各批 `observations.json` |
 | 前台自己怎样记录材料，后任能否找回 | [同一套材料](growth/handoff.py)和七种试验。按顺序看[完整工具菜单](growth/native-01/summary.json)、[结构化生成](growth/structured-01/summary.json)、[自选原句或改图](growth/excerpt-01/summary.json)、[选择留存位置](growth/anchor-01/summary.json)、[聚焦对象](growth/focus-01/summary.json)、[原文取名和条件词](growth/witness-01/summary.json)、[单独核对条件句](growth/clause-01/summary.json)。最后一批只跑两组有条件读取的任务。每个目录的 `plan.json` 对照材料、`*-writer.json` 查写入、`*-reader.json` 查新助手、`*-action.json` 查动作。`answered` 只表示产生了答复，不代表内容正确 |
+| 给自由写入的助手更多输出空间，能否解决交接失败 | [输出上限对照](growth/headroom.py)在每次写入的首轮用完全相同的输入，分别允许 450 和 1,536 Token，交替调换顺序。短组只生成，不执行，见 `first_only_control`。长组的工具请求按原流程执行。后任仍用 450。用[原计划](growth/headroom-01/plan.json)及各份原件复查，不能拿两组比较全程成功率。汇总的模型次数和 Token 只含实际任务分支，首轮对照的开销另记，任务耗时包括两边 |
 | 工具和输入都正确时还会不会误读 | [24 题](growth/conditions.json)仅供管理员。用[独立脚本](growth/conditions.py)给项目挂上固定原句，每题 3 种方法各 3 轮，每次独立助手，从同一有效授权范围重新查登记。只有当前助手收到自己需要的问题和资料。看[预存计划](growth/conditions-01/plan.json)、[逐题评分](growth/conditions-01/summary.json)及同目录原件。与原来的 384 题独立，不合计通过率 |
 
-**只核对原件**，在仓库根目录运行 `python3 -B docs/experiments/growth/audit.py`。检验每批文件摘要、来源脚本、调用次数、写入与回执，并离线重算条件题。短答是否忠于原意需另读原件。只用标准库，无需模型。原始材料和每批结果独立保存，禁止覆盖。修改旧实验方法时另存新版本并保留原判据。
+**只核对原件**，在仓库根目录运行 `python3 -B docs/experiments/growth/audit.py`。检验每批文件摘要、来源脚本、调用次数、写入与回执，并离线重算条件题。直接查看[24 题逐轮对照](growth/comparison.md)，用 `python3 -B docs/experiments/growth/report.py` 重算表格。短答是否忠于原意需另读原件。只用标准库，无需模型。原始材料和每批结果独立保存，禁止覆盖。修改旧实验方法时另存新版本并保留原判据。
 
 **重新跑一批**，按[本机交接](../delivery/cognition-handoff.md#本机资源任务)构建示例。需要模型时使用与[实验室相同的本机模型配置](benchmark/README.md#修改前后怎么比)，可用 `CLUSTERPILOT_LLAMA_SERVER` 和 `CLUSTERPILOT_MODEL_FILE` 指定绝对路径。`--pi` 另需 `npm ci --ignore-scripts --prefix pi/governance`。以下命令每次使用未占用的短名称。替换脚本名可以运行 `structured.py`、`excerpt.py`、`anchor.py`、`focus.py`、`witness.py` 或 `clause.py`。仓库不打包模型。
 
@@ -53,9 +55,12 @@ cargo build --locked --manifest-path node-rs/Cargo.toml --example cognition_worl
 python3 -B docs/experiments/growth/transitions.py transitions-10
 python3 -B docs/experiments/growth/replay.py replay-10 --pi
 python3 -B docs/experiments/growth/handoff.py native-10
+python3 -B docs/experiments/growth/headroom.py headroom-10
 python3 -B docs/experiments/growth/conditions.py conditions-10 --repeat 3
 python3 -B docs/experiments/growth/audit.py
 ```
+
+另测两个客户端交接时，按[独立客户端的安装方法](pilot/README.md#复验与新增难题)准备本机 TypeScript SDK 1.29.0，再从根目录运行 `python3 -B docs/experiments/growth/interop.py interop-10`。默认从 `artifacts/resource-pilot/sdk-test` 读取依赖，已有独立安装时可将 `CLUSTERPILOT_SDK_HOME` 设为包含 `node_modules` 的目录。只核对归档无需安装 SDK。
 
 ## 哪些做法有实验依据
 

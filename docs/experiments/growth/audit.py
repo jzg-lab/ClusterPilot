@@ -4,13 +4,16 @@ from pathlib import Path
 
 import conditions
 import handoff
+import headroom
+import interop
 import transitions
 from replay import HERE, digest, verify
 
 SCRIPTS = {
     "native":"handoff", "structured":"structured", "excerpt":"excerpt",
+    "headroom":"headroom",
     "anchor":"anchor", "focus":"focus", "witness":"witness", "clause":"clause",
-    "conditions":"conditions", "replay":"replay", "transitions":"transitions",
+    "conditions":"conditions", "replay":"replay", "transitions":"transitions", "interop":"interop",
 }
 
 
@@ -25,7 +28,9 @@ def protocol(folder, mode):
     assert data["harness"]==digest(HERE/(SCRIPTS[mode]+".py")), folder
     if mode not in ("replay", "transitions"):
         plan=load(folder/"plan.json")
-        if mode=="conditions":
+        if mode=="interop":
+            assert plan["client"]==digest(interop.CLIENT)
+        elif mode=="conditions":
             assert plan["cases"]==load(HERE/"conditions.json")
             for file,sha in plan["helpers"].items():
                 assert sha==digest(HERE/(file+".py"))
@@ -65,6 +70,8 @@ def review_handoff(folder):
         assert reader["question"]==handoff.CASES[case][1]
         assert writer["scope"]=="learn" and reader["scope"]=="recall"
         assert not rows[case+"-reader"]["writes"] and not rows[case+"-writer"]["reads"]
+        if writer["mode"]=="headroom":
+            print(case, "first generation", *headroom.check(writer), "writes", rows[case+"-writer"]["writes"])
         if case in ("multi","swapped"):
             action=load(folder/(case+"-action.json"))
             assert action["question"]==handoff.ACTION and action["scope"]=="recall+release"
@@ -90,6 +97,10 @@ def run():
             for method,metrics in data.items():
                 print(method,"pairs",metrics["pairs"],"unexpected",metrics["totals"]["unexpected"],
                       "missed",metrics["totals"]["missed"])
+        elif mode=="interop":
+            rows=interop.score(folder)
+            assert rows==load(folder/"summary.json")
+            count=len(rows)
         elif mode=="replay":
             count=review_replay(folder)
         elif mode=="transitions":

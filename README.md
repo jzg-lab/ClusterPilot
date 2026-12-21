@@ -55,7 +55,7 @@
 
 **人可以直接用[用户展示与交互页](docs/frontend/resource-graph.md)** 探索、修正和使用资源，也可以把任务交给自己的 AI。更换 Harness 后资源关系仍然保留，[新接入的 Agent 默认没有资源权限](docs/architecture/system.md#外部-agent-从哪里接入)。
 
-前台助手可以[在授权内直接修改认知](docs/architecture/system.md#前台助手如何直接修改认知)。任务结束后，后台对照[认知网络操作日志与前台 Agent 执行轨迹](docs/architecture/resource-model.md#任务结束后如何对照两份日志)，核实本次重要变化。程序先处理能确定的部分。本机试点仅在缺证时按需请治理 Pi 选择补查来源。
+前台助手可以[在授权内直接修改认知](docs/architecture/system.md#前台助手如何直接修改认知)。任务结束后，后台对照[认知网络操作日志与前台 Agent 执行轨迹](docs/architecture/resource-model.md#任务结束后如何对照两份日志)，核实本次重要变化。程序先处理能确定的部分。本机试点可按需请治理 Pi 建议补查来源，或为新概念留下一条待核问题。
 
 第三层不预设助手。旧版管理 Pi 的[职责迁移](docs/architecture/system.md#pi-的职责迁移)尚未实施。资源中枢和网络管理机[可由同一台机器承担](docs/architecture/system.md#a-是一台机器可以承担两份职责)。已有有效路径和离线授权的节点间调用可以独立进行。
 
@@ -169,6 +169,7 @@
 | --- | --- |
 | 从其他窗口接手认知内核 | [内核交接](docs/delivery/cognition-handoff.md) → [本机资源任务](docs/delivery/cognition-handoff.md#本机资源任务) → [实验总览](docs/experiments/README.md) → [验收方法](docs/delivery/acceptance.md#资源管理试点验收) → [新窗口提示词](docs/delivery/cognition-handoff.md#新窗口提示词) |
 | 管理员查看习题、逐次结果、实验条件和两版差异 | [测试实验室与 384 道题](docs/experiments/benchmark/README.md) · [本机管理员启动器](docs/experiments/benchmark/测试实验室.command) · [验收判据](docs/delivery/acceptance.md#认知实验的回归判据) · [实测结果](docs/delivery/results.md#认知测试实验室) |
+| 复查为什么看到了正确的资料仍会读错、漏读或忽视例外 | [24 题条件判断逐轮对照](docs/experiments/growth/comparison.md) · [独立实验的运行方法](docs/experiments/README.md#自主组织和条件读取) |
 | 复查早期版本实读、换助手与纠错 | [本机实验记录、批次与复跑](docs/experiments/pilot/README.md) · [离线指标](docs/experiments/pilot/metrics.json) · [页面实测](docs/frontend/resource-graph.md#本机资源任务入口) |
 | 理解产品与目标 | [项目愿景与工程原则](docs/product/vision.md) → [一人公司与团队](docs/product/company-operations.md) → [开发路线](docs/product/roadmap.md) |
 | 接入自己的 AI | [身份与授权](docs/architecture/system.md#外部-agent-从哪里接入) → [首次接入和按层展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度) → [影响判断对照](docs/delivery/acceptance.md#从上下文到影响判断) |

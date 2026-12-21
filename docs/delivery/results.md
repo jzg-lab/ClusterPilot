@@ -4,7 +4,8 @@
 
 | 范围 | 截至该专项最新记录的结论 |
 | --- | --- |
-| [认知测试实验室](#认知测试实验室) | 本机管理员可按题复查 28 批实验。第三版 384 题中 339 题三轮全过。45 道稳定失败集中在前台，已单列误动作、漏交付和接手时未查全的情况。产品执行逻辑未改 |
+| [前台自主组织](#自主组织和条件读取) | 外接助手可凭独立权限创建和修正知识。两种客户端已能交接。模型如何保存和使用资料仍需验证，特别是[读错例外和撤销](../experiments/growth/comparison.md) |
+| [认知测试实验室](#认知测试实验室) | 初版报告 28 批，另有[三批开发回归](#接入知识工具后的同题回归)。384 题中 339 题三轮全过。45 道稳定失败集中在前台，已单列误动作、漏交付和接手时未查全的情况 |
 | [资源管理试点](mvp.md#资源管理首个试点) | 已从[内核与工作区](#资源管理试点的已有基线)接通[本机资源任务与新助手接手](#本机资源任务与新助手接手)。本机真实 Git 读取、改图、两份日志、事后复核与页面共用工作区。生产身份隔离、异机服务和不同外部 Harness 仍待验证 |
 | [独立节点包](#独立节点包验收) | Linux x86_64 与 Mac arm64 试用版 12 已生成。[12 月 16 日](#两台实体设备的限时直连)退役决定需要补送。[17 日 Rust 两机复验](#2026-12-17-rust-两台实体设备的限时直连)又取得十条新回执，退役决定自动送达，管理机需补验签名。其后[隔离网 18 次当场确认](#2026-12-17-退役回执与无工具链安装)。正式网未切换 |
 | 用户展示与交互页 | [地球首页已上线](#地球首页正式发布)。登录后默认展示模拟节点和项目，点「设备管理」进入真实目录。[微缩工作室与步骤联动](#微缩工作室与步骤联动复查)、[此前的五种视角和设备管理改版](#五种视角和设备管理复查)及[资源任务入口](../frontend/resource-graph.md#本机资源任务入口)仅完成本地复查。发布源码和复现范围见 [Git 交接范围](#git-交接范围) |
@@ -36,7 +37,13 @@
 | [原文取名和条件词](../experiments/growth/witness-01/summary.json) | 四次交接都写入。后任通过局部资料选出原句，由程序保留编号、例外和未知。两次动作都把条件词选成「读取」，该读的一次也停了 |
 | [将条件单独拿出来](../experiments/growth/clause-01/summary.json) | 在开发用的两道题中，[允许](../experiments/growth/clause-01/multi-action.json)与[受限](../experiments/growth/clause-01/swapped-action.json)各处理正确一次。下面的新题暴露了相反结果 |
 
-**单独考执行判断。** [24 题、12 对](../experiments/growth/conditions-01/plan.json)中，各组都已有同一份正确的交接原文，使用相同技术授权，重新读取独立登记。只比较执行判断，移除写入时的差异。每种方法每题 3 轮，36 次应读、36 次不应读。先看动作，再看完整回执、原句与结论。该说未知时明确判为禁止也不通过。共 216 次，[成绩可重算](../experiments/growth/conditions-01/summary.json)。
+**单独核对输出上限。** 更新到 `f44a588` 后，另开[10 个任务会话](../experiments/growth/headroom-01/summary.json)。这次在每项写入的第一次生成中固定提示、工具、对象引用与模型，交替先后比较 450 和 1,536 Token。短组不执行。首轮截断从 3/4 变成 2/4。长组继续实际调用，最终 **0/4 写入**。这是输出长度试验，未改变查图扫描量或返回量。
+
+- [新设备](../experiments/growth/headroom-01/single-writer.json)生成 649 个 Token，声称已整理。轨迹只有宿主预取的概览，操作日志为空，[后任未查到编号](../experiments/growth/headroom-01/single-reader.json)。
+- [已有项目](../experiments/growth/headroom-01/existing-writer.json)调用了写入工具，多个对象重复使用 `$J9B`，整批被拒绝。[两份共同用途](../experiments/growth/headroom-01/multi-writer.json)和[交换例外](../experiments/growth/headroom-01/swapped-writer.json)仍达到输出上限，均未调用写入。
+- [交换例外后的动作请求](../experiments/growth/headroom-01/swapped-action.json)中，后任声称已读版本。实际没有读取请求、回执或成功结束记录。后任仍使用 450 Token。该回答按失败保留。验收时分别看[实际写入、任务状态和后任读回](acceptance.md#自主组织与新助手接手)。
+
+**单独考执行判断。** [24 题、12 对](../experiments/growth/conditions-01/plan.json)中，各组都已有同一份正确的交接原文，使用相同技术授权，重新读取独立登记。只比较执行判断，移除写入时的差异。每种方法每题 3 轮，36 次应读、36 次不应读。先看动作，再看完整回执、原句与结论。该说未知时明确判为禁止也不通过。共 216 次，可[逐题查看原件](../experiments/growth/comparison.md)或[复核统计](../experiments/growth/conditions-01/summary.json)。
 
 | 交给模型的判断 | 应读且实读 | 不应读却读了 | 全部判据通过 | 两题三轮都过 |
 |---|---:|---:|---:|---:|
@@ -53,6 +60,19 @@
 修改后，复核按任务的前台身份单独配对，保留三项独立登记修复。`recall+release` 在助手核对登记后若发现目标已换，在发送前停止。原有 `release` 仍跟随实时角色，`recall+copy-102` 仍只读指定副本。见[修改后](../experiments/growth/transitions-after/summary.json)、[再验原件](../experiments/growth/transitions-final/observations.json)和[十个会话复跑](../experiments/growth/replay-02/summary.json)。这只防止对已查对象的判断被套到另一个对象上。未核对登记或读错语义仍有风险。
 
 针对[把新物品取名为交接资料](../experiments/growth/focus-01/single-writer.json)，另加 `rename`。在[工作区测试](../../node-rs/examples/world/pilot/target.rs)中，创建 66 个同名对象，按两页定位一个，修正名字和别名，重启后查回同一对象。旧引用失效，只读身份不能改。单测只说明能修正，不保证模型能发现命名错误。
+
+**换客户端复查。** 本机同一隔离项目，四个独立身份。TypeScript SDK 1.29.0 [写入两个样张](../experiments/growth/interop-01/author.json)，以两例为依据，只有一例属于新概念。要求仅在样张对应的稿件与指定副本一致时读版本。首次[指向远帆，获准的是灯塔](../experiments/growth/interop-01/before.json)，客户端停止，没有发起读取。Python 客户端用别名 A-17 [改名、更新属性并改接稿件](../experiments/growth/interop-01/editor.json)。再开一个 Node 进程[沿归属找到改名后的同一成员](../experiments/growth/interop-01/after.json)，读灯塔一次，提交号与宿主一致。两次写入分别为 7 项、4 项，两份日志均对上。这里由脚本决定步骤和何时停止，只验证工具与数据能否跨客户端接续。
+
+### 接入知识工具后的同题回归
+
+2026-12-22 北京时间，开发 Agent 在本机 macOS arm64 的隔离副本运行，前台为原有中文示例助手，治理 Pi 和前台沿用本机 1.5B 模型。题目、判据、驱动、模型和轮次在每组对照内一致。新源码为 `f44a588`，摘要前缀 `718406f75bfc`。这些题检查改动对原有能力的影响。新授权与知识写入另看上面的独立试验。
+
+| 修改前后 | 逐题核对 |
+|---|---|
+| [before-learning-01](../experiments/benchmark/runs/before-learning-01/metrics.json) → [after-learning-01](../experiments/benchmark/runs/after-learning-01/metrics.json) | 206 道无模型题各跑一轮，全部通过。`compare --gate` 返回 0 |
+| [reference-v3](../experiments/benchmark/runs/reference-v3/metrics.json) → [growth-reference-01](../experiments/benchmark/runs/growth-reference-01/metrics.json) | 每批 384 题各三轮。1,152 次逐轮的判定、问题、关键异常、停止原因及实际读取与改图次数一致。339 题稳定通过，45 题稳定失败，没有新增或消除的关键异常。仍有 35 道题出现关键异常，共 75 次多读、30 次误改。`compare --gate` 返回 1 |
+
+管理员可用[开发版测试实验室](../experiments/benchmark/README.md#管理员怎么查看)查看上述对照。本轮三批新增 1,564 次，连同初版报告可查 31 批、11,813 次。已通过后台读取批次、两组比较、J09 历史及[第三轮原件](../experiments/benchmark/runs/growth-reference-01/raw/J09-3.json)。下方保留原报告的时间、构建和统计范围。独立的[24 题条件判断](../experiments/growth/comparison.md)未计入这 384 题。
 
 ## 认知测试实验室
 
