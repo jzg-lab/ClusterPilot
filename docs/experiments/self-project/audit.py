@@ -1,5 +1,6 @@
 """Offline checks for the first real checkout. No live services or grants."""
 import collections
+import hashlib
 import json
 from pathlib import Path
 
@@ -31,6 +32,29 @@ def verify_read(record, expected):
     check(receipt["commit"] == result["commit"] == expected, "wrong revision")
     check(result["verified"] and not record["log"]["operations"], "invalid read-only task")
     return receipt["request"]
+
+
+def verify_release():
+    path = HERE.parent / "online"
+    raw = (path / "SHA256SUMS").read_bytes()
+    check(hashlib.sha256(raw).hexdigest() == "6d9f14d4f66ab391ea9d63ab2c282dbd4827b12d03630bf0ca0374f018c4c16d",
+          "release manifest changed")
+    files = {name: digest for digest, name in (line.split("  ") for line in raw.decode().splitlines())}
+    project = (path / "project.json").read_bytes()
+    check(len(files) == 13 and files["project.json"] == hashlib.sha256(project).hexdigest(), "project changed")
+    facts = json.loads(project)
+    objects = {f["id"] for f in facts if f["type"] == "object"}
+    edges = [f for f in facts if f["type"] == "link"]
+    check(len(objects) == 10 and len(edges) == 12 and sum(f["type"] == "level" for f in facts) == 4,
+          "unexpected published graph")
+    direct = {1} | {e["target"] for e in edges if e["source"] == 1}
+    check(len(direct) == 5, "unexpected direct neighborhood")
+    seen = direct
+    for _ in range(3):
+        seen = seen | {e["target"] for e in edges if e["source"] in seen} | {
+            e["source"] for e in edges if e["target"] in seen}
+    check(seen == objects, "incomplete four-hop view")
+    print("OK · web13 archived manifest, 10 objects, 12 links, 4 levels, 5/10 objects at depths 1/4")
 
 
 def main():
@@ -66,3 +90,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    verify_release()
