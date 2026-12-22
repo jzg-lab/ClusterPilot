@@ -157,7 +157,8 @@ async function load(req={},opts={}){
         ["构建职责待核实","构建职责待核实"]);
     }
     document.querySelector(".source span").textContent=sample.pilot?"本机隔离项目":sample.demo?"本机模拟数据":"本机工作区";
-    if(opts.start&&sample.pilot&&!new URLSearchParams(location.search).has("view")){
+    const params=opts.start?new URLSearchParams(location.search):null;
+    if(params&&sample.pilot&&!params.has("view")){
       showTasks();return true;
     }
     if(state&&["subject","workspace","policy"].some(key=>state.at[key]!==at[key])){
@@ -169,15 +170,15 @@ async function load(req={},opts={}){
       clear();$("identity").replaceChildren(el("h1","","工作区为空"),el("p","","从本机导入首批登记后同步内核。"));
       return;
     }
-    if(opts.start&&new URLSearchParams(location.search).get("view")==="patterns")req={mode:"patterns"};
-    else if(opts.start&&sample.demo){
-      const params=new URLSearchParams(location.search);
-      const example=sample.info.examples.find(e=>e.kind===params.get("example"));
-      if(example)req={spec:example,id:example.root,layout:params.get("layout")==="flow"?"flow":"space"};
-      else if(params.get("view")==="concept")req={mode:"concept"};
-      else if(params.get("view")==="studio")req={mode:"space",id:sample.info.studio,depth:2};
-      else if(params.get("view")==="atlas")req={mode:"atlas",id:sample.info.studio,
-        settings:{cloud:{spatial:params.get("layout")==="layers"}}};
+    if(params){
+      const view=params.get("view"),layout=params.get("layout");
+      const example=sample.demo&&sample.info.examples.find(e=>e.kind===params.get("example"));
+      if(view==="patterns")req={mode:"patterns"};
+      else if(example)req={spec:example,id:example.root,layout:layout==="flow"?"flow":"space"};
+      else if(sample.demo&&view==="concept")req={mode:"concept"};
+      else if(sample.demo&&view==="studio")req={mode:"space",id:sample.info.studio,depth:2};
+      else if(view==="atlas")req={mode:"atlas",id:sample.demo?sample.info.studio:sample.focus,
+        settings:{cloud:{spatial:layout==="layers"||layout==="sphere",unfold:layout==="layers"?1:0}}};
     }
     const spec=req.spec;
     let id=req.id??sample.focus;

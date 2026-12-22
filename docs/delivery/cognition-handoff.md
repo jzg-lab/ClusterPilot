@@ -160,14 +160,16 @@ node tests/check_cognition.cjs
 
 | 临时样本入口 | 核对重点 |
 | --- | --- |
-| `?view=atlas` 或 `?view=atlas&layout=layers` | 平面全景或按登记分层的立体全景。选中素材库，点「只看直连」核对服务、项目和设备 |
-| `?view=studio` | 直接进入素材库的[局部透视模型](../frontend/figures/cognition-studio-2026-12-20.jpg)，旋转、隐藏某一层，再缩小返回全景 |
+| `?view=atlas`、`?view=atlas&layout=sphere`、`?view=atlas&layout=layers` | 分别打开平面、完整球体、分层展开。选中素材库，拖到 40% 看[半球剖面](../frontend/resource-graph.md#从全景进入局部)，点「只看直连」核对服务、项目和设备 |
+| `?view=studio` | 直接进入素材库的[局部透视模型](../frontend/figures/cognition-studio-devices-2026-12-22.jpg)，核对渲染服务所在的两台机器，隐藏某一层，再缩小返回全景 |
 | `?view=mapping` 或 `?view=concept` | 立体物件与概念的映射，或抽象网上的反向定位 |
 | `?view=patterns` | [发现共性](../frontend/resource-graph.md#从抽象网发现共性)。点「客户审片」与「素材库」之间的连线，推演忽略 #1005，再恢复原图 |
 | `?example=impact&view=mapping` | 从东京机 21 回查官网，核对两条路径和未查全的范围 |
 | `?example=dependencies` | 从财务对账往下找两台机器，试按设备重排 |
 | `?example=shared&layout=flow` | 同一订单库由两个业务共用 |
 | `?example=route&layout=flow` | 官网到东京机 21 的单向最短路径 |
+
+本机资源任务和持久工作区也支持表中的三种全景地址。保留本次启动链接的片段，在 `#` 前加入全景参数。页面按本工作区的登记和权限打开，不载入工作室样本。不加参数启动资源任务时，仍先显示任务面板。按[本机资源任务入口](../frontend/resource-graph.md#本机资源任务入口)核对副本所在设备和读取目标。
 
 ### 新建可保留的工作区
 

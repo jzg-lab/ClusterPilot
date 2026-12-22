@@ -2,10 +2,12 @@
 import * as T from "three";
 import {pixelRatio} from "./network.js";
 import {workshop} from "./models.js";
+import {deviceShelves} from "./deployment.js";
 import {mountMapping} from "./mapping.js";
-import {verb,describe} from "./view.js";
+import {verb,describe,el,button} from "./view.js";
 
 const point=(...args)=>new T.Vector3(...args);
+const tones=[0x408779,0x577fab,0x8975aa,0xb27b54,0x66864f,0x9a6275];
 const initial=()=>({angle:.59,tilt:.47,scale:1,x:0,y:0,front:false});
 
 export function groupsOf(scene){
@@ -67,8 +69,17 @@ function retire(root){
   root.clear();
 }
 
-function cable(a,b,lane){
+function cable(a,b,lane,deployed){
   const same=Math.abs(a.y-b.y)<.2;
+  if(deployed&&!same){
+    // Route alongside a column. A shared service branches to each device.
+    const side=Math.abs(a.x-b.x)<.05?(Math.abs(a.y-b.y)>5?-1:1):Math.sign(b.x-a.x);
+    const start=a.clone().add(point(.85*side,-.18,-.3));
+    const end=b.clone().add(point(.67*side,.88,-.28));
+    const bend=point((.74+.14*lane)*side,0,-.3);
+    return new T.CubicBezierCurve3(start,start.clone().lerp(end,.18).add(bend),
+      end.clone().lerp(start,.18).add(bend),end);
+  }
   const start=a.clone().add(point(0,.39,-.27)),end=b.clone().add(point(0,.41,-.27));
   if(a.equals(b)){
     return new T.CubicBezierCurve3(start,start.clone().add(point(2.4,1.1,-.2)),
@@ -98,13 +109,13 @@ export function createSpace(parent,tags,cb,onLost){
   const art=new T.Group();
   scene.add(new T.HemisphereLight(0xfffdf7,0xdac6b5,1.8),key,fill,art);
   const labels=[],targets=[],lines=[],bodies=[],caster=new T.Raycaster(),corners=[];
-  let mapping,source,pinch;
+  let mapping,source,pinch,reflow;
   const fingers=new Map();
   function fingerSpan(){
     const [a,b]=[...fingers.values()];
     return Math.hypot(a.x-b.x,a.y-b.y)||1;
   }
-  let pose=initial(),origin,drag,frame,selected,hovered,callback,disposed;
+  let pose=initial(),origin,drag,frame,selected,hovered,callback,disposed,inspecting;
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=null;draw()})};
 
   function label(css,text,p,priority,fn){
@@ -115,23 +126,39 @@ export function createSpace(parent,tags,cb,onLost){
     labels.push({e,p,priority});
     return e;
   }
-  function highlight(id){
-    if(id===hovered)return;
-    hovered=id;
+  function highlight(id,object=null){
+    if(id===hovered&&object===inspecting)return;
+    hovered=id;inspecting=object;
+    const map=callback?.hosts?.byNode,owners=map?.get(object);
+    if(map)for(const {e} of labels){
+      if(!e.dataset.object)continue;
+      const same=owners?.some(h=>map.get(Number(e.dataset.object))?.includes(h));
+      e.classList.toggle("same-device",!!same);
+      e.classList.toggle("dim-device",!!owners&&!same);
+    }
     for(const l of lines){
-      const on=l.id===id;
-      l.material.color.setHex(on?0xe85a09:l.color);
-      l.material.opacity=on?1:id!=null?.29:l.opacity;
+      const on=l.id===id,host=owners?.some(h=>h.id===l.host);
+      l.material.color.setHex(on?0xe85a09:host?0x317a70:l.color);
+      l.material.opacity=on||host?1:owners?.07:id!=null?Math.min(.23,l.opacity):l.opacity;
       l.label?.classList.toggle("hot",on);
     }
     schedule();
+  }
+  function mark(id){
+    cb.mark(id);
+    if(callback?.hosts&&(id!=null||inspecting!=null))highlight(null,id);
   }
   function build(state,options){
     callback={...options,query:!!state.query};
     mapping?.dispose();mapping=null;source=null;
     retire(art);labels.length=targets.length=lines.length=bodies.length=corners.length=0;tags.replaceChildren();
-    hovered=null;selected=state.selected.id;
+    hovered=inspecting=null;selected=state.selected.id;
     const ranks=arrange(options.groups,options.hidden),centers=new Map();
+    const hosts=options.hosts;
+    const compact=hosts&&parent.clientWidth<480;
+    reflow=hosts?()=>{if((parent.clientWidth<480)!==compact)build(state,options)}:null;
+    const tone=h=>tones[hosts.devices.indexOf(h)%tones.length];
+    canvas.dataset.aligned=String(!!hosts);
     const {shelf,model,baseplate}=workshop();
     const query=state.query,activeIds=new Set(query?.path?.docs.map(d=>d.fact.id));
     const bright=new Set(query?.path?.ids);
@@ -149,8 +176,7 @@ export function createSpace(parent,tags,cb,onLost){
         return [(i%cols-(n-1)/2)*3.23+.56*(row%2-.5),(row-(rows-1)/2)*3.16];
       });
     }
-    ranks.forEach((rank,r)=>{
-      const y=r*options.spacing*1.12;
+    function freeShelves(rank,r){
       const layouts=rank.map(g=>{
         const coords=slots(g.nodes.length,r);
         const xs=coords.map(p=>p[0]),zs=coords.map(p=>p[1]);
@@ -158,22 +184,36 @@ export function createSpace(parent,tags,cb,onLost){
         return {coords,w:x2-x1+3.2,d:z2-z1+2.95,cx:(x1+x2)*.5,cz:(z1+z2)*.5};
       });
       let offset=-(layouts.reduce((v,l)=>v+l.w,0)+.74*(rank.length-1))*.5;
-      rank.forEach((g,i)=>{
+      return rank.map((g,i)=>{
         const {coords,w,d,cx,cz}=layouts[i];
         const x0=offset+w*.5,z0=rank.length>1?(i%2?-.81:.81):cz;
         offset+=w+.74;
+        return {g,nodes:g.nodes,x:x0,z:z0,width:w,depth:d,coords:coords.map(([x,z])=>[x-cx,z-cz])};
+      });
+    }
+    const rows=hosts?deviceShelves(ranks,hosts):ranks.map(freeShelves);
+    const turn=compact?.49:hosts?.34:0,c=Math.cos(turn),s=Math.sin(turn);
+    const place=(x,y,z)=>point(x*c+z*s,y,z*c-x*s);
+    rows.forEach((row,r)=>{
+      const y=r*options.spacing*(compact?1.98:hosts?1.21:1.12);
+      const named=new Set();
+      row.sort((a,b)=>a.x-b.x);
+      row.forEach(({g,nodes,owners,x:x0,z:z0,width:w,depth:d,coords})=>{
         const plane=new T.Group();
-        plane.position.set(x0,y-.28,z0);
-        art.add(plane);shelf(plane,0,0,w,d);
-        for(const a of [-1,1])for(const b of [-1,1])include(x0+a*w/2,y-.46,z0+b*d/2);
-        if(options.labels){
-          const e=label("shelf",g.name,point(x0-w*.5+.3,y-.36,z0+d*.5),3);
+        plane.rotation.y=turn;
+        plane.position.copy(place(x0,y-.28,z0));
+        art.add(plane);shelf(plane,0,0,w,d,owners?.map(tone));
+        for(const a of [-1,1])for(const b of [-1,1])corners.push(place(x0+a*w/2,y-.46,z0+b*d/2));
+        if(options.labels&&!named.has(g)){
+          named.add(g);
+          const e=label("shelf",g.name,place(x0-w*.5+(hosts?-.65:.3),y-.36,z0+d*.5),3);
           e.dataset.level=g.id||"";
         }
-        g.nodes.forEach((node,j)=>{
-          const x=x0+coords[j][0]-cx,z=z0+coords[j][1]-cz;
+        nodes.forEach((node,j)=>{
+          const {x,z}=place(x0+coords[j][0],y,z0+coords[j][1]);
           const base=new T.Group();
           base.position.set(x,y,z);
+          base.rotation.y=turn*.65;
           const height=node.class.entity==="project"?1.6:1.1;
           bodies.push([point(x,y+height/2,z),point(x+.98,y+height/2,z),point(x,y+height,z)]);
           art.add(base);
@@ -187,13 +227,44 @@ export function createSpace(parent,tags,cb,onLost){
           centers.get(node.id).push(base.position.clone());
           if(options.labels||focus){
             const name=node.name+(state.scene.folded.includes(node.id)?"  +":"");
-            const tag=label("tag",name,point(x+.51,y-.32,z+.87),focus?0:1,()=>cb.pick(node));
+            const device=node.class.entity==="device";
+            const located=owners?.length&&!device;
+            const anchor=point(x+.51,y-(compact?.86:hosts?.49:.32),z+.87);
+            const pick=()=>cb.pick(node);
+            const tag=label("tag",located?"":name,anchor,focus?0:1,located?null:pick);
+            const target=located?button(name,null,pick,"resource-name"):tag;
+            if(located)tag.append(target);
             tag.setAttribute("aria-current",String(focus));
-            tag.setAttribute("aria-label","定位"+node.name);
+            target.setAttribute("aria-label","定位"+node.name);
             Object.assign(tag.dataset,{object:node.id,x,y,z,level:g.id||""});
+            if(owners?.length){
+              const location=el("span","host-names");
+              for(const h of owners){
+                const doc=hosts.evidence.get(node.id)?.get(h.id);
+                const text=doc?button(h.name,null,()=>cb.proof(doc)):el("span","");
+                if(doc){
+                  text.setAttribute("aria-label","核对连线 "+describe(state.nodes,doc.fact));
+                  text.title="查看依据 · "+describe(state.nodes,doc.fact);
+                  text.dataset.edge=doc.fact.id;
+                  text.onpointerenter=text.onfocus=()=>mark(h.id);
+                  text.onpointerleave=text.onblur=()=>mark(node.id);
+                }
+                text.style.setProperty("--host","#"+tone(h).toString(16).padStart(6,"0"));
+                location.append(text);
+              }
+              tag.dataset.hosts=owners.map(h=>h.id).join(",");
+              if(owners.length>1)tag.classList.add("shared");
+              if(owners.length>2)location.classList.add("many");
+              if(device){tag.classList.add("machine");tag.prepend(location)}
+              else{
+                const hint=verb("hosted_on")+" "+owners.map(h=>h.name).join("、");
+                tag.title=name+" · "+hint;target.setAttribute("aria-description",hint);
+                tag.append(location);
+              }
+            }
             tag.classList.toggle("linked",bright.has(node.id));
-            tag.onpointerenter=tag.onfocus=()=>cb.mark(node.id);
-            tag.onpointerleave=tag.onblur=()=>cb.mark(null);
+            tag.onpointerenter=target.onfocus=()=>mark(node.id);
+            tag.onpointerleave=tag.onfocusout=()=>mark(null);
           }
         });
       });
@@ -219,11 +290,13 @@ export function createSpace(parent,tags,cb,onLost){
       const lane=paired.get(key)||0;paired.set(key,lane+1);
       const active=priority(doc);
       if(options.only&&!active||lines.length>=options.limit)return;
-      const curve=cable(from,to,lane);
+      const deployed=hosts&&edge.kind==="hosted_on"&&hosts.byNode.get(edge.source)?.some(h=>h.id===edge.target);
+      const curve=cable(from,to,lane,deployed);
       const color=active?0xe96717:query?0x9d958b:0x708881;
-      const opacity=active?1:query?.51:.71;
+      const opacity=hosts?(deployed||options.only?1:active?.55:.13):active?1:query?.51:.71;
       const material=new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false});
-      const line=new T.Mesh(new T.TubeGeometry(curve,36,active?.036:.022,7,false),material);
+      const radius=hosts&&!deployed?(active?.022:.015):active?.036:.022;
+      const line=new T.Mesh(new T.TubeGeometry(curve,36,radius,7,false),material);
       line.renderOrder=active?3:2;
       const arrow=new T.Mesh(new T.ConeGeometry(active?.108:.087,active?.255:.218,12),material);
       const t=from.y===to.y?.57:from.y>to.y?.60:.53;
@@ -235,8 +308,8 @@ export function createSpace(parent,tags,cb,onLost){
       corners.push(...points.filter((_,i)=>i%6===0));
       const open=()=>cb.proof(doc);
       const tooltip=describe(state.nodes,edge);
-      const item={id:edge.id,open,points,color,opacity,material,tooltip};
-      if(options.labels&&(active||ranks.length<3||edge.count)){
+      const item={id:edge.id,open,points,color,opacity,material,tooltip,host:deployed?edge.target:null};
+      if(options.labels&&(!hosts||options.only&&!deployed||edge.count)&&(active||ranks.length<3||edge.count)){
         const name=edge.count?verb(edge.kind)+" × "+edge.count:verb(edge.kind);
         const e=label("verb"+(active?" active":""),name,curve.getPoint(t>.55?.405:.66),active?2:4,open);
         e.title=tooltip;e.dataset.edge=edge.id;
@@ -289,7 +362,8 @@ export function createSpace(parent,tags,cb,onLost){
     if(canvas.width!==Math.floor(w*dpi)||canvas.height!==Math.floor(h*dpi))renderer.setSize(w,h,false);
     if(!origin){renderer.clear();return}
     const {angle,tilt,scale}=pose;
-    const margin=w>=750?123:0;
+    const aligned=!!callback.hosts;
+    const margin=aligned?(w>=750?244:w>=670?192:0):w>=750?123:0;
     const side=!!mapping&&h<437&&w>445&&matchMedia("(min-width:781px) and (max-height:660px)").matches;
     const rail=side?174:0;
     const foot=mapping&&!side?(h>490?106:73):0;
@@ -318,7 +392,7 @@ export function createSpace(parent,tags,cb,onLost){
     camera.position.copy(origin).addScaledVector(back,distance);
     camera.lookAt(origin);
     camera.zoom=scale*fit;
-    const dx=pose.x+margin*.41-rail*.5-(x1+x2)*camera.zoom*.5;
+    const dx=pose.x+margin*(aligned?.5:.41)-rail*.5-(x1+x2)*camera.zoom*.5;
     const dy=pose.y-4-foot*.5+top*.5-(y1+y2)*camera.zoom*.5;
     camera.setViewOffset(w,h,-dx,-dy,w,h);
     camera.updateMatrixWorld();
@@ -339,25 +413,33 @@ export function createSpace(parent,tags,cb,onLost){
     if(w!==measuredWidth||h!==measuredHeight||labels.some(l=>!l.a)){
       // Read text extents once after a rebuild or resize, never per orbit step.
       for(const l of labels)l.e.hidden=false;
-      for(const l of labels){l.a=l.e.offsetWidth/2+3;l.b=l.e.offsetHeight/2+2}
+      for(const l of labels){l.a=l.e.offsetWidth/2+(aligned&&w<480?1:3);l.b=l.e.offsetHeight/2+2}
       measuredWidth=w;measuredHeight=h;
     }
     const taken=[];
+    const panel=document.getElementById("layers");
+    if(aligned&&!panel.hidden){
+      const rect=panel.getBoundingClientRect(),area=parent.getBoundingClientRect();
+      taken.push({x:rect.left-area.left+rect.width/2,y:rect.top-area.top+rect.height/2,
+        a:rect.width/2+2,b:rect.height/2+1});
+    }
     let verbs=0;
     for(const {e,p,priority,a,b,alternatives} of labels){
       const avoid=priority>=2;
       if(alternatives&&verbs>=6){e.hidden=true;continue}
       const viable=(r,x,y)=>Math.abs(x-r.x)>=r.a+a||Math.abs(y-r.y)>=r.b+b;
       const choices=avoid?[0]:[0,2*b+1,-2*b-1,4*b+2,-4*b-2];
+      const shifts=!avoid&&aligned&&w<520?[0,4,-4,8,-8,12,-12,16,-16]:[0];
       let found;
       for(const anchor of alternatives?[p,...alternatives]:[p]){
         const {x,y}=project(anchor);
         if(x < -a||x>w+a||y < -b||y>h+b)continue;
-        const cx=Math.max(a,Math.min(w-a,x)),cy=Math.max(b,Math.min(h-b,y));
-        for(const offset of choices){
+        const cy=Math.max(b,Math.min(h-b,y));
+        vertical:for(const offset of choices)for(const shift of shifts){
+          const cx=Math.max(a,Math.min(w-a,x+shift));
           if(cy+offset<b||cy+offset>h-b||!taken.every(r=>viable(r,cx,cy+offset)))continue;
           if(avoid&&!occupied.every(r=>viable(r,cx,cy+offset)))continue;
-          found={x:cx,y:cy+offset,a,b};break;
+          found={x:cx,y:cy+offset,a,b};break vertical;
         }
         if(found)break;
       }
@@ -419,7 +501,7 @@ export function createSpace(parent,tags,cb,onLost){
       canvas.style.cursor=target?"pointer":"grab";
       canvas.title=target?.tooltip||"";
       cb.light(target?.id??null);
-      cb.mark(target?.node??null);
+      mark(target?.node??null);
       return;
     }
     if(drag.id!==e.pointerId)return;
@@ -433,7 +515,7 @@ export function createSpace(parent,tags,cb,onLost){
       rotate(-dx*.008,dy*.006);
     }
   };
-  canvas.onpointerleave=()=>{cb.light(null);cb.mark(null)};
+  canvas.onpointerleave=()=>{cb.light(null);mark(null)};
   function end(e){
     fingers.delete(e.pointerId);if(fingers.size<2)pinch=null;
     if(drag?.id===e.pointerId)drag=null;
@@ -454,7 +536,7 @@ export function createSpace(parent,tags,cb,onLost){
     if(Object.hasOwn(keys,e.key)){e.preventDefault();keys[e.key]()}
   };
   canvas.addEventListener("webglcontextlost",onLost);
-  const size=new ResizeObserver(schedule);
+  const size=new ResizeObserver(()=>{if(!disposed&&parent.clientWidth)reflow?.();schedule()});
   size.observe(parent);
   return {build,zoom,reset,highlight,rotate:()=>rotate(Math.PI/4,0),pose:()=>({...pose}),set,
     front:()=>set({...initial(),...(!pose.front?{front:true,angle:0,tilt:.148}:{})}),
