@@ -30,7 +30,7 @@ function groupProjection(state){
     if(node.class.entity==="device"){add("hosts","设备",0,node);continue}
     const devices=new Set((q.analysis.index.forward.get(node.id)||[])
       .filter(d=>d.fact.kind==="hosted_on").map(d=>d.fact.target));
-    if(!devices.size)add("other",state.sample.pilot?"无直接位置登记":"无直接部署登记",2,node);
+    if(!devices.size)add("other",(state.sample.pilot||state.sample.published)?"无直接位置登记":"无直接部署登记",2,node);
     for(const id of devices)add("host-"+id,state.nodes.get(id).name,1,node);
   }
   return [...groups.values()].sort((a,b)=>a.depth-b.depth);
@@ -61,7 +61,7 @@ export function stage(cb){
     if(hosts){
       $("hint").textContent=align?"拖动旋转 · 悬停查看同机资源":"拖动旋转 · 滚轮缩放 · 点线查依据";
       $("legend").replaceChildren(el("span","key","直接关系"),
-        el("span","key muted",align?(current.sample.pilot?"所在设备":"部署关系"):"其他联系"));
+        el("span","key muted",align?((current.sample.pilot||current.sample.published)?"所在设备":"部署关系"):"其他联系"));
     }
     $("scope").querySelector(".cap")?.remove();
     $("scope").hidden=!capped&&!lens;
@@ -89,7 +89,7 @@ export function stage(cb){
     }
     if(current.query){
       const types=[["levels","按登记分层"],["distance","按相距跳数"]];
-      if(current.scene.view.facts.some(d=>d.fact.kind==="hosted_on"))types.push(["host",current.sample.pilot?"按所在设备":"按部署设备"]);
+      if(current.scene.view.facts.some(d=>d.fact.kind==="hosted_on"))types.push(["host",(current.sample.pilot||current.sample.published)?"按所在设备":"按部署设备"]);
       const select=options("投影分组",types,current.query.grouping||"levels",grouping=>{
         current.query.grouping=grouping;
         hidden.clear();
@@ -294,7 +294,7 @@ export function stage(cb){
     $("network").hidden=!graph;
     $("layers").hidden=!space||!groups.length;
     $("depth").hidden=!!q||!!s.atlas||!!s.discovery;
-    $("organize").hidden=!!q||mode==="concept"||!!s.discovery;
+    $("organize").hidden=!!s.sample.published||!!q||mode==="concept"||!!s.discovery;
     const toggle=$("discover"),caption=s.discovery?"已存概念":"发现共性";
     toggle.hidden=mode!=="concept"&&!s.discovery;
     toggle.replaceChildren(icon(s.discovery?"Network":"GitMerge"),caption);

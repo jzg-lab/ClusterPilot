@@ -17,6 +17,7 @@ import (
 var loginFiles embed.FS
 
 type gateway struct {
+	cognition       cognitionReader
 	roster          *rosterControl
 	network         *network
 	sessions        *sessions
@@ -28,7 +29,8 @@ type gateway struct {
 
 func newGateway(backend, secret string) *gateway {
 	return &gateway{
-		sessions: newSessions(), backend: backend, secret: secret,
+		cognition: cognitionReader{binary: "/opt/clusterpilot-web/clusterpilot-cognition", directory: "/var/lib/clusterpilot-web/cognition-20261222-v1"},
+		sessions:  newSessions(), backend: backend, secret: secret,
 		client: &http.Client{
 			Transport:     &http.Transport{MaxConnsPerHost: 24, IdleConnTimeout: 30 * time.Second},
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -39,6 +41,7 @@ func newGateway(backend, secret string) *gateway {
 }
 
 var appFiles = map[string]string{
+	"/static/cognition.js": "static/cognition.js", "/static/cognition.css": "static/cognition.css",
 	"/": "index.html", "/style.css": "style.css", "/static/app.js": "static/app.js", "/static/scene.js": "static/scene.js",
 }
 
@@ -114,6 +117,11 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
+		if path == "/" && r.URL.Query().Get("view") == "cognition" {
+			h.Set("Content-Security-Policy", h.Get("Content-Security-Policy")+"; worker-src blob:")
+			file(w, g.assets, "cognition.html")
+			return
+		}
 		name, found := appFiles[path]
 		if !found {
 			http.NotFound(w, r)
@@ -141,6 +149,10 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if path == statusPath || path == editPath || path == previewPath || path == reviewPath || publisherPath(path) || rosterPath(path) {
 		g.serveNetwork(w, r, login)
+		return
+	}
+	if path == "/api/cognition" {
+		g.serveCognition(w, r, login)
 		return
 	}
 	if !appAction(path) {

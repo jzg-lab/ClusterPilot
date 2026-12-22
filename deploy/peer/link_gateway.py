@@ -3,6 +3,8 @@
 Use prepare with exactly the four registered report verification keys on stdin.
 The web11 globe update supplies only the four existing web assets and
 release checks. It reuses the verified gateway binary, service and catalog.
+The owner cognition release also installs a gateway and a stdio graph reader.
+Its reviewed projection stays in a versioned private state directory.
 """
 import argparse
 import base64
@@ -58,6 +60,14 @@ if GLOBE:
     STAGE = RELEASES / "20261214-r11-globe1"
     WEB = RELEASES / "20261214-web11-globe1"
     TIMER = "clusterpilot-protect-web11-globe1"
+COGNITION = Path(__file__).resolve().parent == RELEASES / "20261222-r13-cognition1"
+if COGNITION:
+    UPGRADE = GLOBE = True
+    PREVIOUS = RELEASES / "20261214-web11-globe1"
+    STAGE = RELEASES / "20261222-r13-cognition1"
+    WEB = RELEASES / "20261222-web13-cognition1"
+    TIMER = "clusterpilot-protect-web13-cognition1"
+    GRAPH = POLICY.parent / "cognition-20261222-v1"
 CATALOG = Path("/etc/clusterpilot/exit/catalog.json")
 PROJECTION = Path("/etc/systemd/system/clusterpilot-publication.service")
 PUBLISHERS = POLICY.with_name("publishers.json")
@@ -228,12 +238,15 @@ def change_catalog(reverse=False):
 
 def prepare():
     if GLOBE:
-        run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / "20261214-r11")
+        run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / ("20261214-r11-globe1" if COGNITION else "20261214-r11"))
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)
         check_status()
         assets = STAGE / "public"
         expected = {"index.html", "style.css", "static", "static/app.js", "static/scene.js"}
+        if COGNITION:
+            expected.update({"cognition.html", "static/cognition.css", "static/cognition.js"})
+            check(not os.path.lexists(GRAPH), "project projection exists")
         check(not assets.is_symlink() and {str(p.relative_to(assets)) for p in assets.rglob("*")} == expected,
               "unexpected web assets")
         for rel in expected:
@@ -262,9 +275,22 @@ def prepare():
     WEB.mkdir(mode=0o755)
     shutil.copytree((STAGE if GLOBE else PREVIOUS) / "public", WEB / "public")
     shutil.copy(PREVIOUS / SERVICE, WEB)
-    shutil.copy((PREVIOUS if GLOBE else STAGE) / "clusterpilot-web", WEB)
+    shutil.copy((PREVIOUS if GLOBE and not COGNITION else STAGE) / "clusterpilot-web", WEB)
     files = ["clusterpilot-web", SERVICE] + sorted(str(v.relative_to(WEB))
                                                    for v in (WEB / "public").rglob("*") if v.is_file())
+    if COGNITION:
+        shutil.copy(STAGE / "clusterpilot-cognition", WEB)
+        files.append("clusterpilot-cognition")
+        identity = POLICY.stat()
+        check(identity.st_uid != 0 and identity.st_uid == identity.st_gid, "unexpected web identity")
+        GRAPH.mkdir(mode=0o700)
+        with (GRAPH / "project.json").open("xb") as out:
+            out.write((STAGE / "project.json").read_bytes())
+            out.flush()
+            os.fchmod(out.fileno(), 0o400)
+            os.fchown(out.fileno(), identity.st_uid, identity.st_gid)
+            os.fsync(out.fileno())
+        os.chown(GRAPH, identity.st_uid, identity.st_gid)
     with (WEB / "SHA256SUMS").open("xb") as f:
         subprocess.run(["sha256sum", *files], cwd=WEB, stdout=f, check=True)
     if PUBLICATION:
@@ -312,7 +338,14 @@ def main(action):
     run("diff", "-qr", WEB / "public", (STAGE if GLOBE else PREVIOUS) / "public")
     run("cmp", PREVIOUS / SERVICE, WEB / SERVICE)
     run("cmp", WEB / SERVICE, Path("/etc/systemd/system") / SERVICE)
-    run("cmp", (PREVIOUS if GLOBE else STAGE) / "clusterpilot-web", WEB / "clusterpilot-web")
+    run("cmp", (PREVIOUS if GLOBE and not COGNITION else STAGE) / "clusterpilot-web", WEB / "clusterpilot-web")
+    if COGNITION:
+        run("cmp", STAGE / "clusterpilot-cognition", WEB / "clusterpilot-cognition")
+        path = GRAPH / "project.json"
+        check(not GRAPH.is_symlink() and GRAPH.is_dir() and not path.is_symlink() and path.is_file()
+              and path.stat().st_nlink == 1 and path.stat().st_uid == GRAPH.stat().st_uid == POLICY.stat().st_uid
+              and not (GRAPH.stat().st_mode | path.stat().st_mode) & 0o077, "unexpected projection")
+        run("cmp", STAGE / "project.json", path)
     if action == "activate":
         run("systemd-run", "--quiet", "--collect", "--on-active=12m", "--timer-property=AccuracySec=1s",
             "--unit=" + TIMER, "/usr/bin/python3", "-B", str(STAGE / "link_gateway.py"), "rollback")

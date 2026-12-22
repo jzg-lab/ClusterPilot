@@ -151,12 +151,12 @@ async function load(req={},opts={}){
     if(turn!==serial)return;
     const {at}=sample;
     $("tasks-button").hidden=!sample.pilot;
-    if(sample.pilot){
+    if(sample.pilot||sample.published){
       verbs.set("hosted_on",["位于","承载"]);
       verbs.set("builds",sample.relay_builds===true?["登记为构建方","登记的构建方"]:
         ["构建职责待核实","构建职责待核实"]);
     }
-    document.querySelector(".source span").textContent=sample.local_checkout?"本机真实项目":sample.pilot?"本机隔离项目":sample.demo?"本机模拟数据":"本机工作区";
+    document.querySelector(".source span").textContent=sample.published?"项目快照 · 只读":sample.local_checkout?"本机真实项目":sample.pilot?"本机隔离项目":sample.demo?"本机模拟数据":"本机工作区";
     const params=opts.start?new URLSearchParams(location.search):null;
     if(params&&sample.pilot&&!params.has("view")){
       showTasks();return true;
@@ -171,11 +171,11 @@ async function load(req={},opts={}){
       return;
     }
     if(params){
-      const view=params.get("view"),layout=params.get("layout");
+      const view=params.get(sample.published?"mode":"view"),layout=params.get("layout");
       const example=sample.demo&&sample.info.examples.find(e=>e.kind===params.get("example"));
       if(view==="patterns")req={mode:"patterns"};
       else if(example)req={spec:example,id:example.root,layout:layout==="flow"?"flow":"space"};
-      else if(sample.demo&&view==="concept")req={mode:"concept"};
+      else if((sample.demo||sample.published)&&view==="concept")req={mode:"concept"};
       else if(sample.demo&&view==="studio")req={mode:"space",id:sample.info.studio,depth:2};
       else if(view==="atlas")req={mode:"atlas",id:sample.demo?sample.info.studio:sample.focus,
         settings:{cloud:{spatial:layout==="layers"||layout==="sphere",unfold:layout==="layers"?1:0}}};

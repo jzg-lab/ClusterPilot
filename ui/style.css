@@ -41,8 +41,8 @@ nav{gap:15px;margin-left:auto}
 .switch{padding:4px;gap:2px;border:1px solid var(--line);border-radius:22px;background:var(--panel)}
 .switch button{border:0;border-radius:20px;color:var(--muted);background:none;padding:7px 15px;font-size:13px}
 .switch [aria-pressed=true]{background:#fff0e1;color:var(--accent)}
-.globe-link{color:var(--accent);display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 11px;white-space:nowrap;text-decoration:none;font-size:13px;border-radius:20px}
-.globe-link:hover{background:#fff1e4;color:#933d0a}
+.graph-link,.globe-link{color:var(--accent);display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 11px;white-space:nowrap;text-decoration:none;font-size:13px;border-radius:20px}
+.graph-link:hover,.globe-link:hover{background:#fff1e4;color:#933d0a}
 .web-start>*{display:none!important}
 .web-start::before{content:"正在打开 ClusterPilot…"}
 .web-start::before,.globe-loading{min-height:100dvh;display:grid;place-content:center;gap:18px;text-align:center;color:#6f6056;background:#faf6f2;font-size:14px}
@@ -252,7 +252,7 @@ dialog fieldset{padding:0;border:0}
 @media(max-width:640px){
   .nav:has(.globe-link){gap:3px}
   .nav:has(.globe-link) .brand{font-size:0;gap:0}
-  .globe-link{font-size:12px;padding-inline:4px}
+  .graph-link,.globe-link{font-size:12px;padding-inline:4px}
   .device .caption{padding:3px 6px}
 }
 @media(max-width:360px){.nav:has(.globe-link) .brand{display:none}}
@@ -264,4 +264,8 @@ dialog fieldset{padding:0;border:0}
   dialog[open],dialog section:not([hidden]),.inspect.open {animation:open-panel .25s ease-out}
   .track>div {transition:width .26s}
   @keyframes open-panel {from{opacity:.22;transform:translateY(9px)}}
+}
+@media(max-width:460px){
+  .nav:has(.graph-link) .brand{display:none}
+  .nav:has(.graph-link) .globe-link{padding-inline:1px}
 }

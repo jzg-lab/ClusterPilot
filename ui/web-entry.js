@@ -28,5 +28,12 @@ if (!["devices", "chat", "model"].includes(view)) {
   globe.textContent = "地球预览";
   globe.title = "打开地球预览（模拟数据）";
   document.querySelector(".nav .brand").after(globe);
+  if(document.body.hasAttribute("data-cognition")){
+    const graph = document.createElement("a");
+    graph.className = "graph-link";
+    graph.href = "/?view=cognition";
+    graph.textContent = "认知网络";
+    globe.after(graph);
+  }
   await import("./app.js");
 }

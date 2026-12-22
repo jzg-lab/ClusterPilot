@@ -57,6 +57,33 @@ def handoff():
     return ticket
 
 
+def check_cognition(request):
+    assets = ROOT / "ui/web-dist"
+    for path, name in [("/?view=cognition", "cognition.html"), ("/static/cognition.js", "static/cognition.js"),
+                       ("/static/cognition.css", "static/cognition.css")]:
+        check(request(path, 200) == (assets / name).read_bytes(), "protected asset mismatch " + name)
+
+    def rpc(body):
+        return json.loads(request("/api/cognition", 200, body))
+
+    sample = rpc("workspace")
+    check(sample.get("published") and sample["focus"] == 1 and not sample["demo"], "wrong workspace")
+    at = sample["at"]
+    counts = []
+    for depth in (1, 4):
+        scene = rpc({"project": {"focus": {"at": at, "id": 1}, "depth": depth, "folded": [],
+                                  "budget": {"scans": 2048, "output": 256}}})["scene"]
+        nodes = {n["name"] for n in scene["view"]["nodes"]}
+        check(not scene["view"]["truncated"] and "认知引擎" in nodes, "partial project")
+        check(("SQLite" in nodes) == (depth == 4), "expected an indirect dependency")
+        counts.append(len(nodes))
+    check(counts == [5, 10] and len(scene["levels"]) == 4, "unexpected project projection")
+    check(rpc({"read": {"op": "search", "term": "Rust 认知内核", "limit": 5}})["answer"]["nodes"][0]["name"]
+          == "认知引擎", "alias search failed")
+    check(rpc("workspace")["at"] == at, "unstable workspace")
+    print("verified protected graph assets, alias lookup, direct and indirect views", counts, "layers", len(scene["levels"]))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -64,12 +91,15 @@ def main():
         action="store_true",
         help="verify the one-use Mac handoff and sign out",
     )
+    parser.add_argument("--cognition", action="store_true", help="also verify the protected read-only project graph")
     parser.add_argument("--project", action="store_true", help="compare the Mac project with local Git HEAD")
     parser.add_argument("--frontend", action="store_true", help="verify authenticated pages and assets without querying managed nodes")
     parser.add_argument("--continuity", action="store_true", help="check read windows and project history")
     parser.add_argument("--window-version", type=int, default=3, choices=(2, 3),
                         help="expected policy version on C (use 2 for the archived r4 deployment)")
     args = parser.parse_args()
+    if args.cognition and not args.frontend:
+        parser.error("--cognition requires --frontend")
     if args.frontend and (args.project or args.continuity):
         parser.error("--frontend cannot be combined with node checks")
     if args.continuity:
@@ -136,6 +166,10 @@ def main():
                 f"{path} differs from local build",
             )
         request("/api/inventory", 401, {})
+        if args.cognition:
+            check(request("/?view=cognition", 200) == login, "expected login before project access")
+            request("/static/cognition.js", 404)
+            request("/api/cognition", 401, "workspace")
         if args.project:
             request("/api/projects", 401, {})
             request("/api/revision", 401, {})
@@ -174,6 +208,8 @@ def main():
             check(request("/?view=devices", 200) == (ROOT / "ui/web-dist/index.html").read_bytes(),
                   "device management entry mismatch")
             print("verified globe and device entry, four protected assets match")
+            if args.cognition:
+                check_cognition(request)
             return
         inventory = json.loads(request("/api/inventory", 200, {}))
         check(
@@ -229,6 +265,8 @@ def main():
         try:
             if session:
                 request("/logout", 204, {})
+                if args.cognition:
+                    request("/api/cognition", 401, "workspace")
                 session.clear()
                 request("/auth/access", 401, {})
                 request("/api/inventory", 401, {})

@@ -151,7 +151,7 @@ export function inspector(state,tab,cb){
     }else if(selected.class==="concept"&&definitions(state).length){
       buttons.push(button("筛选实例","SlidersHorizontal",()=>filterForm(state,cb.run)));
     }else if(selected.class.entity==="project"){
-      buttons.push(button(state.sample.pilot?"查看依赖":"查看部署","Server",()=>cb.run({kind:"dependencies",root:selected.id})));
+      buttons.push(button((state.sample.pilot||state.sample.published)?"查看依赖":"查看部署","Server",()=>cb.run({kind:"dependencies",root:selected.id})));
     }else if(state.sample.pilot&&selected.class.entity==="replica"){
       buttons.push(button("选中这份副本","GitBranch",()=>cb.taskFor(selected.id)));
     }
@@ -161,7 +161,7 @@ export function inspector(state,tab,cb){
   if(buttons.length)head.push(actions(...buttons));
   $("identity").replaceChildren(...head);
   for(const item of $("tabs").children){
-    item.hidden=item.dataset.tab==="results"&&!query;
+    item.hidden=(item.dataset.tab==="results"&&!query)||(item.dataset.tab==="history"&&!!state.sample.published);
     item.setAttribute("aria-pressed",String(item.dataset.tab===tab));
   }
   const content=tab==="results"?results(state,cb):tab==="links"?links(state,cb):

@@ -55,6 +55,26 @@ async function checkGlobe(page, label) {
   assert.equal(await link.getAttribute("href"),"/");
   await page.locator("#projects-open:enabled").waitFor();
   await capture(page,label+"-dashboard");
+  if(process.env.CP_COGNITION_BROWSER==="1"){
+    await page.locator(".graph-link").click();
+    await page.locator("#identity h1").filter({hasText:"ClusterPilot"}).waitFor();
+    assert.equal(await page.locator("#range").innerText(),"局部 · 10 个对象");
+    assert.equal(await page.locator("#organize:visible,#tasks-button:visible,#lab-button:visible,[data-tab=history]:visible").count(),0);
+    await capture(page,label+"-cognition");
+    await page.locator('[data-mode="atlas"]').click();
+    await page.locator("#network canvas").waitFor();
+    await page.locator('[data-mode="list"]').click();
+    await page.locator("#listing").waitFor();
+    assert.match(await page.locator("#listing").innerText(),/认知引擎/);
+    await page.locator('[data-mode="concept"]').click();
+    await page.locator("#discover").click();
+    await page.locator("#patterns").waitFor();
+    await page.locator('[data-mode="projection"]').click();
+    await page.locator('[data-tab="results"]').waitFor();
+    await page.locator("a.brand").click();
+    await page.locator("#projects-open:enabled").waitFor();
+    console.log("Protected project, atlas, catalog, patterns, query and return passed",label);
+  }
   page.on("request",observe);
   await link.click();
   await page.locator("#viewport canvas[data-ready=true]").waitFor();

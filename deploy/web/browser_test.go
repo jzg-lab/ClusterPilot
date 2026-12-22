@@ -51,6 +51,15 @@ func TestBrowserLogin(t *testing.T) {
 	start := func() error {
 		g := newGateway(backend.URL, "local-test")
 		g.assets = os.DirFS("../../ui/web-dist")
+		if os.Getenv("CP_COGNITION_BROWSER") == "1" {
+			binary, err := filepath.Abs("../../node-rs/target/debug/clusterpilot-cognition")
+			if err != nil {
+				return err
+			}
+			g.cognition.binary = binary
+			g.cognition.directory = "../../docs/experiments/self-project/online"
+			t.Cleanup(g.cognition.stop)
+		}
 		if err := g.sessions.openState(state); err != nil {
 			return err
 		}

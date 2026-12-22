@@ -114,11 +114,17 @@ const errors=new Map(Object.entries({
 export async function rpc(message){
   let res;
   const headers={"Content-Type":"application/json"};
-  if(/^#[a-f0-9]{32}$/.test(location.hash))headers["X-Workspace-Key"]=location.hash.slice(1);
+  const published=document.body.hasAttribute("data-published");
+  if(!published&&/^#[a-f0-9]{32}$/.test(location.hash))headers["X-Workspace-Key"]=location.hash.slice(1);
   try{
-    res=await fetch("/rpc",{method:"POST",headers,redirect:"error",referrerPolicy:"no-referrer",
+    res=await fetch(published?"/api/cognition":"/rpc",{method:"POST",headers,redirect:"error",referrerPolicy:"no-referrer",
       body:JSON.stringify(message),signal:AbortSignal.timeout(message?.assistant?105000:10000)});
   }catch{throw failure("offline","连接中断，请先同步内核并核对结果。")}
+  if(published&&res.status===401){
+    location.reload();
+    throw failure("denied","登录已到期，请重新登录。");
+  }
+  if(published&&!res.ok)throw failure("offline","暂时无法访问认知网络，请重新同步。");
   if(res.status===403)throw failure("denied","请使用启动终端本次提供的本机链接。");
   if(!res.ok)throw failure("offline","本机内核不可用，请检查服务。");
   const reply=await res.json();

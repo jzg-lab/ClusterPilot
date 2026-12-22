@@ -24,6 +24,8 @@ p,small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 header,.brand,nav,.source,#bar,.tools,#question,#controls,.transform,#tabs,.head,footer,.actions,.node-title,.owner,.kicker,.between,.pager,.relation,#legend,.key,.switch,#layouts{display:flex;align-items:center}
 header{height:76px;padding:0 26px;display:grid;grid-template-columns:1fr auto 1fr;gap:14px}
 .brand{font-size:21px;font-weight:650;gap:10px;letter-spacing:-.85px}
+a.brand{color:inherit;text-decoration:none;justify-self:start}
+a.brand:hover{color:var(--accent)}
 .brand svg{height:34px;width:34px}
 nav,.transform,.switch,#question,#layers{background:#fffdfaf0;box-shadow:var(--shadow);border:var(--line)}
 nav,.switch,#question{border-radius:100px;padding:4px;gap:2px}

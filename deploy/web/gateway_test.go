@@ -86,7 +86,7 @@ func TestOwner(t *testing.T) {
 	}))
 	defer backend.Close()
 	g := newGateway(backend.URL, "local-only")
-	g.assets = fstest.MapFS{"index.html": {Data: []byte("private app")}}
+	g.assets = fstest.MapFS{"index.html": {Data: []byte("private app")}, "cognition.html": {Data: []byte("private graph")}}
 	call := func(method, path, body, cookie, source string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, origin+path, strings.NewReader(body))
@@ -109,6 +109,11 @@ func TestOwner(t *testing.T) {
 		t.Fatal("wrong public page")
 	}
 	call("GET", "/static/app.js", "", "", origin, 404)
+	call("GET", "/static/cognition.js", "", "", origin, 404)
+	call("POST", "/api/cognition", `"workspace"`, "", origin, 401)
+	if strings.Contains(call("GET", "/?view=cognition", "", "", origin, 200).Body.String(), "private graph") {
+		t.Fatal("public graph")
+	}
 	for _, p := range []string{"inventory", "nodes", "names", "candidates", "hostname", "resources", "chat", "chat/send", "status", "test", "save"} {
 		call("POST", "/api/"+p, "{}", "", origin, 401)
 	}
@@ -130,12 +135,19 @@ func TestOwner(t *testing.T) {
 	if call("GET", "/", "", id, origin, 200).Body.String() != "private app" {
 		t.Fatal("missing protected page")
 	}
+	if call("GET", "/?view=cognition", "", id, origin, 200).Body.String() != "private graph" {
+		t.Fatal("missing protected graph")
+	}
+	call("POST", "/api/cognition", `"workspace"`, id, "https://other.invalid", 403)
+	call("POST", "/api/cognition", "{}\n{}", id, origin, 400)
+	call("GET", "/project.json", "", id, origin, 404)
 	call("POST", "/api/inventory", "{}", id, "https://other.invalid", 403)
 	call("POST", "/api/inventory?bad=yes", "{}", id, origin, 403)
 	call("POST", "/api/test", strings.Repeat("x", 16385), id, origin, 400)
 	call("POST", "/other", "{}", id, origin, 404)
 	call("POST", "/api/inventory", "{}", id, origin, 200)
 	call("POST", "/logout", "{}", id, origin, 204)
+	call("POST", "/api/cognition", `"workspace"`, id, origin, 401)
 	call("POST", "/api/inventory", "{}", id, origin, 401)
 	if count.Load() != 1 {
 		t.Fatal("unexpected upstream calls")

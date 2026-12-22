@@ -30,7 +30,9 @@ if(process.argv.includes("--preview")||inputFile){
   if(web){
     await mkdir(dest,{recursive:true});
     await copyFile("style.css",dest+"style.css");
-    await writeFile(dest+"index.html",index.replace("<body>",'<body class="web-start">'));
+    const cognition=process.argv.includes("--cognition");
+    if(cognition)await import("./cognition/build.mjs");
+    await writeFile(dest+"index.html",index.replace("<body>",cognition?'<body class="web-start" data-cognition>':'<body class="web-start">'));
   }
   await build({...common,banner,entryPoints:[web?"web-entry.js":"app.js"],outfile:dest+"static/app.js",
     define:{__PREVIEW__:"false",__DOMAIN__:String(web)},external:["./scene.js"]});
