@@ -500,7 +500,7 @@ button.danger{color:#ac3313}
 #network{position:absolute;inset:0;overflow:hidden}
 #network canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-4px}
 #network:has(.unfold:not([hidden])) canvas{height:calc(100% - 68px)}
-.unfold{width:min(90%,520px);margin:0 auto;color:var(--muted)}
+.unfold{width:min(90%,520px);margin:0 auto;color:var(--muted);--jade:var(--accent)}
 .unfold input{
   display:block;appearance:none;width:100%;height:32px;margin:0;padding:0;
   background:none;border:0;cursor:ew-resize;accent-color:var(--jade);touch-action:pan-y;
@@ -511,7 +511,7 @@ button.danger{color:#ac3313}
 }
 .unfold input::-webkit-slider-thumb{
   appearance:none;width:18px;height:18px;border-radius:50%;border:3px solid var(--panel);margin-top:-7px;
-  background:var(--jade);box-shadow:0 2px 6px #1d372a33,0 0 0 1px #38665f4f;
+  background:var(--jade);box-shadow:0 2px 6px #68331233,0 0 0 1px #a761344f;
 }
 .unfold-steps{position:relative;height:32px;margin-inline:9px}
 .unfold-steps:before{content:"";position:absolute;left:40%;top:-19px;margin-left:-3px;
@@ -539,6 +539,7 @@ button.danger{color:#ac3313}
 #dimensions{padding:3px}
 #dimensions button{font-size:12px;padding:5px 11px;min-height:29px;border-radius:99px}
 #dimensions button[aria-pressed=true],#focus-lines[aria-pressed=true]{background:#3b6561;color:#fffdfa}
+#map:has(.unfold:not([hidden])) #spatial[aria-pressed=true]{background:var(--accent)}
 .dot-key{display:inline-flex;gap:6px;align-items:center}
 .dot-key:before{content:"";width:9px;height:9px;background:#557d7b;border-radius:50%;display:inline-block;box-shadow:-9px 1px 0 -2px #78918b;margin-left:8px}
 #hint,#legend{font-variant-numeric:tabular-nums}

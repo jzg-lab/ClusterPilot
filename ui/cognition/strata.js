@@ -33,7 +33,7 @@ export function registeredLevels(page,positions){
 }
 
 const {PI,min,max,abs,hypot,sin,cos,acos,atan2}=Math;
-const ink="#64707c";
+const ink="#ba703c";
 function stroke(ctx,alpha,width=1,dashed=false,color=ink){
   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.globalAlpha=alpha;
   if(dashed)ctx.setLineDash([3,5]);
@@ -93,7 +93,7 @@ function caption(ctx,plate,w,h,index,total,section,cam,rects){
   }
   ctx.beginPath();ctx.roundRect(x,y,width,height,6);
   ctx.fillStyle="#fffdfaee";ctx.fill();
-  ctx.fillStyle="#394652";ctx.textBaseline="middle";ctx.textAlign="center";
+  ctx.fillStyle="#603f2c";ctx.textBaseline="middle";ctx.textAlign="center";
   ctx.fillText(text,x+width/2,mid+.5);
   rects.push({x,y,w:width,h:height});
 }
@@ -110,10 +110,10 @@ export function drawLayers(ctx,stack,w,h,zoom,rects){
       shell(ctx,cam,r);
       if(outer){
         // A grazing reflection on the retained surface only. Leave the
-        // centre clear, with a broader cool rim opposite the light.
+        // centre pale, with a broader apricot rim opposite the light.
         const rim=ctx.createRadialGradient(ox-r*.25,oy-r*.36,r*.29,ox,oy,r);
-        for(const [at,color] of [[0,"#f5f6f774"],[.53,"#e1e4e7a8"],[.85,"#bfc7cfad"],
-          [.966,"#949fa994"],[.994,"#c4ccd570"],[1,"#ffffffcc"]])rim.addColorStop(at,color);
+        for(const [at,color] of [[0,"#fff9ee91"],[.53,"#ffe3c3a6"],[.85,"#ffbf82ac"],
+          [.966,"#ed9551a1"],[.994,"#ffd2a494"],[1,"#ffffffcc"]])rim.addColorStop(at,color);
         const light=ctx.createRadialGradient(ox+r*.22,oy+r*.33,r*.27,ox,oy,r);
         for(const [at,color] of [[0,"#ffffff00"],[.63,"#ffffff00"],[.86,"#ffffff84"],
           [.94,"#fffffff2"],[.99,"#ffffff24"],[1,"#ffffff00"]])light.addColorStop(at,color);

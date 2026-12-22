@@ -68,14 +68,14 @@ if COGNITION:
     WEB = RELEASES / "20261222-web13-cognition1"
     TIMER = "clusterpilot-protect-web13-cognition1"
     GRAPH = POLICY.parent / "cognition-20261222-v1"
-DEVICES = Path(__file__).resolve().parent == RELEASES / "20261222-r14-devices"
+DEVICES = Path(__file__).resolve().parent == RELEASES / "20261222-r15-apricot"
 if DEVICES:
     UPGRADE = GLOBE = COGNITION = True
     PREVIOUS = RELEASES / "20261222-web13-cognition1"
-    STAGE = RELEASES / "20261222-r14-devices"
-    WEB = RELEASES / "20261222-web14-devices"
-    TIMER = "clusterpilot-protect-web14-devices"
-    GRAPH = POLICY.parent / "cognition-20261222-v2"
+    STAGE = RELEASES / "20261222-r15-apricot"
+    WEB = RELEASES / "20261222-web15-apricot"
+    TIMER = "clusterpilot-protect-web15-apricot"
+    GRAPH = POLICY.parent / "cognition-20261222-v3"
 CATALOG = Path("/etc/clusterpilot/exit/catalog.json")
 PROJECTION = Path("/etc/systemd/system/clusterpilot-publication.service")
 PUBLISHERS = POLICY.with_name("publishers.json")

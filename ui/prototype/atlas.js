@@ -77,34 +77,34 @@ export function makeAtlas(canvas, data) {
     return [(a * ca - c * sa) * r, (st * h - ct * b) * r, h * ct + st * b];
   };
   function ground(surface, light) {
-    glow(1, 539, 326, 30, "#38414a31", "#47525e22", "#78818c07", "#929aa300");
-    glow(0, 538, 172, 13, "#36414c1f", "#70809000");
+    glow(1, 539, 326, 30, "#582d1534", "#8a603022", "#93704e07", "#66462900");
+    glow(0, 538, 172, 13, "#5533241f", "#8e624300");
     const aura = C.createRadialGradient(0, 0, 488, 0, 0, 525);
-    aura.addColorStop(0, "#c7cdd435");
-    aura.addColorStop(0.5, "#c1c7ce10");
-    aura.addColorStop(1, "#bdc4ca00");
+    aura.addColorStop(0, "#f7b36a39");
+    aura.addColorStop(0.5, "#ffb15110");
+    aura.addColorStop(1, "#ff993300");
     dot(0, 0, 525, aura);
 
     C.save();
     C.beginPath();
     C.arc(0, 0, R, 0, TAU);
     C.clip();
-    dot(0, 0, R + 4, "#e1e4e8");
+    dot(0, 0, R + 4, "#ede0d5");
     C.imageSmoothingQuality = "high";
     C.drawImage(surface, -R, -R, 2 * R, 2 * R);
-    glow(445, -100, 339, 353, "#ffffff27", "#ffffff12", "#ffffff00");
-    glow(280, 199, 294, 220, "#79859317", "#858e980a", "#aab2bb00");
+    glow(445, -100, 339, 353, "#ffab5a44", "#ffbb761c", "#ffd79500");
+    glow(280, 199, 294, 220, "#91e5e630", "#66e8f116", "#a5f6ed00");
     if (light === "dusk") {
-      dot(0, 0, R, linear(-320, -360, 380, 420, "#e1e4e91e", "#6e77833d", "#3e47538a"));
-      glow(-336, -340, 403, 348, "#ffffff4a", "#ffffff00");
+      dot(0, 0, R, linear(-320, -360, 380, 420, "#ffc4821e", "#b379593d", "#544b658a"));
+      glow(-336, -340, 403, 348, "#ffdb9f66", "#ffd39000");
     } else if (light === "day") {
-      dot(0, 0, R, linear(-300, -300, 400, 450, "#ffffff25", "#ffffff46"));
+      dot(0, 0, R, linear(-300, -300, 400, 450, "#fffdea14", "#b2e7ff36"));
     }
     let rim = C.createRadialGradient(0, 0, R * 0.8, 0, 0, R);
-    rim.addColorStop(0, "#ffffff00");
-    rim.addColorStop(0.63, "#ffffff1d");
-    rim.addColorStop(0.94, "#ffffff70");
-    rim.addColorStop(1, "#fffffff1");
+    rim.addColorStop(0, "#fff9f000");
+    rim.addColorStop(0.63, "#fffdf72c");
+    rim.addColorStop(0.94, "#ffefd285");
+    rim.addColorStop(1, "#fff9e7ec");
     dot(0, 0, R, rim);
     C.restore();
     ring(
@@ -112,7 +112,7 @@ export function makeAtlas(canvas, data) {
       0,
       R - 0.65,
       R - 0.65,
-      linear(-340, -380, 467, 75, "#ffffff", "#d1d6da80", "#ffffff", "#b5bec682", "#f6f7f8"),
+      linear(-340, -380, 467, 75, "#ffffff", "#ffcc905e", "#ffffff", "#ffad647a", "#fff8dc"),
       1.8,
     );
   }
@@ -191,7 +191,7 @@ export function makeAtlas(canvas, data) {
       let af = clamp((zc + 0.25) * 2.2);
       C.save();
       C.globalAlpha = af * 0.78;
-      glow(xc, yc, width * 4, 45, "#818c9624", "#8a939d12", "#89919c00");
+      glow(xc, yc, width * 4, 45, "#77ccc962", "#b7e6da35", "#89ddd800");
       for (let k = 0; k < 12; k++) {
         const m = k / 11;
         function wave(u) {
@@ -210,9 +210,9 @@ export function makeAtlas(canvas, data) {
           b = wave(1);
         let g = C.createLinearGradient(a[0], a[1], b[0], b[1]);
         g.addColorStop(0, "#ffffff00");
-        g.addColorStop(0.26, k % 3 ? "#ffffff91" : "#8c949f70");
-        g.addColorStop(0.69, k % 3 ? "#ffffffed" : "#ffffff91");
-        g.addColorStop(1, "#ffffff00");
+        g.addColorStop(0.26, k % 3 ? "#fffefaeb" : "#68b7aece");
+        g.addColorStop(0.69, k % 3 ? "#ffffffed" : "#fff2cbe8");
+        g.addColorStop(1, "#fffde900");
         C.strokeStyle = g;
         C.lineWidth = k % 4 === 0 ? 1.22 : 0.85;
         C.beginPath();
@@ -232,7 +232,7 @@ export function makeAtlas(canvas, data) {
           const u = (0.345 + 0.1 * k + 0.076 * t + lon / 60) % 1,
             [x, y, z] = wave(u < 0 ? u + 1 : u);
           if (z > 0.1) {
-            glow(x, y, 10, 10, "#ffffff", "#ffffff00");
+            glow(x, y, 10, 10, "#fffcea", "#ffe9ad00");
             dot(x, y, 1.9, "#fff");
           }
         }
@@ -435,7 +435,7 @@ export function makeAtlas(canvas, data) {
   function grid() {
     C.save();
     C.lineWidth = 1;
-    C.strokeStyle = "#67748366";
+    C.strokeStyle = "#83634869";
     C.setLineDash([3, 4]);
     C.beginPath();
     for (const parallel of [true, false]) {

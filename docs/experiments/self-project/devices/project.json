@@ -27,7 +27,7 @@
   {"type": "wiki", "object": 4294967294, "text": "首页是模拟世界。认知网络由管理机 A 的 Rust 内核按需查询，展示这次发布时整理的项目资料。"},
   {"type": "wiki", "object": 4294967295, "text": "管理服务器提供用户展示与交互页和线上认知查询。当前只列出本次核对的项目程序。"},
   {"type": "attribute", "object": 4294967294, "field": "项目资料日期", "value": "2026-12-22", "unit": null},
-  {"type": "attribute", "object": 4294967294, "field": "发布批次", "value": "20261222-web14-devices", "unit": null},
+  {"type": "attribute", "object": 4294967294, "field": "发布批次", "value": "20261222-web15-apricot", "unit": null},
   {"type": "link", "id": 4294967280, "source": 4294967294, "kind": {"related": "查询项目图"}, "target": 4294967292, "until": null},
   {"type": "object", "id": 31, "name": "香港 B", "aliases": [], "class": {"entity": "device"}},
   {"type": "wiki", "object": 31, "text": "香港服务器承担节点查询和观察端调用。在原网中还担任主要联系点。"},

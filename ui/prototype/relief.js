@@ -54,10 +54,10 @@ function palette() {
     for (let v = 0; v < 256; v++) {
       if (v >= 94) {
         const t = (v - 226) * 3.1, shade = (1 - h) * 36;
-        colors[q * 256 + v] = rgb(248 - shade + t * .87, 249 - shade + t * .87, 250 - shade + t * .87);
+        colors[q * 256 + v] = rgb(255 - shade + t * .71, 249 - shade * 1.08 + t * .96, 244 - shade * 1.12 + t * 1.06);
       } else {
         const t = (v - 83) * 1.26;
-        colors[q * 256 + v] = rgb(181 + 44 * h + t, 186 + 44 * h + t, 191 + 44 * h + t);
+        colors[q * 256 + v] = rgb(208 + 42 * h + t * .8, 199 + 41 * h + t, 195 + 39 * h + t * 1.05);
       }
     }
   }
@@ -113,8 +113,8 @@ export function makeRelief({ map, dots }, size) {
           const w = Math.min(1, r + .5 - Math.sqrt((x - k) ** 2 + yy)) * alpha;
           if (w <= 0) continue;
           const id = j * size + k, v = pixels[id], t = 1 - w;
-          pixels[id] = rgb((v & 255) * t + (coast ? 149 : 122) * w,
-            (v >> 8 & 255) * t + (coast ? 155 : 128) * w, (v >> 16 & 255) * t + (coast ? 162 : 132) * w);
+          pixels[id] = rgb((v & 255) * t + (coast ? 254 : 154) * w,
+            (v >> 8 & 255) * t + (coast ? 152 : 98) * w, (v >> 16 & 255) * t + (coast ? 82 : 62) * w);
         }
       }
     }
