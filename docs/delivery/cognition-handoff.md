@@ -1,10 +1,10 @@
 # 认知内核开发交接
 
-给接手第二层认知内核的开发 Agent。先运行[本机资源任务](#本机资源任务)，对照[实验记录](../experiments/pilot/README.md)和[验收标准](acceptance.md#资源管理试点验收)。下方保留[早期只读对照](#前台-agent-只读接入)与[独立双网工作区](#启动双网工作区)。文末有[新窗口提示词](#新窗口提示词)。
+给接手第二层认知内核的开发 Agent。先看[真实主工作树](#查看真实工作树)。复现实验时运行[本机资源任务](#本机资源任务)，对照[实验记录](../experiments/pilot/README.md)和[验收标准](acceptance.md#资源管理试点验收)。下方保留[早期只读对照](#前台-agent-只读接入)与[独立双网工作区](#启动双网工作区)。文末有[新窗口提示词](#新窗口提示词)。
 
 **当前进度。** 单个本机 Git 项目已打通查图、获准实读、回执、改图、复核和新会话接手。前台只读示例可接本机模型，终端另可授予精确的改图权限。先前[双网、共性发现与使用统计](results.md#局部图模式与使用统计回放)继续保留。生产中枢、跨机隔离及不同外部 Harness 仍需单独验证。
 
-**从本机节点 `9850168` 继续。** [外接助手通用写入](#自主组织工具)已接到独立身份，按两份日志局部复核，后任可从空会话查图。先看[条件误读与接手实测](results.md#自主组织和条件读取)，再读[实施顺序](../product/roadmap.md#自主组织与检索实验)和[验收方法](acceptance.md#自主组织与新助手接手)。不要让题目或工具提前给出对象应该归入哪个概念。语义搜索尚未实装，扫描和返回上限保留现值，后续单独做实验。
+**开发接手。** 主工作树直读从 `550ec53` 开始，前端集成见 `72411ad`。 [外接助手通用写入](#自主组织工具)已接到独立身份，按两份日志局部复核，后任可从空会话查图。先看[条件误读与接手实测](results.md#自主组织和条件读取)，再读[实施顺序](../product/roadmap.md#自主组织与检索实验)和[验收方法](acceptance.md#自主组织与新助手接手)。不要让题目或工具提前给出对象应该归入哪个概念。语义搜索尚未实装，扫描和返回上限保留现值，后续单独做实验。
 
 ## 先确认拿到了什么
 
@@ -35,6 +35,15 @@ cargo run --locked --manifest-path node-rs/Cargo.toml --example cognition -- dem
 
 早期[复验记录](results.md#认知内核本地原型)包含 26 项内核测试。旧命令 `cognition demo` 应能从官网沿两份副本找到同一台东京机和两个概念。21 移交以后，20 和新增的 22 仍归运维团队。q2 留下更正和原始轨迹，重开版本 5 仍能看到移交结果。演示退出时清理临时库。需要逐条问图时用[本地回放的 stdio 示例](acceptance.md#认知内核本地回放)。
 
+## 查看真实工作树
+
+用户想先看 ClusterPilot 自己。按上节准备依赖，打开[查看本项目.command](../../ui/cognition/查看本项目.command)。从独立开发工作树启动也会定位同一仓库的主工作树。要在终端选择已获准的本机独立 Git 目录，用 `bash scripts/resource_pilot.sh --local "/规范绝对路径"`。末尾可加 `--no-open`，一次性入口的使用见下节。只读范围针对 Git，认知、图层和审计记录保存在本机私有目录。启动器不向任何模型发送数据。
+
+- **第一次登记。** 终端运行 `cognition_world pilot local DIR ABSOLUTE_CHECKOUT`，只接受带独立 `.git` 目录的工作树。项目名来自目录名。只建项目、工作树、设备和中枢，未指定中继、发布副本、负责人和默认概念。项目知识来自后续独立授权的助手。不要把本轮的[实际资料](../experiments/self-project/README.md)当作其他项目的初始化模板。
+- **再次打开。** 启动器按路径摘要选取 `~/Library/Application Support/ClusterPilot/LocalProjects/` 下的工作区，终端输出目录。重开核对工作树和 `.git` 的设备号、文件号，身份变化则停止。替换目录时保留旧库，重新确认授权和目录后可指定新的 `CLUSTERPILOT_CHECKOUT_HOME`。工作区不随代码迁移，路径和授权不进入前台工具。
+- **核对。** 人通过[本机用户展示与交互页](../frontend/resource-graph.md#本机资源任务入口)查图，点「读取本机版本」才读取 Git。目标仅取分支、提交和采样时间。要让前台使用工具，以终端显示的目录为 `ws`，按[接自选前台助手](#接自选前台助手)单独签发 `view`、`copy-101`、`learn`、`recall` 或 `recall+copy-101`。发布角色、变更维护方和演示登记变更均不可用。新知识经[自主组织工具](#自主组织工具)写入。核对时分别看两份日志是否一致、是否有独立证据。
+- **下一次。** [线上设备管理](https://cluster.aglearn.ai/?view=devices)是已部署的独立入口，已有项目登记。先按[连接排查](../network/peer-trial.md#原网冷启动的排查顺序)的相关说明核对 A 到 Mac 的路径，再从现有项目发起一次获准查询。没有当次回执时保留未知，不重建项目或重签身份。服务器发版和网络变更另行安排。
+
 ## 本机资源任务
 
 用户问「按登记 ClusterPilot 是否依赖 SQLite，再只读当前发布副本的版本」。开发 Agent 在所有者批准的本机隔离范围里启动中枢。人从用户展示与交互页发起，或给前台助手单独授权。Rust 目标子进程只读本机副本的 Git 引用。双方按同一请求编号核对。后台复核者能改限定的认知记录，没有业务执行权限。整个过程不使用 A 上旧管理 Pi，也不借用持有引导凭据的执行服务。
@@ -43,7 +52,7 @@ cargo run --locked --manifest-path node-rs/Cargo.toml --example cognition -- dem
 
 先按上节准备 Rust、Node 和页面依赖，另需 Git、Python 3.9 或更高版本。双击[资源任务.command](../../ui/cognition/资源任务.command)，或运行下面第一行。按 Control+C 关闭本次服务。重开可获得新会话。
 
-**开发版入口。** 这两个启动器和[双网预览](../../ui/cognition/预览.command)都经由[本机启动程序](../../scripts/cognition_dev.py)打开。用 `--no-open` 时，在三分钟内打开终端提示的一次性 HTML 文件，才能从右上角进实验室。另列的地址仅用于工作区。文件和资源任务地址含临时凭据，不发给助手、不写进文档或截图。工作区页面授权最长 8 小时，实验室独立会话最长 4 小时。直接运行内核 `serve` 或 `pilot serve` 只开工作区。
+**开发版入口。** 真实项目、两个隔离启动器和[双网预览](../../ui/cognition/预览.command)都经由[本机启动程序](../../scripts/cognition_dev.py)打开。用 `--no-open` 时，在三分钟内打开终端提示的一次性 HTML 文件，才能从右上角进实验室。另列的地址仅用于工作区。文件和资源任务地址含临时凭据，不发给助手、不写进文档或截图。工作区页面授权最长 8 小时，实验室独立会话最长 4 小时。直接运行内核 `serve` 或 `pilot serve` 只开工作区。
 
 ```sh
 bash scripts/resource_pilot.sh
@@ -116,11 +125,11 @@ python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
 
 **三个入口的差别。** [本机示例助手](../../scripts/resource_assistant.py)先取概览，程序按中文表达和已知名称挑选动作，必要时核对全名或登记，模型最多选九轮。模型不能随意调用上述全部工具。[开发页](../../ui/cognition/dialogs.js)的「查找概念」空输入只列概念，输入文字后先取最多 80 项混合结果再筛概念，可能遗漏后面的命中。内核另有按网分层、候选筛选、影响分析和模式发现能力。MCP 仅在独立知识权限下开放 `details`，不提供正文搜索、原始证据或向量搜索。
 
-**哪些知识会留下。** [资源任务](../../node-rs/examples/world/pilot/catalog.rs)初建时预置「设备」「版本库」等样本。网页助手只有查询和获准实读。外接助手分别取得 `maintain` 或 `builder` 后，能直接写对应的一条分工，单任务最多改一次。独立的 `learn` 可以多次组织知识。查到新副本时，[后台补录的内容](results.md#补录一个副本会同步增加抽象网成员吗)与[旧的双网整理试验](../architecture/resource-model.md#双网怎样按变化整理)分开看。
+**哪些知识会留下。** 两份副本的隔离[资源任务](../../node-rs/examples/world/pilot/catalog.rs)初建时预置「设备」「版本库」等样本。网页助手只有查询和获准实读。外接助手分别取得 `maintain` 或 `builder` 后，能直接写对应的一条分工，单任务最多改一次。独立的 `learn` 可以多次组织知识。查到新副本时，[后台补录的内容](results.md#补录一个副本会同步增加抽象网成员吗)与[旧的双网整理试验](../architecture/resource-model.md#双网怎样按变化整理)分开看。
 
 ### 自主组织工具
 
-所有者仅在隔离项目使用上述 `pilot grant` 和 `pilot mcp`。为前台签发 `learn`，为后任另签 `recall` 或带指定读取权的组合，不转交上一份授权。工具按[本机菜单](../../node-rs/examples/world/pilot/mcp.rs)动态列出。旧的网页助手、管理员和 `builder` 不会自动获得新权限。项目内原有完整拓扑读权能看到新对象的名称与边。Wiki 与属性需要额外授权，本机试点按整个项目授予，不能用于跨团队保密分区。
+所有者在独立本机认知工作区使用上述 `pilot grant` 和 `pilot mcp`。为前台签发 `learn`，为后任另签 `recall` 或带指定读取权的组合，不转交上一份授权。工具按[本机菜单](../../node-rs/examples/world/pilot/mcp.rs)动态列出。旧的网页助手、管理员和 `builder` 不会自动获得新权限。项目内原有完整拓扑读权能看到新对象的名称与边。Wiki 与属性需要额外授权，本机试点按整个项目授予，不能用于跨团队保密分区。
 
 | 请求 | 如何使用 |
 |---|---|
@@ -137,7 +146,7 @@ python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
 - 在所有者终端用 `"$world" pilot log "$ws" TASK` 看两份日志和复核结果，`"$world" pilot receipt "$ws" REQUEST` 对原始回执。替换示例中的大写编号。任务编号与每次目标调用编号用途不同。进程突然消失时，下次 `serve`、`mcp` 或 `pilot drain "$ws"` 只收尾已失去进程锁的任务。若复核未存成，按任务执行 `pilot review "$ws" TASK`。
 - 在**隔离库**里用 `pilot switch "$ws" 102` 改发布角色。用 `pilot turnover "$ws" 101` 模拟同一台设备换代，整机副本旧读取授权失效。用 `pilot add "$ws" COPY.json` 登记一个新的本机副本，文件只给 `name` 和规范的绝对目录 `path`。核对副本登记后后台只补证实的副本、项目与承载关系。新副本须另获授权。所有者重开页面可获得当前目录的新授权。
 - 用 `pilot builder "$ws" yes`、`no` 或 `unknown` 更新独立的构建职责登记。缺证不清除关系。新依据优先复核最近未明修改，已确认分工发生变化则另记任务。相同时间的冲突留待复核。确有未核实的构建职责时，可在准备好 `pi/governance` 依赖后显式调用 `pilot explain "$ws" TASK LOCAL_PORT MODEL`，只让本机治理 Pi 选择补查来源。结论与[实际限制](../experiments/pilot/README.md#后台复核能做什么)分开核对。
-- 另一个本机项目需所有者批准。参考[样本清单](../../scripts/resource_pilot.sh)，用 `pilot init NEW_WORKSPACE MANIFEST.json` 指定一个项目、一个承载设备、一个中继、一项共同依赖、2 至 32 个不同 Git 目录和唯一的发布角色。仅用独立副本，必须有独立的 `.git` 目录。清单中的共同依赖会登记给所有初始副本，需事先核实。不要用它指向生产路径。以 `pilot serve NEW_WORKSPACE 0` 启动。上述命令省略的可执行文件前缀均为 `"$world"`。
+- 复建多副本隔离对照时参考[样本清单](../../scripts/resource_pilot.sh)，用 `pilot init NEW_WORKSPACE MANIFEST.json` 指定一个项目、一个承载设备、一个中继、一项共同依赖、2 至 32 个不同 Git 目录和唯一的发布角色。仅用独立副本，必须有独立的 `.git` 目录。清单中的共同依赖会登记给所有初始副本，需事先核实。不要用它指向生产路径。以 `pilot serve NEW_WORKSPACE 0` 启动。上述命令省略的可执行文件前缀均为 `"$world"`。
 
 ## 启动双网工作区
 
@@ -307,7 +316,7 @@ printf '%s\n' '{"read":{"op":"search","term":"归档库","limit":4}}' | "$world"
 以下交给开发 Agent。前台助手只看本次用户问题、获准工具和实际返回。
 
 ```text
-请在 ClusterPilot 接手本机资源任务 MVP。先看 git status、AGENTS.md、README.md、docs/delivery/cognition-handoff.md 的「本机资源任务」、docs/experiments/pilot/README.md 和 docs/delivery/acceptance.md 的「资源管理试点验收」。保留并行窗口改动，先检查内核、示例、前端和实验原件是否齐全。
+请在 ClusterPilot 接手本机资源任务 MVP。用户已指定本项目主工作树作为第一份真实项目。线上已有登记，开发版独立运行。先看 git status、AGENTS.md、README.md、docs/delivery/cognition-handoff.md 的「查看真实工作树」和「本机资源任务」、docs/experiments/self-project/README.md 及 docs/delivery/acceptance.md 的「资源管理试点验收」。保留并行窗口改动，先检查内核、示例、前端和实验原件是否齐全。
 
 先运行 python3 -B docs/experiments/pilot/audit.py，再按交接复建本机入口。已能从获准 Git 副本真实读版本、按回执交付、用独立身份改图、按两份日志和当前登记复核并让新会话接手。带模型入口是受限中文助手。对照自由调用的已有失败，别把工具完成计作用户已得到答复。中断记失败，不自动重发或补答。
 

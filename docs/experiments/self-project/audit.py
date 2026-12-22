@@ -1,0 +1,68 @@
+"""Offline checks for the first real checkout. No live services or grants."""
+import collections
+import json
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent / "first"
+
+
+def load(name):
+    return json.loads((HERE / name).read_text(encoding="utf8"))
+
+
+def check(condition, problem):
+    if not condition:
+        raise ValueError(problem)
+
+
+def verify_read(record, expected):
+    entry = record["entry"]
+    check(entry["state"] == "completed", "incomplete read")
+    check(len(record["verified"]) == 1, "expected one target receipt")
+    receipt = record["verified"][0]
+    tools = [a["event"]["tool"] for a in record["log"]["actions"] if "tool" in a["event"]]
+    sent, = [t["result"] for t in tools if t["name"] == "dispatch"]
+    result, = [t["result"] for t in tools if t["name"] == "read_copy"]
+    check(receipt["task"] == entry["task"] and receipt["actor"] == entry["actor"], "task mismatch")
+    check(sent["request"] == receipt["request"] == result["request"], "request mismatch")
+    check(sent["copy"] == receipt["registration"]["replica"] == 101, "wrong copy")
+    check(sent["mode"] == receipt["role"] == result["role"] == "selected", "wrong role")
+    check(receipt["branch"] == result["branch"] == "main", "wrong branch")
+    check(receipt["commit"] == result["commit"] == expected, "wrong revision")
+    check(result["verified"] and not record["log"]["operations"], "invalid read-only task")
+    return receipt["request"]
+
+
+def main():
+    env = load("observations.json")
+    hashes = env["frontend_sha256"]
+    check(len(hashes["observed"]) == 4 and hashes["observed"] == hashes["eb1232f"], "old frontend")
+    check(all(v != hashes["72411ad"][k] for k, v in hashes["observed"].items()), "candidate changed")
+    check(env["remote_reads"][-1]["error"] == "unreachable", "remote result changed")
+    failed = load("interrupted.json")
+    check(failed["entry"]["state"] == "interrupted" and not failed["verified"]
+          and not failed["log"]["operations"], "interrupted attempt changed")
+    writer = load("organize-1797905570.json")
+    reader = load("handoff-1797905570.json")
+    check(writer["scope"] == "learn" and reader["scope"] == "recall+copy-101", "scope")
+    change = writer["detail"]
+    check(change["entry"]["state"] == "completed" and not change["verified"], "writer result")
+    review = change["entry"]["review"]
+    check(review["knowledge"]["paired"] and review["knowledge"]["current"] ==
+          len(change["log"]["operations"]) == 23, "knowledge changes")
+    count = collections.Counter(f["verdict"] for f in review["review"]["findings"])
+    check(count == {"consistent": 3, "missing_evidence": 23}, "review evidence")
+    check(reader["detail"]["entry"]["actor"] != change["entry"]["actor"], "identity reused")
+    details = [x["reply"] for x in reader["trace"] if x["tool"] == "details"]
+    check(any(x.get("note", {}).get("source") == "agent" for x in details if x.get("note")), "note")
+    check(any(x["fields"].get("静态文件匹配的源码提交", {}).get("value", "").startswith("eb1232f")
+              for x in details), "web facts not retrieved")
+    observed = verify_read(reader["detail"], env["local_head"])
+    check(reader["trace"][-1]["args"]["request"] == observed, "finish receipt")
+    page = verify_read(load("page.json"), env["local_head"])
+    check(len({observed, page, env["remote_reads"][-1]["request_id"]}) == 3, "request reuse")
+    print("OK · frontend 4/4, remote unavailable, interrupted attempt, 23 edits, two independent local reads")
+
+
+if __name__ == "__main__":
+    main()

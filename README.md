@@ -11,7 +11,11 @@
 
 > **本机资源任务 MVP 已可试用。** 新助手可以核对项目关系、只读获准副本的 Git 版本，按请求编号交付。独立写入身份改图后，后台核对两份日志和当前登记。用户展示与交互页、助手和三维图共用本机工作区。未接入生产设备。设备互联仍有独立的[公开试用包](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12)。
 
-### 先试一次资源任务
+### 先看真实项目
+
+在安装依赖的 Mac 上双击[查看本项目.command](ui/cognition/查看本项目.command)，点「在图中查看」或「读取本机版本」。它直接核对 ClusterPilot 主工作树的 Git 引用。未提交改动和线上版本需另查。[接手步骤](docs/delivery/cognition-handoff.md#查看真实工作树) · [首次项目图](docs/experiments/self-project/first/graph.jpg) · [核对线上部署、本机提交及失败记录时读这里](docs/experiments/self-project/README.md)。
+
+### 用两份隔离副本试资源任务
 
 在安装项目依赖的 Mac 上，打开[资源任务.command](ui/cognition/资源任务.command)，或在仓库根目录运行 `bash scripts/resource_pilot.sh`。第一次启动会从当前仓库已提交的版本创建两份独立副本。选「只读 副本 B」再点「核对依赖并读版本」。点「在图中查看」可以从三维图选另一份副本。点选本身不会读取版本。
 
@@ -155,6 +159,8 @@
 
 ### 接下来做什么
 
+先让新助手回答「我刚改的页面上线了吗」。按[首个真实项目记录](docs/delivery/results.md#首个真实项目-clusterpilot)排查 A 到 Mac 的版本读取，区分本机工作树、发布输入和当前服务。其余专项可独立推进。
+
 - **让 AI 自己组织认知。** 从[本机阶段节点](docs/product/roadmap.md#本机资源任务阶段小结)继续。外接助手凭独立授权可[写入和读回知识](docs/delivery/cognition-handoff.md#自主组织工具)。按[新实验的复核方法](docs/experiments/README.md#自主组织和条件读取)检查空会话接手与条件误读。[实验结果](docs/delivery/results.md#自主组织和条件读取)区分了工具可用、模型会用和该不该动手。语义搜索和查询预算列入[后续对照](docs/product/roadmap.md#自主组织与检索实验)。
 - **判断改动是否更好。** 从[认知测试实验室](docs/experiments/benchmark/README.md)取固定题目和基线。先核对不应执行时的实读与改图，再看该做的任务能否交付。换一份未经调试的登记和另一种前台 Harness，独立保存新对照。
 - **抽象网。** 按[本机复验](docs/delivery/cognition-handoff.md#接手抽象网)打开 `?view=patterns`，从[订单库和素材库](docs/frontend/resource-graph.md#从抽象网发现共性)看程序怎样找到共性。对照[认知演化图](docs/architecture/resource-model.md#认知怎样生长和精简)，按[实际帮助](docs/product/roadmap.md#抽象网的下一步)决定哪些说明值得保留。
@@ -207,7 +213,7 @@
 - 做节点导航和项目排序时看[空间交互](docs/frontend/spatial-interaction.md#导航层级)。接入目录和请求时看[数据模型](docs/frontend/data-model.md)与[组件分工](docs/frontend/frontend-architecture.md)。
 - 体验离线空间示例、改名、设备摆放和可见范围模拟时看[空间交互样例](docs/frontend/implementation.md#空间交互样例)。安排后续工作、复现异常和记录性能时看[实施计划](docs/frontend/implementation.md)。
 
-**前端入口。** 线上登录后默认打开模拟地球，左上角「设备管理」进入真实目录。五种视角和微缩工作室的截图来自并行开发的本地原型，本次文档更新未包含该版前端代码。用户已认可[本地原型](docs/frontend/implementation.md#五种视角的本地原型)的地理、资源、组织、项目、Agent 五种视角及联动。新窗口从[关系图任务书](docs/frontend/resource-graph.md)开始，按[现行接口](docs/frontend/frontend-architecture.md#现行接口映射)区分模拟关系与真实证据。线上页面看[使用说明](docs/frontend/current-page.md#现行页面)，部署和回退见[运行说明](docs/operations/runbook.md)。
+**前端入口。** 线上登录后默认打开模拟地球，左上角「设备管理」进入真实目录。五种视角和微缩工作室的截图来自并行开发的本地原型，本地代码和线上文件的对应关系见[真实项目实测](docs/delivery/results.md#首个真实项目-clusterpilot)。用户已认可[本地原型](docs/frontend/implementation.md#五种视角的本地原型)的地理、资源、组织、项目、Agent 五种视角及联动。新窗口从[关系图任务书](docs/frontend/resource-graph.md)开始，按[现行接口](docs/frontend/frontend-architecture.md#现行接口映射)区分模拟关系与真实证据。线上页面看[使用说明](docs/frontend/current-page.md#现行页面)，部署和回退见[运行说明](docs/operations/runbook.md)。
 
 ### 本地复验
 

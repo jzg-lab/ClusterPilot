@@ -24,6 +24,8 @@
 
 ## 本机资源任务入口
 
+用户想看本机真实工作树时，打开[查看本项目](../delivery/cognition-handoff.md#查看真实工作树)。[本机用户展示与交互页](../experiments/self-project/first/board.jpg)标出「本机真实项目」。点「在图中查看」进入[实体网](../experiments/self-project/first/graph.jpg)，点「读取本机版本」取得指定工作树的回执。AI 备注只供查证。[后台复核](../experiments/self-project/first/review.jpg)将两份日志的对应情况和缺少独立证据的数量分开显示。下表专用于两份隔离副本。
+
 用户问「当前发布的是哪份代码，它依赖 SQLite 吗？」按[本机资源任务](../delivery/cognition-handoff.md#本机资源任务)启动。开发版用户展示与交互页通过[本机回环接口](../../node-rs/examples/world/pilot/page.rs)读取持久工作区。目标子进程从独立登记指定的 Git 目录读版本，页面不接收目录、终端命令或授权文件。
 
 | 用户动作 | 页面应当呈现的结果 |
