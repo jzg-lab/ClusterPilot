@@ -34,27 +34,27 @@ def verify_read(record, expected):
     return receipt["request"]
 
 
-def verify_release():
-    path = HERE.parent / "online"
+def verify_release(folder, checksum, counts):
+    path = HERE.parent / folder
     raw = (path / "SHA256SUMS").read_bytes()
-    check(hashlib.sha256(raw).hexdigest() == "6d9f14d4f66ab391ea9d63ab2c282dbd4827b12d03630bf0ca0374f018c4c16d",
-          "release manifest changed")
+    check(hashlib.sha256(raw).hexdigest() == checksum, "release manifest changed")
     files = {name: digest for digest, name in (line.split("  ") for line in raw.decode().splitlines())}
     project = (path / "project.json").read_bytes()
     check(len(files) == 13 and files["project.json"] == hashlib.sha256(project).hexdigest(), "project changed")
     facts = json.loads(project)
     objects = {f["id"] for f in facts if f["type"] == "object"}
     edges = [f for f in facts if f["type"] == "link"]
-    check(len(objects) == 10 and len(edges) == 12 and sum(f["type"] == "level" for f in facts) == 4,
-          "unexpected published graph")
     direct = {1} | {e["target"] for e in edges if e["source"] == 1}
-    check(len(direct) == 5, "unexpected direct neighborhood")
+    observed = (len(objects), len(edges), sum(f["type"] == "level" for f in facts), len(direct))
+    check(observed == counts, "unexpected published graph")
     seen = direct
     for _ in range(3):
         seen = seen | {e["target"] for e in edges if e["source"] in seen} | {
             e["source"] for e in edges if e["target"] in seen}
     check(seen == objects, "incomplete four-hop view")
-    print("OK · web13 archived manifest, 10 objects, 12 links, 4 levels, 5/10 objects at depths 1/4")
+    print(f"OK · {folder} manifest, {len(objects)} objects, {len(edges)} links, "
+          f"{counts[2]} levels, {len(direct)}/{len(seen)} objects at depths 1/4")
+    return files
 
 
 def main():
@@ -90,4 +90,10 @@ def main():
 
 if __name__ == "__main__":
     main()
-    verify_release()
+    old = verify_release("online", "6d9f14d4f66ab391ea9d63ab2c282dbd4827b12d03630bf0ca0374f018c4c16d",
+                         (10, 12, 4, 5))
+    new = verify_release("devices", "438318c7f6f27d027ccb7379a7927413e9e46b886aeb3afd67bd49e579bc857f",
+                         (17, 24, 6, 9))
+    for asset in ("index.html", "style.css", "static/app.js", "static/scene.js"):
+        check(old["public/" + asset] == new["public/" + asset], "home preview changed")
+    print("OK · web15 retained all four web13 home preview assets")

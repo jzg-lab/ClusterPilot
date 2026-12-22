@@ -6,6 +6,12 @@
 
 ## 线上批次
 
+**web15 设备分层。** 用户问「一共有几台服务器，每台上有哪些程序」。[正式域名截图](devices/live-devices.jpg)与[淡橘色全景球](devices/live-orb.jpg)由开发 Agent 在所有者会话下使用 ego lite 取得。对照本机 HTTPS 测试的[选中香港 B](devices/desktop-hongkong.jpg)、[320 像素宽](devices/small-cognition.jpg)和[原版地球](devices/desktop-globe.jpg)。[发布记录](../../delivery/results.md#真实项目认知网络上线)含临时回退、域名复核与报告恢复经过。
+
+[发布输入](devices/project.json)结合上批快照、A 上的设备目录和[部署记录](../../operations/runbook.md#常驻中继和调用端恢复)。土耳其 D 是纯转发服务器，不计入原网四端报告。本次新增的部署位置由开发 Agent 核对后登记，未扫描各机进程。分层图只保留项目、五台设备和八个直接登记了位置的程序或应用。工作树、实验室及 SQLite 可在「全部关系」中查。上下位置本身不能证明程序互相依赖，查依据以原始连接为准。执行 `python3 -B docs/experiments/self-project/audit.py` 可复查两批[清单](devices/SHA256SUMS)与首页文件一致性。
+
+**web13 首次发布。**
+
 [正式发布和验收](../../delivery/results.md#真实项目认知网络上线)记录第二轮。[线上截图](online/graph.jpg)来自已登录的正式域名。[发布输入](online/project.json)只保留本项目逐项核对过的对象、层、连接、备注和属性。沿用首轮 11 条连接，增加用户展示与交互页查询认知引擎的连接。项目、网页和管理机备注改为发布时的范围，网页属性另记资料日期与批次。没有带出开发机数据库、授权或日志。数据来自开发 Agent 整理，不计入模型自主组织得分。用[发布清单](online/SHA256SUMS)对照同一批次，保留 `first/` 作为上线前对照。
 
 ## 这一轮问了什么

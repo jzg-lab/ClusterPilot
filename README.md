@@ -13,7 +13,7 @@
 
 ### 先看真实项目
 
-**[线上查看 ClusterPilot 认知网络](https://cluster.aglearn.ai/?view=cognition)** · [实体网截图](docs/experiments/self-project/online/graph.jpg) · [本次发布证据](docs/delivery/results.md#真实项目认知网络上线)。登录后由 A 上的 Rust 认知内核查询 12 月 22 日的项目快照。可点对象、看依据、切换全景和查询投影。图中没有预设概念。实际设备状态和远程读取仍从[设备管理](https://cluster.aglearn.ai/?view=devices)进入。
+**[线上查看 ClusterPilot 认知网络](https://cluster.aglearn.ai/?view=cognition)** · [设备分层截图](docs/experiments/self-project/devices/live-devices.jpg) · [淡橘色全景球](https://cluster.aglearn.ai/?view=cognition&mode=atlas&layout=sphere) · [本次发布证据](docs/delivery/results.md#真实项目认知网络上线)。登录后由 A 上的 Rust 认知内核查询 12 月 22 日的项目快照。从底层的 4 台服务器和 1 台电脑往上看程序、应用和项目。点「全部关系」查看代码、依赖和依据。图中没有预设概念。实际设备状态和远程读取仍从[设备管理](https://cluster.aglearn.ai/?view=devices)进入。
 
 在安装依赖的 Mac 上双击[查看本项目.command](ui/cognition/查看本项目.command)，点「在图中查看」或「读取本机版本」。它直接核对 ClusterPilot 主工作树的 Git 引用。未提交改动和线上版本需另查。[接手步骤](docs/delivery/cognition-handoff.md#查看真实工作树) · [首次项目图](docs/experiments/self-project/first/graph.jpg) · [核对线上部署、本机提交及失败记录时读这里](docs/experiments/self-project/README.md)。
 
