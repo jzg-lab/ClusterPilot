@@ -6,6 +6,14 @@
 
 ## 线上批次
 
+**web17 和 web18 现实空间与数字空间。** 所有者希望从一台服务器一直看到它支撑的项目，在同一处问管理员。开发 Agent 用本机 `main` 的 `6ed62e5` 构建[首轮交付包](spaces/SHA256SUMS)和[项目快照](spaces/project.json)。以 web16 为对照，仍为 17 个对象、24 条关系、6 个登记层，新增五台设备的编号和职责、四处示意位置。管理机 A 的区域码 `cn-bj2` 按 [UCloud 地域表](https://docs.ucloud.cn/api/summary/regionlist)定位到北京。香港 B、东京 C 标城市，土耳其 D 标国家。没有从公网地址推断 Mac 位置。
+
+**切换途中断线。** 首轮在正式域名从香港 B 进入数字空间时，一次图查询没有收到响应。手动同步后能继续。隔离 HTTPS 回归在相同位置截断第一次详情请求，[原版在 8 秒内未显示香港 B](spaces/web17-disconnect.txt)。第二轮 `1da4fec` 的[交付包](spaces/SHA256SUMS.web18)沿用首轮快照和两份程序，只变更认知网页脚本和两份发布工具。[修复后的回归](spaces/web18-regression.txt)比较两次图查询的对象与版本，临时断线后首次重试恢复。持续断线只试两次，HTTP 403 和 503 各提交一次，均清空旧展示。另验容量请求和发送给管理 Pi 的消息在断线时各只发一次。这些试验覆盖页面已加载后的行为，首次打开网站的 TLS 握手仍需单独核对。管理 Mac 在第二轮[成功完成一次域名核验](spaces/web18-owner.txt)，同期也出现过连接重置。
+
+[地球与资源目录](spaces/desktop-earth.jpg) · [维修员巡查](spaces/desktop-walk.jpg) · [香港 B 的程序与项目](spaces/desktop-hongkong.jpg) · [带引用的管理 Pi 气泡](spaces/desktop-bubble.jpg) · [窄屏](spaces/small-earth.jpg)
+
+以上截图来自 web18 的[本机 HTTPS 回归](../../../tests/check_web.cjs)。使用本次项目资料、真实只读内核和隔离目录，采样与对话回执仅用于验证交互。按[运行说明](../../operations/runbook.md#真实项目认知网络发布)复验，先选香港 B，点「查看设备上的程序」，核对香港节点服务和观察端，再返回地球查看同一设备。点「让管理员巡查」后应按香港、东京的顺序核对。跳过动效仍要保留结果。另测撤回授权、目录中断、禁用动态效果和窄屏。正式站的服务核对和实际观察单列在[发布记录](../../delivery/results.md#真实项目认知网络上线)。
+
 **web16 全景球。** 所有者希望第一眼看清节点，仔细看才分辨层次。对照[正式域名截图](orbit/live.jpg)、[窄屏模拟](orbit/small.jpg)与[修改前](devices/live-orb.jpg)。完整球体只在最外层着色，内层用细线，展开时才逐渐加深。与 web15 比对[交付清单](orbit/SHA256SUMS)，同一快照、同一布局，七项网页文件中只改变认知脚本。
 
 **web15 设备分层。** 用户问「一共有几台服务器，每台上有哪些程序」。[正式域名截图](devices/live-devices.jpg)与[淡橘色全景球](devices/live-orb.jpg)由开发 Agent 在所有者会话下使用 ego lite 取得。对照本机 HTTPS 测试的[选中香港 B](devices/desktop-hongkong.jpg)、[320 像素宽](devices/small-cognition.jpg)和[原版地球](devices/desktop-globe.jpg)。[发布记录](../../delivery/results.md#真实项目认知网络上线)含临时回退、域名复核与报告恢复经过。
@@ -32,7 +40,7 @@
 
 ## 怎样复查
 
-从仓库根执行 `python3 -B docs/experiments/self-project/audit.py`。离线检查第二轮发布清单、项目资料和一跳及四跳范围，再对照首轮的前端摘要关系、未连通结果、中断记录、两份日志、后任找到的资料和两份 Git 回执。不会连接站点或重放操作。
+从仓库根执行 `python3 -B docs/experiments/self-project/audit.py`。离线检查各批发布清单、项目资料、一跳及四跳范围、设备编号和位置精度，再对照首轮的前端摘要关系、未连通结果、中断记录、两份日志、后任找到的资料和两份 Git 回执。不会连接站点或重放操作。
 
 重跑本机部分按[交接步骤](../../delivery/cognition-handoff.md#查看真实工作树)进入同一工作区。变更 HEAD 的实验只在临时仓库运行 `COGNITION_PILOT_ONLY=1 node tests/check_cognition.cjs`。需要复查线上时按当次授权单独操作，先查项目登记，再取新的请求号。两次版本采样之间若有新提交，应分别核对采样时的引用。
 

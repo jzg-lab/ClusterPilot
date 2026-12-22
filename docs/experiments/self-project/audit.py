@@ -34,9 +34,9 @@ def verify_read(record, expected):
     return receipt["request"]
 
 
-def verify_release(folder, checksum, counts):
+def verify_release(folder, checksum, counts, manifest="SHA256SUMS"):
     path = HERE.parent / folder
-    raw = (path / "SHA256SUMS").read_bytes()
+    raw = (path / manifest).read_bytes()
     check(hashlib.sha256(raw).hexdigest() == checksum, "release manifest changed")
     files = {name: digest for digest, name in (line.split("  ") for line in raw.decode().splitlines())}
     project = (path / "project.json").read_bytes()
@@ -52,7 +52,7 @@ def verify_release(folder, checksum, counts):
         seen = seen | {e["target"] for e in edges if e["source"] in seen} | {
             e["source"] for e in edges if e["target"] in seen}
     check(seen == objects, "incomplete four-hop view")
-    print(f"OK · {folder} manifest, {len(objects)} objects, {len(edges)} links, "
+    print(f"OK · {folder}/{manifest}, {len(objects)} objects, {len(edges)} links, "
           f"{counts[2]} levels, {len(direct)}/{len(seen)} objects at depths 1/4")
     return files
 
@@ -105,3 +105,34 @@ if __name__ == "__main__":
         "link_gateway.py", "current_receipts.py", "public/static/cognition.js"
     }, "unexpected web16 changes")
     print("OK · web16 retained the web15 snapshot and all other web assets")
+    spaces = verify_release("spaces", "69945f04a16669774cabea2c331e726873385a15716dd451ff4b0f1ba2efd71c",
+                            (17, 24, 6, 9))
+    check(spaces.keys() == orbit.keys() and {k for k in spaces if spaces[k] == orbit[k]} == {
+        "exit-catalog.json", "public/index.html", "public/style.css"
+    }, "unexpected web17 manifest difference")
+    facts = load("../spaces/project.json")
+    check([f for f in facts if f["type"] in {"object", "link", "level", "layer"}] ==
+          [f for f in load("../devices/project.json") if f["type"] in {"object", "link", "level", "layer"}],
+          "web17 graph structure changed")
+    devices = {f["id"]: {} for f in facts if f["type"] == "object" and f["class"].get("entity") == "device"}
+    for fact in facts:
+        if fact["type"] == "attribute" and fact["object"] in devices:
+            fields = devices[fact["object"]]
+            check(fact["field"] not in fields, "ambiguous device attribute")
+            fields[fact["field"]] = fact["value"]
+    expected = {"A": ("北京", "城市"), "B": ("香港", "城市"), "C": ("东京", "城市"),
+                "D": ("土耳其", "国家"), "Mac": (None, None)}
+    indexed = {d["设备编号"]: d for d in devices.values()}
+    check(len(indexed) == len(devices) and indexed.keys() == expected.keys(), "ambiguous device identity")
+    for key, item in indexed.items():
+        check((item.get("地区"), item.get("定位范围")) == expected[key], "unexpected device region")
+        for field, limit in (("示意经度", 180), ("示意纬度", 90)):
+            check(field not in item if key == "Mac" else abs(item[field]) <= limit, "unexpected map point")
+    check(indexed["A"]["设备职责"] == "管理" and indexed["D"]["设备职责"] == "备用中继", "role changed")
+    print("OK · web17 preserved deployment links, five device IDs, four indicative locations, Mac unlocated")
+    final = verify_release("spaces", "b7986790c2e84c9142b03d6f66459b019ba694e4774d9417882b765fdc0ee82a",
+                           (17, 24, 6, 9), "SHA256SUMS.web18")
+    check(final.keys() == spaces.keys() and {k for k in final if final[k] != spaces[k]} == {
+        "link_gateway.py", "current_receipts.py", "public/static/cognition.js"
+    }, "unexpected web18 changes")
+    print("OK · web18 changed only graph navigation and release tools, same snapshot and executables")
