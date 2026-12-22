@@ -61,6 +61,7 @@ def sync(call, nodes=("B", "C"), publish=True):
              "/opt/clusterpilot-releases/20261222-web13-cognition1) cd /opt/clusterpilot-releases/20261222-r13-cognition1 ;; "
              "/opt/clusterpilot-releases/20261222-web14-devices) cd /opt/clusterpilot-releases/20261222-r14-devices ;; "
              "/opt/clusterpilot-releases/20261222-web15-apricot) cd /opt/clusterpilot-releases/20261222-r15-apricot ;; "
+             "/opt/clusterpilot-releases/20261222-web16-mist) cd /opt/clusterpilot-releases/20261222-r16-mist ;; "
              f"/opt/clusterpilot-releases/20261214-web11-globe1) cd {CURRENT}-globe1 ;; "
              f"/opt/clusterpilot-releases/20261214-web11) cd {CURRENT} ;; "
              "*) exit 1 ;; esac; sha256sum --strict -c --quiet SHA256SUMS; "

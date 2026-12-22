@@ -4,7 +4,7 @@ import {el,kind} from "./view.js";
 import {arrangeNetwork,prepareLayout} from "./layout.js";
 
 const ink=["#356e6a","#8272a2","#a06d4f","#51769e","#69834d","#967081","#457d86","#85744d"];
-const soft=["#a85924","#be733c","#ce844b","#91481d","#ae6c3e","#be662d","#cf7c38","#94562b","#ad7951"];
+const soft=["#846b58","#957b69","#a38a74","#746255","#906f5c","#907767","#a08166","#7c695c","#988573"];
 // Draw ordinary edges before cross-cluster edges (2) and the focus (3).
 const flatStrokes=[1,2,3],spatialStrokes=[...soft.map((_,i)=>4+i),2,3];
 const amber="#d9570c",cream="#fffcf7",tau=Math.PI*2;
@@ -256,8 +256,8 @@ export function createNetwork(host,page,cb,settings){
           ctx.quadraticCurveTo(r*px[j]+s*(c.bx*.84+midX*.16),r*py[j]+s*(c.by*.84+midY*.16),px[j],py[j]);
         }else {ctx.moveTo(px[a],py[a]);ctx.lineTo(px[b],py[b])}
       }
-      ctx.lineWidth=style===3?degree[focus]>240?.85:1.9:style===2?1.12:clamp(.9*Math.sqrt(pose.zoom),.63,1.3);
-      ctx.strokeStyle=style>=4?soft[style-4]:style===3?"#e66923":layered?"#a96638":style===2?"#52787a":"#5f7776";
+      ctx.lineWidth=style===3?degree[focus]>240?.85:layered?1.35:1.9:style===2?1.12:clamp(.9*Math.sqrt(pose.zoom),.63,1.3);
+      ctx.strokeStyle=style>=4?soft[style-4]:style===3?layered?"#ce814e":"#e66923":layered?"#907767":style===2?"#52787a":"#5f7776";
       const density=clamp(count*3/(links||1),.12,1)*clamp(Math.sqrt(3000/(links||1))*Math.sqrt(pose.zoom),.33,1);
       ctx.globalAlpha=style===3?degree[focus]>240?.23:degree[focus]>70?.48:.94:
         fade*density*(style===2?.49:Math.min(.49,.24+.061*pose.zoom));
@@ -275,7 +275,7 @@ export function createNetwork(host,page,cb,settings){
       const c=centers[layout.root[i]];
       c.x+=px[i];c.y+=py[i];c.n++;
     }
-    ctx.globalAlpha=.072;
+    ctx.globalAlpha=.025+.047*stack.camera.spread;
     centers.forEach(({x,y,n},j)=>{
       if(n<4||layout.loose===j)return;
       const r=Math.max(15,Math.min(.47,1.28*Math.sqrt(n/count))*size);

@@ -33,7 +33,7 @@ export function registeredLevels(page,positions){
 }
 
 const {PI,min,max,abs,hypot,sin,cos,acos,atan2}=Math;
-const ink="#ba703c";
+const ink="#92785f";
 function stroke(ctx,alpha,width=1,dashed=false,color=ink){
   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.globalAlpha=alpha;
   if(dashed)ctx.setLineDash([3,5]);
@@ -109,19 +109,15 @@ export function drawLayers(ctx,stack,w,h,zoom,rects){
       const fade=1-max(0,(t-.4)/.21);
       shell(ctx,cam,r);
       if(outer){
-        // A grazing reflection on the retained surface only. Leave the
-        // centre pale, with a broader apricot rim opposite the light.
-        const rim=ctx.createRadialGradient(ox-r*.25,oy-r*.36,r*.29,ox,oy,r);
-        for(const [at,color] of [[0,"#fff9ee91"],[.53,"#ffe3c3a6"],[.85,"#ffbf82ac"],
-          [.966,"#ed9551a1"],[.994,"#ffd2a494"],[1,"#ffffffcc"]])rim.addColorStop(at,color);
-        const light=ctx.createRadialGradient(ox+r*.22,oy+r*.33,r*.27,ox,oy,r);
-        for(const [at,color] of [[0,"#ffffff00"],[.63,"#ffffff00"],[.86,"#ffffff84"],
-          [.94,"#fffffff2"],[.99,"#ffffff24"],[1,"#ffffff00"]])light.addColorStop(at,color);
+        // Only the outer surface carries colour. Avoid stacking translucent
+        // fills or white highlights as the number of inner layers grows.
+        const rim=ctx.createRadialGradient(ox-r*.28,oy-r*.38,r*.15,ox,oy,r);
+        for(const [at,color] of [[0,"#ffffff96"],[.66,"#fff6ed52"],[.96,"#f9d5b53a"],
+          [1,"#ffe8d43a"]])rim.addColorStop(at,color);
         ctx.globalAlpha=fade;
-        ctx.fillStyle=rim;ctx.fill();ctx.fillStyle=light;ctx.fill();ctx.globalAlpha=1;
+        ctx.fillStyle=rim;ctx.fill();ctx.globalAlpha=1;
       }
-      if(!air)stroke(ctx,fade*.82,outer?3.4:3,false,"#ffffff");
-      stroke(ctx,fade*(air?.38:outer?.38:.19),outer?1.1:.94,air);
+      stroke(ctx,fade*(outer?.24:.12+.12*opening),outer?.95:.72,air,outer?"#c08b61":ink);
     }
     if(!opening)continue;
     contour(ctx,outline);

@@ -76,6 +76,14 @@ if DEVICES:
     WEB = RELEASES / "20261222-web15-apricot"
     TIMER = "clusterpilot-protect-web15-apricot"
     GRAPH = POLICY.parent / "cognition-20261222-v3"
+ORBIT = Path(__file__).resolve().parent == RELEASES / "20261222-r16-mist"
+if ORBIT:
+    UPGRADE = GLOBE = COGNITION = True
+    PREVIOUS = RELEASES / "20261222-web15-apricot"
+    STAGE = RELEASES / "20261222-r16-mist"
+    WEB = RELEASES / "20261222-web16-mist"
+    TIMER = "clusterpilot-protect-web16-mist"
+    GRAPH = POLICY.parent / "cognition-20261222-v3"
 CATALOG = Path("/etc/clusterpilot/exit/catalog.json")
 PROJECTION = Path("/etc/systemd/system/clusterpilot-publication.service")
 PUBLISHERS = POLICY.with_name("publishers.json")
@@ -249,6 +257,8 @@ def prepare():
         prior_tool = "20261214-r11-globe1" if COGNITION else "20261214-r11"
         if DEVICES:
             prior_tool = "20261222-r13-cognition1"
+        if ORBIT:
+            prior_tool = "20261222-r15-apricot"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)
@@ -257,7 +267,16 @@ def prepare():
         expected = {"index.html", "style.css", "static", "static/app.js", "static/scene.js"}
         if COGNITION:
             expected.update({"cognition.html", "static/cognition.css", "static/cognition.js"})
-            check(not os.path.lexists(GRAPH), "project projection exists")
+            if ORBIT:
+                # This visual update must preserve the exact web15 snapshot,
+                # executables, home preview and every other page asset.
+                run("cmp", STAGE / "project.json", GRAPH / "project.json")
+                for name in ("clusterpilot-web", "clusterpilot-cognition"):
+                    run("cmp", STAGE / name, PREVIOUS / name)
+                for rel in expected - {"static", "static/cognition.js"}:
+                    run("cmp", assets / rel, PREVIOUS / "public" / rel)
+            else:
+                check(not os.path.lexists(GRAPH), "project projection exists")
         check(not assets.is_symlink() and {str(p.relative_to(assets)) for p in assets.rglob("*")} == expected,
               "unexpected web assets")
         for rel in expected:
@@ -292,6 +311,7 @@ def prepare():
     if COGNITION:
         shutil.copy(STAGE / "clusterpilot-cognition", WEB)
         files.append("clusterpilot-cognition")
+    if COGNITION and not ORBIT:
         identity = POLICY.stat()
         check(identity.st_uid != 0 and identity.st_uid == identity.st_gid, "unexpected web identity")
         GRAPH.mkdir(mode=0o700)
