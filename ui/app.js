@@ -72,6 +72,7 @@ async function api(name,data={}){
   return result;
 }
 let directory,selectedID,sourceID="A",names={},agent="management",devices=new Map();
+let initialDevice=__DOMAIN__?new URLSearchParams(location.search).get("node"):null;
 let snapshot,view=matchMedia("(max-width:640px)").matches?"list":"map";
 let inventoryFresh=false,queryNode,syncing=false,graphTimer,pendingSync=false,previewVersion;
 const pendingResults=new Map();
@@ -131,6 +132,10 @@ function select(id){
   if(!devices.has(id))return;
   if(selectedID!==id&&!narrow.matches)reveal(byId("detail"));
   selectedID=id;
+  if(__DOMAIN__&&document.body.hasAttribute("data-cognition")&&sourceID==="A"){
+    document.querySelector(".globe-link").href="/?device="+encodeURIComponent(id);
+    document.querySelector(".graph-link").href="/?view=cognition&device="+encodeURIComponent(id);
+  }
   byId("rename-form").hidden=true;
   byId("rename-status").textContent="";
   byId("query-status").textContent="";
@@ -436,6 +441,11 @@ function applySnapshot(r){
   byId("source").value=sourceID;
   byId("source").disabled=choices.length===1||!!queryNode;
   inventoryFresh=true;
+  if(initialDevice){
+    const target=initialDevice;
+    initialDevice=null;
+    if(devices.has(target))select(target);
+  }
   projects.update(snapshot);
   byId("map-status").textContent=`${r.nodes.length} 台目标设备　·　${r.nodes.filter(canQuery).length} 台配置读取授权　·　${demo?"模拟快照":"目录同步 "+localTime(r.at,true)}`;
   byId("snapshot").textContent=r.observed_at?"路径采集 "+localTime(r.observed_at,true):"没有有效的路径快照";

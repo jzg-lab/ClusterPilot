@@ -29,7 +29,7 @@ type gateway struct {
 
 func newGateway(backend, secret string) *gateway {
 	return &gateway{
-		cognition: cognitionReader{binary: "/opt/clusterpilot-web/clusterpilot-cognition", directory: "/var/lib/clusterpilot-web/cognition-20261222-v3"},
+		cognition: cognitionReader{binary: "/opt/clusterpilot-web/clusterpilot-cognition", directory: "/var/lib/clusterpilot-web/cognition-20261223-v4"},
 		sessions:  newSessions(), backend: backend, secret: secret,
 		client: &http.Client{
 			Transport:     &http.Transport{MaxConnsPerHost: 24, IdleConnTimeout: 30 * time.Second},
@@ -117,10 +117,17 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		if path == "/" && r.URL.Query().Get("view") == "cognition" {
-			h.Set("Content-Security-Policy", h.Get("Content-Security-Policy")+"; worker-src blob:")
-			file(w, g.assets, "cognition.html")
-			return
+		if path == "/" {
+			view := r.URL.Query().Get("view")
+			// The owner build ships one workspace for both spaces. A plain
+			// preview build has no project reader or cognition.html.
+			if view == "cognition" || view == "" {
+				if _, err := fs.Stat(g.assets, "cognition.html"); err == nil || view == "cognition" {
+					h.Set("Content-Security-Policy", h.Get("Content-Security-Policy")+"; worker-src blob:")
+					file(w, g.assets, "cognition.html")
+					return
+				}
+			}
 		}
 		name, found := appFiles[path]
 		if !found {

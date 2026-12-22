@@ -84,6 +84,14 @@ if ORBIT:
     WEB = RELEASES / "20261222-web16-mist"
     TIMER = "clusterpilot-protect-web16-mist"
     GRAPH = POLICY.parent / "cognition-20261222-v3"
+SPACES = Path(__file__).resolve().parent == RELEASES / "20261223-r17-spaces"
+if SPACES:
+    UPGRADE = GLOBE = COGNITION = True
+    PREVIOUS = RELEASES / "20261222-web16-mist"
+    STAGE = RELEASES / "20261223-r17-spaces"
+    WEB = RELEASES / "20261223-web17-spaces"
+    TIMER = "clusterpilot-protect-web17-spaces"
+    GRAPH = POLICY.parent / "cognition-20261223-v4"
 CATALOG = Path("/etc/clusterpilot/exit/catalog.json")
 PROJECTION = Path("/etc/systemd/system/clusterpilot-publication.service")
 PUBLISHERS = POLICY.with_name("publishers.json")
@@ -259,6 +267,8 @@ def prepare():
             prior_tool = "20261222-r13-cognition1"
         if ORBIT:
             prior_tool = "20261222-r15-apricot"
+        if SPACES:
+            prior_tool = "20261222-r16-mist"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)

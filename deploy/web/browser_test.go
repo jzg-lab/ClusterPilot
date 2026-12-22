@@ -37,13 +37,35 @@ func TestBrowserLogin(t *testing.T) {
 				"request_id": strings.Repeat("a", 32), "revision": map[string]any{"branch": "main", "commit": strings.Repeat("e", 40)}})
 			return
 		}
+		if r.URL.Path == "/api/resources" && r.Header.Get("Authorization") == "Bearer local-test" {
+			var body struct{ Node string }
+			if json.NewDecoder(r.Body).Decode(&body) != nil || (body.Node != "B" && body.Node != "C") {
+				t.Error("resource read outside fixture grant")
+				http.NotFound(w, r)
+				return
+			}
+			respondJSON(w, map[string]any{"node": body.Node, "request_id": strings.Repeat(strings.ToLower(body.Node), 32),
+				"sampled_at": time.Now().UTC(), "resources": map[string]any{
+					"os": "linux", "arch": "x86_64", "cpu_threads": 4,
+					"memory_total_bytes": 8 << 30, "memory_available_bytes": 3 << 30,
+					"disk_total_bytes": 20 << 30, "disk_available_bytes": 12 << 30,
+				}})
+			return
+		}
 		if r.URL.Path != "/api/inventory" || r.Header.Get("Authorization") != "Bearer local-test" {
 			http.NotFound(w, r)
 			return
 		}
-		respondJSON(w, map[string]any{"source": "A", "agent": "management", "nodes": []any{map[string]any{
+		rows := []map[string]any{{
 			"id": "C", "projects": []any{map[string]string{"project": "ClusterPilot", "node": "C"}}, "kind": "server", "agents": []string{"management"}, "link": "direct",
-		}}, "names": map[string]string{"C": "测试设备"}, "at": time.Now().Unix()})
+		}}
+		if os.Getenv("CP_COGNITION_BROWSER") == "1" {
+			rows[0]["resource_agents"] = []string{"management"}
+			rows = append(rows, map[string]any{"id": "B", "kind": "server", "agents": []string{"management"},
+				"resource_agents": []string{"management"}, "link": "relay"})
+		}
+		respondJSON(w, map[string]any{"source": "A", "agent": "management", "nodes": rows,
+			"names": map[string]string{"C": "测试设备"}, "at": time.Now().Unix(), "observed_at": time.Now().Unix()})
 	}))
 	defer backend.Close()
 	state := filepath.Join(t.TempDir(), "owner.json")
@@ -57,7 +79,7 @@ func TestBrowserLogin(t *testing.T) {
 				return err
 			}
 			g.cognition.binary = binary
-			g.cognition.directory = "../../docs/experiments/self-project/devices"
+			g.cognition.directory = "workspace"
 			t.Cleanup(g.cognition.stop)
 		}
 		if err := g.sessions.openState(state); err != nil {

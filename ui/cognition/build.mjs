@@ -5,23 +5,37 @@ import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 process.chdir(fileURLToPath(new URL("..",import.meta.url)));
 const read=p=>readFile(p,"utf8");
+const published=process.argv.includes("--web");
 const [shell,css,pilot,credits]=await Promise.all([
   read("cognition/index.html"),read("cognition/style.css"),read("cognition/pilot.css"),
   Promise.all(["three","lucide"].map(name=>read("node_modules/"+name+"/LICENSE")))
 ]);
 const bundle=await build({absWorkingDir:process.cwd(),entryPoints:["cognition/app.js"],bundle:true,minify:true,write:false,
+  define:{__WORLD__:String(published)},
   target:"es2022",format:"iife",legalComments:"inline",banner:{js:"/*!\n"+credits.join("\n")+"\n*/"}});
 const js=bundle.outputFiles[0].text.replace(/<\/script/gi,"<\\/script");
-if(process.argv.includes("--web")){
+if(published){
   await mkdir("web-dist/static",{recursive:true});
+  const [world,technician,styles]=await Promise.all(["index.html","technician.html","style.css"].map(file=>read("cognition/world/"+file)));
+  const modes=shell.match(/<nav id="modes"[\s\S]*?<\/nav>/)[0];
   const html=shell.replace("<!--style-->",'<link rel="stylesheet" href="/static/cognition.css">')
     .replace("<!--app-->",'<script src="/static/cognition.js"></script>')
     .replace("<body>",'<body data-published>')
-    .replace("双网工作区","认知网络")
-    .replace('<div class="brand">','<a class="brand" href="/?view=devices" title="返回设备管理" aria-label="返回设备管理">')
-    .replace("ClusterPilot</span></div>","ClusterPilot</span></a>");
+    .replace("双网工作区","我的资源")
+    .replace('<div class="brand">',`<div class="home-menu">
+      <button id="catalog-toggle" aria-label="资源目录" aria-expanded="false" aria-controls="resources"><i data-icon="PanelLeft"></i></button>
+      <a class="brand" href="/" title="我的资源">`)
+    .replace("ClusterPilot</span></div>","ClusterPilot</span></a></div>")
+    .replace(modes,`<nav id="spaces" aria-label="空间">
+      <button id="real" aria-pressed="true"><i data-icon="Globe"></i>现实空间</button>
+      <button id="digital" aria-pressed="false"><i data-icon="Waypoints"></i>数字空间</button>
+    </nav>`)
+    .replace('<span>连接中</span>',`<span>连接中</span>
+      <button id="ask-pi" aria-label="问管理员" title="问管理员" aria-expanded="false" aria-controls="conversation"><i data-icon="MessageCircle"></i></button>
+      <a id="dashboard-link" href="/?view=devices" title="设备管理与设置"><i data-icon="SlidersHorizontal"></i>设备管理</a>`)
+    .replace("<main>",()=>"<main>\n"+world.replace("<!--technician-->",()=>technician)+modes);
   await Promise.all([writeFile("web-dist/cognition.html",html),
-    writeFile("web-dist/static/cognition.css",css),
+    writeFile("web-dist/static/cognition.css",css+"\n"+styles),
     writeFile("web-dist/static/cognition.js",js)]);
 }else{
   await mkdir("concept-dist",{recursive:true});

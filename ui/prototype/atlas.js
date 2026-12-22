@@ -6,9 +6,8 @@ export const places = [
   { id: "hongkong", key: "B", lon: 114.17, lat: 22.32 },
   { id: "tokyo", key: "C", lon: 139.69, lat: 35.68 },
 ];
-const locs = places.map((place) => ({ ...place, p: geo(place.lon, place.lat) }));
-
-export function makeAtlas(canvas, data) {
+export function makeAtlas(canvas, data, registered) {
+  const locs = (registered ?? places).map(place => ({ ...place, p: geo(place.lon, place.lat) }));
   const C = canvas.getContext("2d"),
     R = 500,
     { sin, cos, min, max, sqrt, abs, hypot, acos, PI } = Math,
@@ -255,15 +254,22 @@ export function makeAtlas(canvas, data) {
       ct = sqrt(1 - e * e);
     const iso = (u, v, h) => [u * ca - v * sa, (u * sa + v * ca) * e - h * ct];
 
-    glow(7, 10, 108, 37, "#4e2a19ae", "#79513548", "#5e402500");
-    glow(0, 0, 108, 40, "#ff9a43ba", "#ffb76e68", "#ffc57800");
-    for (let k = 0; k < 2; k++) {
-      const f = (t * 0.38 + k * 0.5) % 1,
-        r = 72 + f * (active ? 43 : 23);
-      const alp = C.globalAlpha;
-      C.globalAlpha = alp * (1 - f) * 0.9;
-      ring(0, 0, r, e * r, "#ff8629", active ? 2.5 : 1.35);
-      C.globalAlpha = alp;
+    C.save();
+    if (registered) {
+      C.scale(.65, .66);
+      glow(5, 9, 94, 33, "#4e2a1975", "#79513530", "#5e402500");
+      if (active) ring(0, 0, 74, e * 74, "#ed84289a", 2.5);
+    } else {
+      glow(7, 10, 108, 37, "#4e2a19ae", "#79513548", "#5e402500");
+      glow(0, 0, 108, 40, "#ff9a43ba", "#ffb76e68", "#ffc57800");
+      for (let k = 0; k < 2; k++) {
+        const f = (t * 0.38 + k * 0.5) % 1,
+          r = 72 + f * (active ? 43 : 23);
+        const alp = C.globalAlpha;
+        C.globalAlpha = alp * (1 - f) * 0.9;
+        ring(0, 0, r, e * r, "#ff8629", active ? 2.5 : 1.35);
+        C.globalAlpha = alp;
+      }
     }
     ellipse(0, 4, 69, 69 * e + 2, linear(-72, 0, 74, 0, "#efac74", "#ffc18b", "#cb6b29", "#ffb059"));
     ellipse(0, 1, 69, 69 * e + 1, "#ffecd1");
@@ -273,6 +279,7 @@ export function makeAtlas(canvas, data) {
     ellipse(0, -3, 59, 59 * e, linear(-51, -23, 54, 15, "#fff", "#ecd8c5", "#fff3e7"));
     ring(0, -3, 59, 59 * e, "#fffbea", 1.3);
     glow(1, -2, 59, 19, "#563d2f8e", "#7c5d4656", "#73503800");
+    C.restore();
     // On focus the miniature rises slightly above its fixed locating ring.
     const lift = soft(emphasis);
     C.translate(0, -3 - 5 * lift);
@@ -328,6 +335,7 @@ export function makeAtlas(canvas, data) {
     block(-35, -15, 26, 25, 53, 1);
     block(-6, -17, 26, 27, main ? 66 : 57, 2);
     block(-12, 12, 22, 21, 23, 3);
+    if (registered) { C.restore(); return; }
     if (main) person(35, 5, 1, t);
     const a1 = (t * 1.1) % TAU;
     glow(69 * cos(a1), 69 * e * sin(a1), 13, 10, "#ffffffee", "#ffaf4533", "#ff8b3400");
@@ -485,7 +493,9 @@ export function makeAtlas(canvas, data) {
     const visible = locs
       .map((m) => {
         const [x, y, z] = proj(m.p);
-        const size = (m.key === "B" ? 1.13 : 0.93) * (0.62 + 0.38 * z) * clamp(0.67 / scale, 1, 1.26);
+        const size = registered
+          ? (m.home ? .70 : .57) * (.74 + .26 * z) * clamp(.57 / scale, 1, 1.20)
+          : (m.key === "B" ? 1.13 : 0.93) * (0.62 + 0.38 * z) * clamp(0.67 / scale, 1, 1.26);
         return { ...m, x, y, z, size, opacity: soft((z - 0.09) / 0.19) };
       })
       .filter((m) => m.z > 0.09);
@@ -494,7 +504,7 @@ export function makeAtlas(canvas, data) {
         if (marker.id !== view.focus) marker.opacity *= 1 - soft(view.approach * 3.1);
       }
     }
-    if (visible.length === 2) {
+    if (!registered && visible.length === 2) {
       const [a, b] = visible;
       const gap = hypot(a.x - b.x, a.y - b.y);
       const compression = min(1, gap / ((a.size + b.size) * 78));
@@ -523,7 +533,7 @@ export function makeAtlas(canvas, data) {
         glow(m.x, m.y, 24, 24, "#ffac53aa", "#ff972900");
         dot(m.x, m.y, 10, "#fff");
         dot(m.x, m.y, 7, "#eb7624");
-      } else site(m, time, m.key === "B", active, view.emphasis[m.id]);
+      } else site(m, time, registered ? m.home : m.key === "B", active, view.emphasis[m.id]);
       C.restore();
       if (m.opacity > 0.37)
         hits.push({

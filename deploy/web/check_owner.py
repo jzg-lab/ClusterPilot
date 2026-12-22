@@ -90,8 +90,22 @@ def check_cognition(request):
     }, "unexpected project placement")
     check(rpc({"read": {"op": "search", "term": "Rust 认知内核", "limit": 5}})["answer"]["nodes"][0]["name"]
           == "认知引擎", "alias search failed")
+    sites = {}
+    for node in scene["view"]["nodes"]:
+        if node["class"] != {"entity": "device"}:
+            continue
+        answer = rpc({"read": {"op": "details", "object": {"id": node["id"], "at": at}, "wiki": False}})["answer"]
+        check(answer["at"] == at, "stale device registration")
+        fields = {name: entry["value"]["fact"]["value"] for name, entry in answer["fields"].items()
+                  if entry.get("value") and not entry.get("conflict")}
+        sites[node["id"]] = tuple(fields.get(k) for k in ("设备编号", "地区", "定位范围", "示意经度", "示意纬度"))
+    check(sites == {
+        4294967295: ("A", "北京", "城市", 116.4074, 39.9042), 31: ("B", "香港", "城市", 114.17, 22.32),
+        32: ("C", "东京", "城市", 139.69, 35.68), 33: ("D", "土耳其", "国家", 35, 39),
+        21: ("Mac", None, None, None, None)
+    }, "unexpected device-to-project bindings")
     check(rpc("workspace")["at"] == at, "unstable workspace")
-    print("verified protected graph assets, alias lookup, direct and indirect views", counts, "layers", len(scene["levels"]))
+    print("verified four mapped sites, five bindings, graph assets, aliases and views", counts, "layers", len(scene["levels"]))
 
 
 def main():
@@ -209,7 +223,9 @@ def main():
             "and passkey settings",
         )
         for path in ("/", "/style.css", "/static/app.js", "/static/scene.js"):
-            local = ROOT / "ui/web-dist" / (path[1:] or "index.html")
+            assets = ROOT / "ui/web-dist"
+            home = "cognition.html" if (assets / "cognition.html").is_file() else "index.html"
+            local = assets / (path[1:] or home)
             check(
                 request(path, 200) == local.read_bytes(),
                 "protected asset mismatch " + path,

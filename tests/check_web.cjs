@@ -44,6 +44,141 @@ async function openManagement(page) {
   assert.equal(new URL(page.url()).search,"?view=devices");
 }
 
+// Exercise the owner build with a real read-only kernel and loopback inventory.
+// Model messages are intercepted here, never delivered to a live Pi.
+async function checkSpaces(page,label) {
+  const reads=[],prompts=[];
+  const observe=request=>{
+    if(new URL(request.url()).pathname==="/api/resources")reads.push(request.postDataJSON().node);
+  };
+  page.on("request",observe);
+  await page.route("**/api/chat",route=>route.fulfill({json:{turns:prompts.map(p=>({...p,state:"done",reply:"本机对话回执"}))}}));
+  await page.route("**/api/chat/send",route=>{
+    prompts.push(route.request().postDataJSON());
+    return route.fulfill({json:{}});
+  });
+  const ready=()=>page.locator('#sites button:visible').first().waitFor();
+  const detail=name=>page.locator("#overview h1").filter({hasText:name}).waitFor();
+  const pick=(id)=>page.locator('.asset[data-id="'+id+'"]').click();
+  const siteButton=(id)=>page.locator('.site-label[data-id="'+id+'"]');
+  const digital=name=>page.locator("#identity h1").filter({hasText:name}).waitFor();
+  await page.locator(".globe-link").click();
+  await ready();
+  await detail("管理机 A");
+  assert.equal(await page.locator("#resource-count").innerText(),"5 台设备 · 1 个项目");
+  assert.equal(await page.locator("#sites button:visible").count(),4);
+  assert.equal(await page.locator("#sites [data-id='21']").count(),0);
+  assert.equal(await page.locator("#overview .read-capacity").count(),0);
+  await capture(page,label+"-earth");
+  assert.deepEqual(reads,[]);
+  assert.deepEqual(prompts,[]);
+  if(label==="small"){
+    await page.locator("#catalog-toggle").click();
+    await page.locator("#resources.drawer").waitFor();
+    await pick(21);
+    await detail("本机 Mac");
+    assert.equal(await page.locator("#catalog-toggle").getAttribute("aria-expanded"),"false");
+  }
+  await siteButton(31).click();
+  await detail("香港 B");
+  assert.match(await page.locator("#overview").innerText(),/观察端 获准查询 东京节点服务/);
+  assert.equal(await page.locator(".asset[aria-pressed=true]").getAttribute("data-id"),"31");
+  await page.locator("#speech").click();
+  await page.locator("#send-talk:enabled").waitFor();
+  assert.match(await page.locator("#talk-context").innerText(),/香港 B/);
+  assert.deepEqual(prompts,[]);
+  await capture(page,label+"-bubble");
+  await page.locator("#prompt").fill("查看这台机器");
+  await page.locator("#send-talk").click();
+  await page.locator("#chat-feed").getByText("本机对话回执").waitFor();
+  assert.equal(prompts.length,1);
+  assert.equal(prompts[0].prompt,"查看这台机器\n所选资源：香港 B");
+  await page.keyboard.press("Escape");
+  await page.locator("#conversation").waitFor({state:"hidden"});
+  await page.locator("#overview .cross").click();
+  await digital("香港 B");
+  assert.equal(await page.locator("#digital").getAttribute("aria-pressed"),"true");
+  await page.locator(".tag.machine").filter({hasText:"香港 B"}).waitFor();
+  await page.locator("#real").click();
+  await detail("香港 B");
+  await ready();
+  await pick(33);
+  await detail("土耳其 D");
+  assert.match(await page.locator("#overview").innerText(),/国家级位置/);
+  assert.equal(await page.locator("#overview .read-capacity").count(),0);
+  await pick(21);
+  await detail("本机 Mac");
+  assert.match(await page.locator("#overview").innerText(),/未登记位置/);
+  assert.equal(await page.locator(".site-label[aria-pressed=true]").count(),0);
+  await pick(31);
+  await detail("香港 B");
+  if(label==="small") await page.emulateMedia({reducedMotion:"reduce"});
+  await page.locator("#patrol").click();
+  if(label==="desktop") {
+    await page.locator("#runner:not([hidden])").waitFor();
+    await page.waitForFunction(()=>Number(document.querySelector("#journey path").getAttribute("stroke-dashoffset"))<.65);
+    await capture(page,label+"-walk");
+    await page.locator("#skip").click();
+  }
+  await page.locator("#report:visible").waitFor();
+  assert.equal(await page.locator("#runner:not([hidden])").count(),0);
+  assert.deepEqual(reads,["B","C"]);
+  assert.match(await page.locator("#report").innerText(),/2 台取得容量/);
+  assert.match(await page.locator("#overview").innerText(),/3 GiB \/ 8 GiB/);
+  await capture(page,label+"-inspected");
+  await page.locator("#digital").click();
+  await digital("香港 B");
+  assert.match(await page.locator("#identity").innerText(),/12 GiB \/ 20 GiB/);
+  await page.locator(".device-home").click();
+  await digital("ClusterPilot");
+  await pick(32);
+  await digital("东京 C");
+  await page.locator("#identity .to-earth").click();
+  await detail("东京 C");
+  await page.locator("#overview .object-link").filter({hasText:"东京节点服务"}).first().click();
+  await detail("东京节点服务");
+  assert.equal(await siteButton(32).getAttribute("aria-pressed"),"true");
+  await page.locator("#digital").click();
+  await digital("东京节点服务");
+  await page.goBack();
+  await detail("东京节点服务");
+  await page.goForward();
+  await digital("东京节点服务");
+  await page.locator("#real").click();
+  await ready();
+  if(label==="desktop"){
+    // Permission may change while this tab is open. An old sample or an
+    // old grant must not survive the next preflight.
+    await pick(31);
+    await page.route("**/api/inventory",async route=>{
+      const current=await (await route.fetch()).json();
+      current.nodes.find(n=>n.id==="B").resource_agents=[];
+      return route.fulfill({json:current});
+    });
+    await page.locator("#overview .read-capacity").click();
+    await page.locator("#skip").click();
+    await page.locator("#overview").getByText(/尚未授权/).waitFor();
+    await page.locator("#patrol:enabled").waitFor();
+    assert.equal(await page.locator("#overview .gauge").count(),0);
+    assert.deepEqual(reads,["B","C"]);
+    await page.unroute("**/api/inventory");
+    await page.route("**/api/inventory",route=>route.abort());
+    await page.locator("#refresh").click();
+    await page.locator("#directory-note").getByText(/目录暂不可用/).waitFor();
+    await detail("香港 B");
+    assert.equal(await page.locator("#sites button").count(),4);
+    assert.equal(await page.locator("#overview .read-capacity").count(),0);
+    await page.unroute("**/api/inventory");
+  }
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.unroute("**/api/chat");
+  await page.unroute("**/api/chat/send");
+  page.off("request",observe);
+  await openManagement(page);
+  await page.locator("#projects-open:enabled").waitFor();
+  console.log("Four mapped sites, owner chat, graph handoff, capacity grants and patrol passed",label);
+}
+
 async function checkGlobe(page, label) {
   assert.equal(new URL(page.url()).search,"");
   await page.locator("#viewport canvas[data-ready=true]").waitFor();
@@ -111,12 +246,14 @@ async function checkGlobe(page, label) {
     await page.locator("#patterns").waitFor();
     await page.locator('[data-mode="projection"]').click();
     await page.locator('[data-tab="results"]').waitFor();
-    await page.locator("a.brand").click();
+    await openManagement(page);
     await page.locator("#projects-open:enabled").waitFor();
+    await checkSpaces(page,label);
     console.log("Protected project, atlas, catalog, patterns, query and return passed",label);
   }
   page.on("request",observe);
-  await link.click();
+  if(process.env.CP_COGNITION_BROWSER==="1")await page.goto(site+"/?view=preview");
+  else await link.click();
   await page.locator("#viewport canvas[data-ready=true]").waitFor();
   assert.equal(await page.locator("#node-count").innerText(),"4");
   assert.equal(await page.locator("#devices").count(),0);

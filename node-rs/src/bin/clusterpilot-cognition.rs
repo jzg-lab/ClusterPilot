@@ -40,7 +40,7 @@ fn reader(facts: Vec<Fact>) -> Outcome<Kernel> {
         &load,
         &Batch {
             at: kernel.stamp(&load)?,
-            evidence: "ClusterPilot · 2026-12-22 项目登记与发布记录".into(),
+            evidence: "ClusterPilot · 项目登记、云区域与发布记录".into(),
             changes: facts.into_iter().map(Edit::Put).collect(),
         },
     )?;

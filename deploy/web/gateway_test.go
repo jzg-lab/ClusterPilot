@@ -132,8 +132,12 @@ func TestOwner(t *testing.T) {
 	}
 	id := cookies[0].Value
 	call("POST", "/login", string(data), "", origin, 401)
-	if call("GET", "/", "", id, origin, 200).Body.String() != "private app" {
+	if call("GET", "/?view=devices", "", id, origin, 200).Body.String() != "private app" {
 		t.Fatal("missing protected page")
+	}
+	if home := call("GET", "/", "", id, origin, 200); home.Body.String() != "private graph" ||
+		!strings.Contains(home.Header().Get("Content-Security-Policy"), "worker-src blob:") {
+		t.Fatal("missing two-space workspace")
 	}
 	if call("GET", "/?view=cognition", "", id, origin, 200).Body.String() != "private graph" {
 		t.Fatal("missing protected graph")

@@ -5,6 +5,7 @@ import {stage} from "./canvas.js";
 import {discover,discoveryPanel,patternEvidence} from "./patterns.js";
 import {ask,initial,route,projection,queryScene,trace,examples} from "./projection.js";
 import {taskBoard} from "./pilot.js";
+import {workspace} from "./world/index.js";
 
 const budget={scans:2048,output:256};
 const trail=[];
@@ -38,6 +39,26 @@ const callbacks={
   findConcept:()=>browse(visit,{caption:"查找概念",at:state.at,plane:"concepts"})
 };
 const sceneView=stage(callbacks);
+let savedCamera;
+const world=__WORLD__?workspace({
+  fail,
+  leaveGraph(){
+    serial++;
+    $("map").removeAttribute("aria-busy");
+    savedCamera=sceneView.capture();
+    if(document.body.classList.contains("wide"))sceneView.widen();
+    sceneView.dispose();
+  },
+  openGraph(node,restore){
+    if(!state||!node)return;
+    if(restore&&node.id===state.selected.id){render(savedCamera);savedCamera=null;return}
+    if(!savedCamera&&state.plan?.members.has(node.id)){pick(state.nodes.get(node.id));return}
+    const equipment=node.class.entity==="device"||!node.layers?.includes("resources");
+    const mode=node.class==="concept"?"concept":"space";
+    load({id:node.id,mode,equipment:mode==="space"&&equipment,settings:{reset:true}},{push:true});
+    savedCamera=null;
+  }
+}):null;
 const board=taskBoard((mode,id)=>{
   board.hide();
   const req={mode,id};
@@ -86,6 +107,7 @@ function snapshot(){
     index:q?.index,tab,settings:sceneView.capture()};
 }
 function render(settings){
+  if(world&&!world.graph()){scheduleExpiry();return}
   $("back").disabled=!trail.length;
   $("depth").value=state.depth;
   light(null);mark(null);
@@ -93,6 +115,7 @@ function render(settings){
   $("tabs").hidden=!!state.discovery;
   if(state.discovery)discoveryPanel(state,callbacks);
   else inspector(state,state.tab,callbacks);
+  world?.onGraph(state);
   scheduleExpiry();
 }
 
@@ -101,7 +124,7 @@ function render(settings){
 function scheduleExpiry(){
   clearTimeout(expiry);
   if(state.sample.demo)return;
-  const until=Math.min(state.sample.until??Infinity,...[state.scene.view,state.details,state.owner,state.atlas,state.discovery?.report,state.discovery?.before].filter(Boolean).map(a=>a.until));
+  const until=Math.min(world?.until()??Infinity,state.sample.until??Infinity,...[state.scene.view,state.details,state.owner,state.atlas,state.discovery?.report,state.discovery?.before].filter(Boolean).map(a=>a.until));
   const wait=until*1000-Date.now();
   if(wait<=0){
     clear();
@@ -125,6 +148,8 @@ function ready(yes){
   for(const tab of [...$("tabs").children,...$("modes").children])tab.disabled=!yes;
 }
 function clear(){
+  savedCamera=null;
+  world?.clear();
   clearTimeout(expiry);
   close();serial++;trail.length=0;lastEntity=null;state=null;sceneView.dispose();ready(false);
   if(document.body.classList.contains("wide"))sceneView.widen();
@@ -137,7 +162,10 @@ function fail(err){
   if(["denied","stale","offline"].includes(err.code)){
     clear();
     $("identity").replaceChildren(el("h1","","需要重新同步"),el("p","","请同步内核，重新核对当前身份和版本。"));
-  }else if(!state)$("identity").replaceChildren(el("h1","","连接失败"),el("p","","点击右上角同步内核重试。"));
+  }else if(!state){
+    world?.clear("连接失败，请点击右上角重新同步。");
+    $("identity").replaceChildren(el("h1","","连接失败"),el("p","","点击右上角同步内核重试。"));
+  }
   problem(err);
 }
 
@@ -208,11 +236,18 @@ async function load(req={},opts={}){
     sameVersion(scene.view.at,at);
     const nodes=new Map(scene.view.nodes.map(n=>[n.id,n]));
     if(spec&&!nodes.has(id))id=spec.root;
-    const selected=nodes.get(id);
+    let selected=nodes.get(id);
     if(!selected)throw Error("当前范围未返回这个对象。");
     const discovery=mode==="patterns"?await discover(at,sample,scene,req,opts.rebase):null;
     if(turn!==serial)return;
-    const detail=discovery?{}:await properties(at,selected);
+    let detail=discovery?{}:await properties(at,selected);
+    if(turn!==serial)return;
+    const prepared=await world?.prepare(sample,scene,selected,detail.details,equipment,opts.rebase);
+    if(turn!==serial)return;
+    if(equipment&&prepared?.requested&&world.graph()&&nodes.has(prepared.requested.id)){
+      id=prepared.requested.id;selected=nodes.get(id);
+      detail=await properties(at,selected);
+    }
     if(turn!==serial)return;
     const tab=req.tab||(spec?"results":selected.class==="concept"?"fields":"links");
     if(tab==="history"){
@@ -233,6 +268,7 @@ async function load(req={},opts={}){
     if(query)query.grouping=req.grouping;
     state={at,sample,scene,atlas,nodes,selected,mode,tab,query,folded,depth,discovery,equipment,...detail};
     if(spec){scene.focus=id;trace(state,req.goal,req.index)}
+    prepared?.commit();
     $("notice").hidden=true;
     ready(true);
     render(req.settings||{reset:!previous.id||!!previous.spec!==!!spec});
@@ -339,7 +375,8 @@ function modeChange(mode){
   }
   if(mode==="atlas"&&!state.query){overview();return}
   if(mode==="space"&&state.sample.published&&state.mode!=="space"&&!state.query){
-    load({mode,id:state.sample.focus,equipment:true,settings:{reset:true}},{push:true});return;
+    const id=state.selected.class.entity==="device"?state.selected.id:state.sample.focus;
+    load({mode,id,equipment:true,settings:{reset:true}},{push:true});return;
   }
   if(mode==="space"&&state.atlas&&state.selected.class!=="concept"){local();return}
   if(mode==="list"&&state.query){callbacks.layout("list");return}
@@ -369,7 +406,8 @@ function developmentLab(){
 developmentLab();
 ready(false);
 $("by-machine").onclick=()=>{
-  if(state&&!state.plan)load({mode:"space",id:state.sample.focus,equipment:true,settings:{reset:true}},{push:true});
+  if(state&&!state.plan)load({mode:"space",id:state.selected.class.entity==="device"?state.selected.id:state.sample.focus,
+    equipment:true,settings:{reset:true}},{push:true});
 };
 $("by-relation").onclick=()=>{
   if(state?.plan)load({mode:"space",id:state.selected.id,equipment:false,settings:{reset:true}},{push:true});
@@ -398,9 +436,16 @@ for(const b of $("tabs").children)b.onclick=async()=>{
     }catch(err){if(turn===serial)fail(err);return}
   }
   state.tab=tab;inspector(state,tab,callbacks);$("inspector").scrollTop=0;
+  world?.onGraph(state);
 };
 document.addEventListener("keydown",event=>{
   if($("modal").open||!state||board.active())return;
+  if(world&&!world.graph()){
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){
+      event.preventDefault();$("find-object").click();
+    }
+    return;
+  }
   if(event.key==="Escape"&&document.body.classList.contains("wide"))sceneView.widen();
   else if(event.key==="Escape"&&state.query)exit();
   if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){

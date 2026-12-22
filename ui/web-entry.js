@@ -29,10 +29,12 @@ if (!["devices", "chat", "model"].includes(view)) {
   globe.title = "打开地球预览（模拟数据）";
   document.querySelector(".nav .brand").after(globe);
   if(document.body.hasAttribute("data-cognition")){
+    globe.textContent = "现实空间";
+    globe.title = "回到地球与设备目录";
     const graph = document.createElement("a");
     graph.className = "graph-link";
     graph.href = "/?view=cognition";
-    graph.textContent = "认知网络";
+    graph.textContent = "数字空间";
     globe.after(graph);
   }
   await import("./app.js");

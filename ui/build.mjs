@@ -1,5 +1,5 @@
 import {build} from "esbuild";
-import {readFile,writeFile,mkdir,copyFile} from "node:fs/promises";
+import {readFile,writeFile,mkdir,copyFile,rm} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 import {resolve} from "node:path";
@@ -32,6 +32,7 @@ if(process.argv.includes("--preview")||inputFile){
     await copyFile("style.css",dest+"style.css");
     const cognition=process.argv.includes("--cognition");
     if(cognition)await import("./cognition/build.mjs");
+    else await Promise.all(["cognition.html","static/cognition.css","static/cognition.js"].map(file=>rm(dest+file,{force:true})));
     await writeFile(dest+"index.html",index.replace("<body>",cognition?'<body class="web-start" data-cognition>':'<body class="web-start">'));
   }
   await build({...common,banner,entryPoints:[web?"web-entry.js":"app.js"],outfile:dest+"static/app.js",
