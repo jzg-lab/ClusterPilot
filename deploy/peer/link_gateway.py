@@ -68,6 +68,14 @@ if COGNITION:
     WEB = RELEASES / "20261222-web13-cognition1"
     TIMER = "clusterpilot-protect-web13-cognition1"
     GRAPH = POLICY.parent / "cognition-20261222-v1"
+DEVICES = Path(__file__).resolve().parent == RELEASES / "20261222-r14-devices"
+if DEVICES:
+    UPGRADE = GLOBE = COGNITION = True
+    PREVIOUS = RELEASES / "20261222-web13-cognition1"
+    STAGE = RELEASES / "20261222-r14-devices"
+    WEB = RELEASES / "20261222-web14-devices"
+    TIMER = "clusterpilot-protect-web14-devices"
+    GRAPH = POLICY.parent / "cognition-20261222-v2"
 CATALOG = Path("/etc/clusterpilot/exit/catalog.json")
 PROJECTION = Path("/etc/systemd/system/clusterpilot-publication.service")
 PUBLISHERS = POLICY.with_name("publishers.json")
@@ -238,7 +246,10 @@ def change_catalog(reverse=False):
 
 def prepare():
     if GLOBE:
-        run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / ("20261214-r11-globe1" if COGNITION else "20261214-r11"))
+        prior_tool = "20261214-r11-globe1" if COGNITION else "20261214-r11"
+        if DEVICES:
+            prior_tool = "20261222-r13-cognition1"
+        run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)
         check_status()

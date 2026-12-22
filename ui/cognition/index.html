@@ -35,6 +35,10 @@
     <section id="map" aria-label="局部关系图">
       <div id="bar">
         <div class="tools">
+          <div id="device-view" class="switch" hidden>
+            <button id="by-machine" aria-pressed="true">设备分层</button>
+            <button id="by-relation" aria-pressed="false">全部关系</button>
+          </div>
           <button id="back" title="返回上个对象" aria-label="返回上个对象" disabled><i data-icon="ArrowLeft"></i></button>
           <button id="browse" aria-label="查找资源" title="查找资源（⌘ / Ctrl + K）" disabled><i data-icon="Search"></i>查找资源</button>
           <select id="depth" aria-label="关系深度" title="从当前对象向外展开" disabled>
@@ -74,6 +78,7 @@
         </div>
         <button id="focus-lines" aria-pressed="false" hidden>只看直连</button>
         <button id="bridge" aria-pressed="false" hidden><i data-icon="Network"></i>双网映射</button>
+        <div id="machine-pages" hidden></div>
         <div id="legend"></div>
         <span id="hint"></span>
       </div>

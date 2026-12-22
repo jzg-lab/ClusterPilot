@@ -29,7 +29,7 @@ type gateway struct {
 
 func newGateway(backend, secret string) *gateway {
 	return &gateway{
-		cognition: cognitionReader{binary: "/opt/clusterpilot-web/clusterpilot-cognition", directory: "/var/lib/clusterpilot-web/cognition-20261222-v1"},
+		cognition: cognitionReader{binary: "/opt/clusterpilot-web/clusterpilot-cognition", directory: "/var/lib/clusterpilot-web/cognition-20261222-v2"},
 		sessions:  newSessions(), backend: backend, secret: secret,
 		client: &http.Client{
 			Transport:     &http.Transport{MaxConnsPerHost: 24, IdleConnTimeout: 30 * time.Second},

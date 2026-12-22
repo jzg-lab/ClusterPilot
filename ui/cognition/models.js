@@ -46,12 +46,33 @@ export function workshop(){
     block(lid,[0,.533,0],[1.72,1.095,.078],graphite,.045);
     display(lid,1.62,.985,[0,.534,.041]);
   }
-  function model(g,node,selected){
-    const accent=selected?ochre:0x6d908d;
+  function model(g,node,selected,floor){
+
+    const accent=selected?ochre:floor?0x607282:0x6d908d;
     const type=node.class.entity||node.class;
-    if(type==="device"&&/Mac|笔记本/i.test(node.name))laptop(g);
+    if(floor==="services"){
+      // Package with a recessed processor and exposed pins on four sides.
+      block(g,[0,.16,0],[1.5,.25,1.26],graphite,.085);
+      block(g,[0,.42,0],[1.34,.32,1.14],0xb1bac0,.055);
+      block(g,[0,.68,0],[1.55,.23,1.32],porcelain,.072);
+      block(g,[0,.81,0],[.86,.08,.76],accent,.045);
+      block(g,[0,.87,0],[.57,.055,.5],0xd3d9de,.03);
+      for(let i=-3;i<=3;i++)for(const side of [-1,1]){
+        block(g,[.159*i,.397,side*.594],[.065,.249,.116],graphite,.012);
+        block(g,[side*.703,.397,.14*i],[.121,.249,.065],graphite,.012);
+      }
+    }else if(floor==="apps"){
+      // Upright program window with a separate navigation pane.
+      block(g,[0,.585,0],[1.73,1.15,.34],0x4f565d,.09);
+      block(g,[0,.57,.16],[1.61,1.02,.062],0xf4f6f7,.045);
+      block(g,[-.555,.495,.212],[.34,.74,.055],accent,.022);
+      for(let i=0;i<3;i++){
+        block(g,[.13-i*.05,.78-i*.224,.21],[.88-i*.1,.095,.036],i?0xc0c9cf:accent,.015);
+        round(g,[-.64+i*.14,.992,.21],.038,.05,accent).rotation.x=Math.PI/2;
+      }
+    }else if(type==="device"&&/Mac|笔记本/i.test(node.name))laptop(g);
     else if(type==="device")rack(g,accent);
-    else if(type==="project"){
+    else if(type==="project"&&floor!=="projects"){
       block(g,[0,.065,0],[.97,.11,.62],0xc1c7c2);
       block(g,[0,.31,-.04],[.32,.56,.14],0xe8dfce);
       block(g,[0,.905,0],[2.18,1.34,.167],graphite,.07);
@@ -66,8 +87,8 @@ export function workshop(){
       }
       round(g,[0,1.06,0],.5,.04,accent);
       round(g,[0,1.084,0],.21,.016,0xe6eee4);
-    }else if(type==="replica"){
-      const tint=node.id%2?0xe1984a:0x709d97;
+    }else if(floor==="projects"||type==="replica"){
+      const tint=floor==="projects"?0xc3905d:node.id%2?0xe1984a:0x709d97;
       block(g,[0,.472,0],[1.33,.89,.45],tint,.09);
       block(g,[-.348,.927,-.124],[.56,.172,.177],tint,.05);
       for(let i=0;i<3;i++)block(g,[.04*i,.592-.057*i,.059*i],[1.17,.799,.049],i===1?0xe9e5d8:porcelain,.039);

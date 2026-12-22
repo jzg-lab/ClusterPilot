@@ -58,11 +58,51 @@ async function checkGlobe(page, label) {
   if(process.env.CP_COGNITION_BROWSER==="1"){
     await page.locator(".graph-link").click();
     await page.locator("#identity h1").filter({hasText:"ClusterPilot"}).waitFor();
-    assert.equal(await page.locator("#range").innerText(),"局部 · 10 个对象");
+    assert.equal(await page.locator("#range").innerText(),"全部关系 · 17 个对象");
     assert.equal(await page.locator("#organize:visible,#tasks-button:visible,#lab-button:visible,[data-tab=history]:visible").count(),0);
+    await page.locator(".tag.machine").first().waitFor();
+    assert.equal(await page.locator(".machine-name").count(),5);
+    assert.deepEqual(await page.locator(".machine-count span").allTextContents(),["4 台服务器","1 台电脑"]);
+    const levels=await page.locator(".floor-title").evaluateAll(items=>items.map(e=>[e.textContent,e.getBoundingClientRect().top]));
+    assert.deepEqual(levels.map(([name])=>name),["L1设备","L2程序","L3应用","L4项目"]);
+    for(let i=1;i<levels.length;i++)assert(levels[i][1]<levels[i-1][1]);
+    const tags=await page.locator(".tag[data-hosts]").evaluateAll(items=>items.map(e=>({
+      host:e.dataset.hosts,id:e.dataset.object,x:e.dataset.x,y:Number(e.dataset.y)
+    })));
+    assert.equal(tags.filter(n=>n.id===n.host).length,label==="small"?2:5);
+    for(const n of tags.filter(n=>n.id!==n.host)){
+      const base=tags.find(t=>t.id===n.host);
+      assert(base&&n.x===base.x&&n.y>base.y);
+    }
     await capture(page,label+"-cognition");
+    if(label==="small"){
+      assert(await page.locator("#machine-pages span").evaluate(e=>e.clientHeight<25&&e.scrollWidth<=e.clientWidth));
+      for(const name of ["东京 C","本机 Mac"]){
+        await page.locator('[aria-label="下一组设备"]').click();
+        await page.locator(".tag.machine").filter({hasText:name}).waitFor();
+      }
+      assert(await page.locator('[aria-label="下一组设备"]').isDisabled());
+      await page.locator(".device-home").click();
+      await page.locator(".machine-name").first().waitFor();
+    }
+    await page.locator(".machine-name").filter({hasText:"香港 B"}).click();
+    await page.locator("#identity h1").filter({hasText:"香港 B"}).waitFor();
+    assert.match(await page.locator("#content").innerText(),/香港节点服务/);
+    await capture(page,label+"-hongkong");
+    await page.locator(".device-home").click();
+    await page.locator(".machine-name").first().waitFor();
+    await page.locator(".programs button").filter({hasText:"香港节点服务"}).click();
+    await page.locator(".host-link").filter({hasText:"位于 香港 B"}).click();
+    await page.locator("#identity h1").filter({hasText:"香港 B"}).waitFor();
+    await page.locator(".device-home").click();
+    await page.locator(".machine-name").first().waitFor();
+    await page.locator("#by-relation").click();
+    await page.locator("#depth").waitFor();
+    await page.locator("#by-machine").click();
+    await page.locator(".machine-name").first().waitFor();
     await page.locator('[data-mode="atlas"]').click();
-    await page.locator("#network canvas").waitFor();
+    await page.locator("#network canvas[data-spatial=true]").waitFor();
+    await capture(page,label+"-orb");
     await page.locator('[data-mode="list"]').click();
     await page.locator("#listing").waitFor();
     assert.match(await page.locator("#listing").innerText(),/认知引擎/);

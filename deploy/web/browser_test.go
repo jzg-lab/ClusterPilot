@@ -57,7 +57,7 @@ func TestBrowserLogin(t *testing.T) {
 				return err
 			}
 			g.cognition.binary = binary
-			g.cognition.directory = "../../docs/experiments/self-project/online"
+			g.cognition.directory = "../../docs/experiments/self-project/devices"
 			t.Cleanup(g.cognition.stop)
 		}
 		if err := g.sessions.openState(state); err != nil {

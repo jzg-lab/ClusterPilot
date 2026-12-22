@@ -77,7 +77,17 @@ def check_cognition(request):
         check(not scene["view"]["truncated"] and "认知引擎" in nodes, "partial project")
         check(("SQLite" in nodes) == (depth == 4), "expected an indirect dependency")
         counts.append(len(nodes))
-    check(counts == [5, 10] and len(scene["levels"]) == 4, "unexpected project projection")
+    check(counts == [9, 17] and len(scene["levels"]) == 6, "unexpected project projection")
+    names = {node["id"]: node["name"] for node in scene["view"]["nodes"]}
+    placements = {(names[f["source"]], names[f["target"]]) for item in scene["view"]["facts"]
+                  if (f := item["fact"]).get("kind") == "hosted_on"}
+    check(placements == {
+        ("认知引擎", "管理机 A"), ("管理网页", "管理机 A"),
+        ("香港节点服务", "香港 B"), ("观察端", "香港 B"),
+        ("东京节点服务", "东京 C"), ("备用中继", "土耳其 D"),
+        ("本机资源中枢", "本机 Mac"), ("本机开发版", "本机 Mac"),
+        ("本机工作树", "本机 Mac"), ("测试实验室", "本机 Mac"),
+    }, "unexpected project placement")
     check(rpc({"read": {"op": "search", "term": "Rust 认知内核", "limit": 5}})["answer"]["nodes"][0]["name"]
           == "认知引擎", "alias search failed")
     check(rpc("workspace")["at"] == at, "unstable workspace")

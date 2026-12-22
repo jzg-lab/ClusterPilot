@@ -13,7 +13,7 @@ done
 for name in current_receipts.py link_gateway.py exit-catalog.json; do
   install -m 644 "deploy/peer/$name" "$stage/$name"
 done
-install -m 600 docs/experiments/self-project/online/project.json "$stage/project.json"
+install -m 600 docs/experiments/self-project/devices/project.json "$stage/project.json"
 (cd deploy/web && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o "$stage/clusterpilot-web" .)
 source deploy/peer/rust-build.sh
 cp_build_binaries node-rs linux "$stage" clusterpilot-cognition

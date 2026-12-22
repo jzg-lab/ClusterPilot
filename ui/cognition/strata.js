@@ -33,7 +33,7 @@ export function registeredLevels(page,positions){
 }
 
 const {PI,min,max,abs,hypot,sin,cos,acos,atan2}=Math;
-const ink="#428b87";
+const ink="#64707c";
 function stroke(ctx,alpha,width=1,dashed=false,color=ink){
   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.globalAlpha=alpha;
   if(dashed)ctx.setLineDash([3,5]);
@@ -93,7 +93,7 @@ function caption(ctx,plate,w,h,index,total,section,cam,rects){
   }
   ctx.beginPath();ctx.roundRect(x,y,width,height,6);
   ctx.fillStyle="#fffdfaee";ctx.fill();
-  ctx.fillStyle="#495652";ctx.textBaseline="middle";ctx.textAlign="center";
+  ctx.fillStyle="#394652";ctx.textBaseline="middle";ctx.textAlign="center";
   ctx.fillText(text,x+width/2,mid+.5);
   rects.push({x,y,w:width,h:height});
 }
@@ -112,8 +112,8 @@ export function drawLayers(ctx,stack,w,h,zoom,rects){
         // A grazing reflection on the retained surface only. Leave the
         // centre clear, with a broader cool rim opposite the light.
         const rim=ctx.createRadialGradient(ox-r*.25,oy-r*.36,r*.29,ox,oy,r);
-        for(const [at,color] of [[0,"#77d6cf00"],[.53,"#77d6cf02"],[.85,"#64cccb14"],
-          [.966,"#51bcbc35"],[.994,"#a8e8e94a"],[1,"#ffffffcc"]])rim.addColorStop(at,color);
+        for(const [at,color] of [[0,"#f5f6f774"],[.53,"#e1e4e7a8"],[.85,"#bfc7cfad"],
+          [.966,"#949fa994"],[.994,"#c4ccd570"],[1,"#ffffffcc"]])rim.addColorStop(at,color);
         const light=ctx.createRadialGradient(ox+r*.22,oy+r*.33,r*.27,ox,oy,r);
         for(const [at,color] of [[0,"#ffffff00"],[.63,"#ffffff00"],[.86,"#ffffff84"],
           [.94,"#fffffff2"],[.99,"#ffffff24"],[1,"#ffffff00"]])light.addColorStop(at,color);

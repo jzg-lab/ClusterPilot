@@ -110,7 +110,13 @@ function links(state,callbacks){
     f.parties.map(p=>(nodes.get(p.object)?.name||"待核对")+" · "+p.role).join("，")),"多方关系"));
   const groupName=selected.class==="concept"?"对应实例":"关联概念";
   if(bridges.length)parts.push(title(groupName),pageRows(bridges,makeLink,groupName));
-  if(connections.length)parts.push(title("直接关系"),pageRows(connections,makeLink,"直接关系"));
+  if(state.plan&&selected.class.entity==="device"){
+    const programs=state.plan.columns.find(c=>c.device===selected)?.programs||[];
+    const running=connections.filter(c=>programs.includes(c.peer)&&c.f.kind==="hosted_on");
+    const rest=connections.filter(c=>!running.includes(c));
+    parts.push(title("已登记程序 · "+running.length),pageRows(running,makeLink,"已登记程序"));
+    if(rest.length)parts.push(title("其他关系"),pageRows(rest,makeLink,"其他关系"));
+  }else if(connections.length)parts.push(title("直接关系"),pageRows(connections,makeLink,"直接关系"));
   if(summaries.length)parts.push(title("折叠后的连接"),pageRows(summaries,({f,peer})=>
     row(peer,verb(f.kind,f.target===selected.id)+" · "+f.count+" 条汇总",select),"汇总"));
   if(!parts.length)parts.push(el("p","",state.query?"这次投影没有包含其他连接。可打开对象查看周围关系。":"当前范围内没有已登记的连接。"));
@@ -119,7 +125,34 @@ function links(state,callbacks){
   return parts;
 }
 
+function machines(state,cb){
+  const {columns,project}=state.plan;
+  const servers=columns.filter(c=>!c.computer).length;
+  const counts=[servers+" 台服务器",columns.length-servers+" 台电脑"];
+  const heading=el("h1","",project.name);
+  const summary=el("div","machine-count",...counts.map(v=>el("span","",v)));
+  $("identity").replaceChildren(heading,summary);
+  $("tabs").hidden=true;
+  const parts=[title("设备上的程序")];
+  for(const {device,computer,programs} of columns){
+    const open=button(el("strong","",device.name),computer?"Monitor":"Server",()=>cb.pick(device),"machine-name");
+    open.append(icon("ChevronRight"));
+    const list=el("div","programs",...programs.map(p=>button(p.name,null,()=>cb.pick(p))));
+    if(!programs.length)list.append(el("small","","未登记程序"));
+    const item=el("section","machine-item",open,list);
+    item.onpointerenter=()=>cb.mark(device.id);
+    item.onpointerleave=()=>cb.mark(null);
+    parts.push(item);
+  }
+  parts.push(el("p","machine-note","仅列出本项目已登记的程序。切换到「全部关系」可查看代码和依赖。"));
+  $("content").replaceChildren(...parts);
+  $("rev").textContent="项目快照";
+  $("range").textContent="全部关系 · "+state.scene.view.nodes.length+" 个对象";
+}
+
 export function inspector(state,tab,cb){
+  if(state.plan&&state.selected.id===state.plan.project.id){machines(state,cb);return}
+  $("tabs").hidden=false;
   const {selected,scene,owner,at,query}=state;
   const [symbol,category]=type(selected);
   const layers=selected.layers.map(id=>levelName(scene.levels,id)).join("、");
@@ -127,7 +160,15 @@ export function inspector(state,tab,cb){
   const head=[el("div","node-title",el("div","portrait",icon(symbol)),
     el("div","",sub,el("h1","",selected.name)))];
   const buttons=[];
-  if(owner){
+  if(state.plan){
+    const home=button("全部设备","ArrowLeft",()=>cb.pick(state.plan.project),"device-home");
+    head.unshift(home);
+    for(const host of state.plan.columns.filter(c=>c.programs.some(n=>n.id===selected.id)))
+      head.push(button("位于 "+host.device.name,host.computer?"Monitor":"Server",()=>cb.pick(host.device),"host-link"));
+    const note=state.details.facts.find(d=>d.fact.type==="wiki");
+    if(note)head.push(el("p","device-detail",note.fact.text));
+  }
+  if(owner&&!state.plan){
     const via=owner.facts.some(d=>d.fact.kind==="default_owner")?"集合默认":"单独指定";
     const line=el("p","owner",icon("Users"),"维护方 · "+ownerName(owner)+(owner.decision?.owner?"（"+via+"）":""));
     if(!query&&state.sample.demo&&selected.id===21)line.append(control("变更维护方","Pencil",cb.transfer));

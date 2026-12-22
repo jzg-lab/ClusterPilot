@@ -2,13 +2,13 @@
 import * as T from "three";
 import {pixelRatio} from "./network.js";
 import {workshop} from "./models.js";
-import {deviceShelves} from "./deployment.js";
+import {deviceShelves,stackShelves} from "./deployment.js";
 import {mountMapping} from "./mapping.js";
 import {verb,describe,el,button} from "./view.js";
 
 const point=(...args)=>new T.Vector3(...args);
 const tones=[0x408779,0x577fab,0x8975aa,0xb27b54,0x66864f,0x9a6275];
-const initial=()=>({angle:.59,tilt:.47,scale:1,x:0,y:0,front:false});
+const initial=stack=>({angle:stack?.105:.59,tilt:stack?.305:.47,scale:1,x:0,y:0,front:false});
 
 export function groupsOf(scene){
   const groups=new Map(scene.levels.map(({level,depth})=>[level.id,{...level,depth,nodes:[]}]));
@@ -149,15 +149,18 @@ export function createSpace(parent,tags,cb,onLost){
     if(callback?.hosts&&(id!=null||inspecting!=null))highlight(null,id);
   }
   function build(state,options){
+    const stack=!!options.columns;
+    if(stack!==!!callback?.columns)pose=initial(stack);
     callback={...options,query:!!state.query};
     mapping?.dispose();mapping=null;source=null;
     retire(art);labels.length=targets.length=lines.length=bodies.length=corners.length=0;tags.replaceChildren();
     hovered=inspecting=null;selected=state.selected.id;
     const ranks=arrange(options.groups,options.hidden),centers=new Map();
     const hosts=options.hosts;
-    const compact=hosts&&parent.clientWidth<480;
-    reflow=hosts?()=>{if((parent.clientWidth<480)!==compact)build(state,options)}:null;
-    const tone=h=>tones[hosts.devices.indexOf(h)%tones.length];
+    const compact=!stack&&hosts&&parent.clientWidth<480;
+    reflow=hosts&&!stack?()=>{if((parent.clientWidth<480)!==compact)build(state,options)}:null;
+    const tone=h=>stack?0x82909a:tones[hosts.devices.indexOf(h)%tones.length];
+    const selectedHost=stack?hosts.byNode.get(selected):null;
     canvas.dataset.aligned=String(!!hosts);
     const {shelf,model,baseplate}=workshop();
     const query=state.query,activeIds=new Set(query?.path?.docs.map(d=>d.fact.id));
@@ -191,20 +194,31 @@ export function createSpace(parent,tags,cb,onLost){
         return {g,nodes:g.nodes,x:x0,z:z0,width:w,depth:d,coords:coords.map(([x,z])=>[x-cx,z-cz])};
       });
     }
-    const rows=hosts?deviceShelves(ranks,hosts):ranks.map(freeShelves);
-    const turn=compact?.49:hosts?.34:0,c=Math.cos(turn),s=Math.sin(turn);
+    const rows=stack?stackShelves(state.plan,options.columns):hosts?deviceShelves(ranks,hosts):ranks.map(freeShelves);
+    const turn=stack?0:compact?.49:hosts?.34:0,c=Math.cos(turn),s=Math.sin(turn);
     const place=(x,y,z)=>point(x*c+z*s,y,z*c-x*s);
     rows.forEach((row,r)=>{
-      const y=r*options.spacing*(compact?1.98:hosts?1.21:1.12);
+      const y=r*options.spacing*(stack?1:compact?1.98:hosts?1.21:1.12);
       const named=new Set();
+      if(stack){
+        const g=state.plan.levels[r];
+        const rail=label("floor-title",g.name,point(0,y+.46,0),-1);
+        rail.prepend(el("small","","L"+(g.depth+1)));
+        rail.dataset.level=g.id;
+        labels.at(-1).rail=true;
+      }
       row.sort((a,b)=>a.x-b.x);
       row.forEach(({g,nodes,owners,x:x0,z:z0,width:w,depth:d,coords})=>{
         const plane=new T.Group();
         plane.rotation.y=turn;
         plane.position.copy(place(x0,y-.28,z0));
-        art.add(plane);shelf(plane,0,0,w,d,owners?.map(tone));
+        art.add(plane);
+        if(stack){
+          const active=owners?.some(h=>selectedHost?.includes(h));
+          shelf(plane,0,0,w,d,[active?0xcf6426:0x86939e]);
+        }else shelf(plane,0,0,w,d,owners?.map(tone));
         for(const a of [-1,1])for(const b of [-1,1])corners.push(place(x0+a*w/2,y-.46,z0+b*d/2));
-        if(options.labels&&!named.has(g)){
+        if(!stack&&options.labels&&!named.has(g)){
           named.add(g);
           const e=label("shelf",g.name,place(x0-w*.5+(hosts?-.65:.3),y-.36,z0+d*.5),3);
           e.dataset.level=g.id||"";
@@ -213,14 +227,14 @@ export function createSpace(parent,tags,cb,onLost){
           const {x,z}=place(x0+coords[j][0],y,z0+coords[j][1]);
           const base=new T.Group();
           base.position.set(x,y,z);
-          base.rotation.y=turn*.65;
+          base.rotation.y=stack?-.34:turn*.65;
           const height=node.class.entity==="project"?1.6:1.1;
           bodies.push([point(x,y+height/2,z),point(x+.98,y+height/2,z),point(x,y+height,z)]);
           art.add(base);
           const focus=node.id===selected;
-          base.scale.setScalar(node.class==="group"?1.1:1.04);
+          base.scale.setScalar(stack?(r===0?1.34:1.13):node.class==="group"?1.1:1.04);
           baseplate(base,focus);
-          model(base,node,focus);
+          model(base,node,focus,stack?g.id:null);
           for(const side of [-1,1])include(x+side*1.14,y+(node.class.entity==="project"?1.77:1.39),z-.57);
           base.traverse(m=>{if(m.isMesh&&!m.userData.shadow)m.userData.node=node.id});
           if(!centers.has(node.id))centers.set(node.id,[]);
@@ -228,8 +242,8 @@ export function createSpace(parent,tags,cb,onLost){
           if(options.labels||focus){
             const name=node.name+(state.scene.folded.includes(node.id)?"  +":"");
             const device=node.class.entity==="device";
-            const located=owners?.length&&!device;
-            const anchor=point(x+.51,y-(compact?.86:hosts?.49:.32),z+.87);
+            const located=!stack&&owners?.length&&!device;
+            const anchor=stack?point(x,y-.58,z+1.32):point(x+.51,y-(compact?.86:hosts?.49:.32),z+.87);
             const pick=()=>cb.pick(node);
             const tag=label("tag",located?"":name,anchor,focus?0:1,located?null:pick);
             const target=located?button(name,null,pick,"resource-name"):tag;
@@ -237,7 +251,12 @@ export function createSpace(parent,tags,cb,onLost){
             tag.setAttribute("aria-current",String(focus));
             target.setAttribute("aria-label","定位"+node.name);
             Object.assign(tag.dataset,{object:node.id,x,y,z,level:g.id||""});
-            if(owners?.length){
+            if(stack&&owners?.length){
+              tag.dataset.hosts=owners.map(h=>h.id).join(",");
+              tag.classList.toggle("machine",device);
+              tag.classList.toggle("chosen-column",!!owners.some(h=>selectedHost?.includes(h)));
+              if(!device)tag.setAttribute("aria-description","位于"+owners[0].name);
+            }else if(owners?.length){
               const location=el("span","host-names");
               for(const h of owners){
                 const doc=hosts.evidence.get(node.id)?.get(h.id);
@@ -275,10 +294,12 @@ export function createSpace(parent,tags,cb,onLost){
       mapping=mountMapping(parent,state,cb,options.dock);
     }
     const paired=new Map();
+    const top=new Set(options.columns?.flatMap(c=>c.top.map(n=>n.id)));
     const priority=doc=>query?activeIds.has(doc.fact.id):doc.fact.source===selected||doc.fact.target===selected;
     function drawEdge(doc){
       const edge=doc.fact;
       if(!centers.has(edge.source)||!centers.has(edge.target))return;
+      if(stack&&edge.kind!=="hosted_on"&&(edge.source!==state.plan.project.id||!top.has(edge.target)))return;
       // Use the nearest pair of visible placements. A second placement must
       // not duplicate the relationship or imply another registered device.
       let from,to,dist=Infinity;
@@ -288,14 +309,29 @@ export function createSpace(parent,tags,cb,onLost){
       }
       const key=[edge.source,edge.target].sort().join("/");
       const lane=paired.get(key)||0;paired.set(key,lane+1);
-      const active=priority(doc);
+      const active=stack?edge.source===selected&&selected!==state.plan.project.id||
+        selectedHost?.some(h=>h.id===edge.target||hosts.byNode.get(edge.target)?.includes(h)):priority(doc);
       if(options.only&&!active||lines.length>=options.limit)return;
       const deployed=hosts&&edge.kind==="hosted_on"&&hosts.byNode.get(edge.source)?.some(h=>h.id===edge.target);
-      const curve=cable(from,to,lane,deployed);
-      const color=active?0xe96717:query?0x9d958b:0x708881;
-      const opacity=hosts?(deployed||options.only?1:active?.55:.13):active?1:query?.51:.71;
+      let curve;
+      if(stack){
+        const start=from.clone().add(point(0,-.26,-.76));
+        const end=to.clone().add(point(0,.96,-.76));
+        // Put host links behind their own column and keep the project fan
+        // above the highest programs. No derived app-to-program edges.
+        if(deployed){
+          const side=from.y-to.y>options.spacing*1.5?1.55:0;
+          curve=new T.CubicBezierCurve3(start,start.clone().add(point(side*1.35,-1,0)),
+            end.clone().add(point(side*1.35,1,0)),end);
+        }else{
+          curve=new T.CubicBezierCurve3(start,point(start.x,start.y-1.6,start.z),
+            point(end.x,start.y-.25,end.z),end);
+        }
+      }else curve=cable(from,to,lane,deployed);
+      const color=active?0xe96717:stack?0x8493a0:query?0x9d958b:0x708881;
+      const opacity=stack?(active?1:deployed?.88:.62):hosts?(deployed||options.only?1:active?.55:.13):active?1:query?.51:.71;
       const material=new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false});
-      const radius=hosts&&!deployed?(active?.022:.015):active?.036:.022;
+      const radius=stack?(active?.038:.025):hosts&&!deployed?(active?.022:.015):active?.036:.022;
       const line=new T.Mesh(new T.TubeGeometry(curve,36,radius,7,false),material);
       line.renderOrder=active?3:2;
       const arrow=new T.Mesh(new T.ConeGeometry(active?.108:.087,active?.255:.218,12),material);
@@ -325,7 +361,7 @@ export function createSpace(parent,tags,cb,onLost){
     });
     edges.sort((a,b)=>Number(priority(b))-Number(priority(a)));
     edges.forEach(drawEdge);
-    canvas.dataset.capped=String(edges.filter(d=>!options.only||priority(d)).length>lines.length);
+    canvas.dataset.capped=String(!stack&&edges.filter(d=>!options.only||priority(d)).length>lines.length);
     // One joint label for all parties. Do not convert a condition into
     // pairwise assertions. Draw it only when every party is in view.
     let paths=lines.length;
@@ -363,7 +399,7 @@ export function createSpace(parent,tags,cb,onLost){
     if(!origin){renderer.clear();return}
     const {angle,tilt,scale}=pose;
     const aligned=!!callback.hosts;
-    const margin=aligned?(w>=750?244:w>=670?192:0):w>=750?123:0;
+    const margin=callback.columns?(w<520?63:105):aligned?(w>=750?244:w>=670?192:0):w>=750?123:0;
     const side=!!mapping&&h<437&&w>445&&matchMedia("(min-width:781px) and (max-height:660px)").matches;
     const rail=side?174:0;
     const foot=mapping&&!side?(h>490?106:73):0;
@@ -371,7 +407,7 @@ export function createSpace(parent,tags,cb,onLost){
     const back=point(Math.sin(angle)*Math.cos(tilt),Math.sin(tilt),Math.cos(angle)*Math.cos(tilt));
     const right=point(Math.cos(angle),0,-Math.sin(angle)),up=point().crossVectors(back,right);
     const focal=h*.5/Math.tan(camera.fov*Math.PI/360);
-    const halfW=Math.max(27,(w-margin-rail-28)*.5),halfH=Math.max(26,(h-44-foot-top)*.5);
+    const halfW=Math.max(27,(w-margin-rail-28)*.5),halfH=Math.max(26,(h-(callback.columns?74:44)-foot-top)*.5);
     // Fit the perspective frustum against actual world-space corners, including
     // curves in front of the target, then center the projected footprint.
     let distance=focal/109;
@@ -393,7 +429,7 @@ export function createSpace(parent,tags,cb,onLost){
     camera.lookAt(origin);
     camera.zoom=scale*fit;
     const dx=pose.x+margin*(aligned?.5:.41)-rail*.5-(x1+x2)*camera.zoom*.5;
-    const dy=pose.y-4-foot*.5+top*.5-(y1+y2)*camera.zoom*.5;
+    const dy=pose.y-(callback.columns?12:4)-foot*.5+top*.5-(y1+y2)*camera.zoom*.5;
     camera.setViewOffset(w,h,-dx,-dy,w,h);
     camera.updateMatrixWorld();
     renderer.render(scene,camera);
@@ -424,7 +460,14 @@ export function createSpace(parent,tags,cb,onLost){
         a:rect.width/2+2,b:rect.height/2+1});
     }
     let verbs=0;
-    for(const {e,p,priority,a,b,alternatives} of labels){
+    for(const {e,p,priority,a,b,alternatives,rail} of labels){
+      if(rail){
+        const {y}=project(p);
+        e.hidden=y<b||y>h-b;
+        e.style.top=Math.round(y)+"px";
+        taken.push({x:a+10,y,a,b});
+        continue;
+      }
       const avoid=priority>=2;
       if(alternatives&&verbs>=6){e.hidden=true;continue}
       const viable=(r,x,y)=>Math.abs(x-r.x)>=r.a+a||Math.abs(y-r.y)>=r.b+b;
@@ -482,7 +525,7 @@ export function createSpace(parent,tags,cb,onLost){
   function set(camera){
     pose={...camera};callback?.camera(pose.front);schedule();
   }
-  function reset(){set(initial())}
+  function reset(){set(initial(!!callback?.columns))}
   canvas.onpointerdown=e=>{
     if(e.button!==0&&e.button!==1)return;
     canvas.setPointerCapture(e.pointerId);
@@ -539,7 +582,7 @@ export function createSpace(parent,tags,cb,onLost){
   const size=new ResizeObserver(()=>{if(!disposed&&parent.clientWidth)reflow?.();schedule()});
   size.observe(parent);
   return {build,zoom,reset,highlight,rotate:()=>rotate(Math.PI/4,0),pose:()=>({...pose}),set,
-    front:()=>set({...initial(),...(!pose.front?{front:true,angle:0,tilt:.148}:{})}),
+    front:()=>set({...initial(!!callback?.columns),...(!pose.front?{front:true,angle:0,tilt:.148}:{})}),
     dispose(){
       disposed=true;mapping?.dispose();size.disconnect();cancelAnimationFrame(frame);retire(art);
       canvas.removeEventListener("webglcontextlost",onLost);

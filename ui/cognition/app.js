@@ -82,7 +82,7 @@ function snapshot(){
   if(!state)return {};
   const {selected,mode,depth,folded,query:q,tab}=state;
   const d=state.discovery;
-  return {id:selected.id,mode,scope:d?.scope,batches:d?.batches,pattern:d?.index,page:d?.page,omit:d?.report.omitted,after:state.atlas?.start,depth,folded,spec:q?.spec,layout:q?.layout,grouping:q?.grouping,goal:q?.goal?.node.id,
+  return {id:selected.id,mode,equipment:state.equipment,scope:d?.scope,batches:d?.batches,pattern:d?.index,page:d?.page,omit:d?.report.omitted,after:state.atlas?.start,depth,folded,spec:q?.spec,layout:q?.layout,grouping:q?.grouping,goal:q?.goal?.node.id,
     index:q?.index,tab,settings:sceneView.capture()};
 }
 function render(settings){
@@ -178,12 +178,14 @@ async function load(req={},opts={}){
       else if((sample.demo||sample.published)&&view==="concept")req={mode:"concept"};
       else if(sample.demo&&view==="studio")req={mode:"space",id:sample.info.studio,depth:2};
       else if(view==="atlas")req={mode:"atlas",id:sample.demo?sample.info.studio:sample.focus,
-        settings:{cloud:{spatial:layout==="layers"||layout==="sphere",unfold:layout==="layers"?1:0}}};
+        settings:{cloud:{spatial:layout==="layers"||layout==="sphere"||sample.published&&layout!=="flat",unfold:layout==="layers"?1:0}}};
     }
     const spec=req.spec;
     let id=req.id??sample.focus;
     const mode=spec?"projection":req.mode||"space";
-    const depth=mode==="atlas"?1:req.depth??state?.depth??4;
+    const equipment=sample.published&&mode==="space"&&
+      (req.equipment??(opts.start&&params?.get("mode")!=="relations"));
+    const depth=equipment?4:mode==="atlas"?1:req.depth??state?.depth??4;
     let atlas;
     if(mode==="atlas"){
       const after=req.after??null;
@@ -201,7 +203,7 @@ async function load(req={},opts={}){
     const folded=req.folded??state?.folded??(sample.demo?[sample.info.group]:[]);
     const hops=mode==="patterns"&&req.scope!=="near"?0:depth;
     const scene=spec?await queryScene(at,spec,opts.prior):
-      (await rpc({project:{focus:{id,at},depth:hops,budget,folded:mode==="concept"||mode==="patterns"||atlas?[]:folded}})).scene;
+      (await rpc({project:{focus:{id:equipment?sample.focus:id,at},depth:hops,budget,folded:mode==="concept"||mode==="patterns"||atlas?[]:folded}})).scene;
     if(turn!==serial)return;
     sameVersion(scene.view.at,at);
     const nodes=new Map(scene.view.nodes.map(n=>[n.id,n]));
@@ -229,7 +231,7 @@ async function load(req={},opts={}){
     if(selected.class!=="concept")lastEntity=id;
     const query=spec?projection(spec,scene,req.layout||"space"):null;
     if(query)query.grouping=req.grouping;
-    state={at,sample,scene,atlas,nodes,selected,mode,tab,query,folded,depth,discovery,...detail};
+    state={at,sample,scene,atlas,nodes,selected,mode,tab,query,folded,depth,discovery,equipment,...detail};
     if(spec){scene.focus=id;trace(state,req.goal,req.index)}
     $("notice").hidden=true;
     ready(true);
@@ -259,6 +261,10 @@ function visit(n){
 }
 async function pick(n,inPlace=false){
   if(!n||!state||saving)return;
+  if(state.plan&&state.plan.members.has(n.id)){
+    if(n.id===state.selected.id)return;
+    inPlace=true;
+  }
   if(state.atlas){
     if(n.id===state.selected.id)return;
     if(!state.atlas.nodes.some(v=>v.id===n.id)){local(n);return}
@@ -275,7 +281,7 @@ async function pick(n,inPlace=false){
     if(turn!==serial)return;
     state.selected=n;Object.assign(state,detail);
     if(!state.query){
-      state.preview=n.id!==state.scene.focus;
+      state.preview=!state.plan&&n.id!==state.scene.focus;
       state.tab="links";
       render();$("inspector").scrollTop=0;
       return;
@@ -332,6 +338,9 @@ function modeChange(mode){
     run(initial(state.selected));return;
   }
   if(mode==="atlas"&&!state.query){overview();return}
+  if(mode==="space"&&state.sample.published&&state.mode!=="space"&&!state.query){
+    load({mode,id:state.sample.focus,equipment:true,settings:{reset:true}},{push:true});return;
+  }
   if(mode==="space"&&state.atlas&&state.selected.class!=="concept"){local();return}
   if(mode==="list"&&state.query){callbacks.layout("list");return}
   if(mode==="space"&&state.selected.class==="concept"){
@@ -359,10 +368,17 @@ function developmentLab(){
 }
 developmentLab();
 ready(false);
+$("by-machine").onclick=()=>{
+  if(state&&!state.plan)load({mode:"space",id:state.sample.focus,equipment:true,settings:{reset:true}},{push:true});
+};
+$("by-relation").onclick=()=>{
+  if(state?.plan)load({mode:"space",id:state.selected.id,equipment:false,settings:{reset:true}},{push:true});
+};
 $("refresh").onclick=refresh;
 $("depth").onchange=()=>load({...snapshot(),depth:Number($("depth").value)});
 $("back").onclick=back;
 $("browse").onclick=()=>browse(node=>{
+  if(state.plan?.members.has(node.id)){pick(node);return}
   if(!state.atlas?.nodes.some(n=>n.id===node.id)){visit(node);return}
   pick(node);sceneView.locate(node.id);
 },{at:state.at});

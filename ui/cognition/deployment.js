@@ -73,3 +73,49 @@ export function deviceShelves(ranks,{devices,byNode}){
     });
   });
 }
+
+// The device view is a projection over the supplied scene. It only includes
+// directly placed programs. Keep code, libraries and other links in the full
+// relationship view. A program with two hosts has two placements and one ID.
+export function devicePlan(groups,facts,focus){
+  const hosts=deployments(groups,facts);
+  const project=groups.find(g=>g.nodes.some(n=>n.id===focus&&n.class.entity==="project"));
+  if(!hosts||!project)return null;
+  const devices=groups.filter(g=>g.nodes.some(n=>n.class.entity==="device"));
+  const computers=new Set(devices.filter(g=>g.id==="computers").flatMap(g=>g.nodes.map(n=>n.id)));
+  const machines=hosts.devices.sort((a,b)=>Number(computers.has(a.id))-Number(computers.has(b.id))||
+    a.name.split(" ").at(-1).localeCompare(b.name.split(" ").at(-1),"en",{numeric:true}));
+  const rows=groups.filter(g=>["services","apps"].includes(g.id)).map(g=>({...g,
+    nodes:g.nodes.filter(n=>hosts.evidence.has(n.id))})).filter(g=>g.nodes.length);
+  if(!rows.length)return null;
+  const linked=new Set(facts.filter(d=>d.fact.type==="link"&&d.fact.source===focus).map(d=>d.fact.target));
+  const columns=machines.map(device=>{
+    const levels=rows.map(g=>g.nodes.filter(n=>hosts.evidence.get(n.id).has(device.id)));
+    // Limit project lines to the top directly linked row of each device.
+    const top=levels.filter(nodes=>nodes.some(n=>linked.has(n.id))).at(-1)||[];
+    return {device,computer:computers.has(device.id),programs:levels.flat(),top};
+  });
+  const levels=[{id:"machines",name:"设备",depth:0,nodes:machines},...rows,
+    {...project,nodes:project.nodes.filter(n=>n.id===focus)}];
+  return {columns,levels,hosts,project:levels.at(-1).nodes[0],
+    members:new Set(levels.flatMap(g=>g.nodes.map(n=>n.id)))};
+}
+
+// Each column keeps its X coordinate at every height, including empty layers.
+export function stackShelves(plan,columns){
+  const step=4.35;
+  const span=columns.map(c=>Math.max(1,...plan.levels.map(g=>g.nodes.filter(n=>c.programs.includes(n)).length)));
+  const width=step*span.reduce((a,b)=>a+b,0);
+  return plan.levels.map((g,index)=>{
+    if(index===plan.levels.length-1)return [{g,nodes:g.nodes,x:0,z:0,width:Math.min(width,5.4),depth:2.8,coords:[[0,0]]}];
+    let x=-width/2;
+    return columns.flatMap((c,i)=>{
+      const nodes=index===0?[c.device]:g.nodes.filter(n=>c.programs.includes(n));
+      const size=span[i]*step;
+      x+=size;
+      if(!nodes.length)return [];
+      return [{g,nodes,owners:[c.device],x:x-size/2,z:0,width:size-.38,depth:2.94,
+        coords:nodes.map((_,j)=>[(j-(nodes.length-1)/2)*step,0])}];
+    });
+  });
+}
