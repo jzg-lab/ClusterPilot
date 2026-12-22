@@ -6,6 +6,8 @@
 
 ## 线上批次
 
+**web16 全景球。** 所有者希望第一眼看清节点，仔细看才分辨层次。对照[正式域名截图](orbit/live.jpg)、[窄屏模拟](orbit/small.jpg)与[修改前](devices/live-orb.jpg)。完整球体只在最外层着色，内层用细线，展开时才逐渐加深。与 web15 比对[交付清单](orbit/SHA256SUMS)，同一快照、同一布局，七项网页文件中只改变认知脚本。
+
 **web15 设备分层。** 用户问「一共有几台服务器，每台上有哪些程序」。[正式域名截图](devices/live-devices.jpg)与[淡橘色全景球](devices/live-orb.jpg)由开发 Agent 在所有者会话下使用 ego lite 取得。对照本机 HTTPS 测试的[选中香港 B](devices/desktop-hongkong.jpg)、[320 像素宽](devices/small-cognition.jpg)和[原版地球](devices/desktop-globe.jpg)。[发布记录](../../delivery/results.md#真实项目认知网络上线)含临时回退、域名复核与报告恢复经过。
 
 [发布输入](devices/project.json)结合上批快照、A 上的设备目录和[部署记录](../../operations/runbook.md#常驻中继和调用端恢复)。土耳其 D 是纯转发服务器，不计入原网四端报告。本次新增的部署位置由开发 Agent 核对后登记，未扫描各机进程。分层图只保留项目、五台设备和八个直接登记了位置的程序或应用。工作树、实验室及 SQLite 可在「全部关系」中查。上下位置本身不能证明程序互相依赖，查依据以原始连接为准。执行 `python3 -B docs/experiments/self-project/audit.py` 可复查两批[清单](devices/SHA256SUMS)与首页文件一致性。

@@ -49,7 +49,7 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 所有者登录[认知网络](https://cluster.aglearn.ai/?view=cognition)后，由 A 上的 Go 网关核验会话和同源请求。`POST /api/cognition` 经标准输入输出调用固定的 Rust 子进程。第一次查询导入[本次快照](../experiments/self-project/devices/project.json)，在内存 SQLite 上撤销导入写权后查询。进程重启会重新导入，旧引用需在页面重新同步。该入口没有设备执行、图写入、治理 Pi 或管理员题库权限。设备管理仍走原服务。
 
-**现行版本。** [发布证据](../delivery/results.md#真实项目认知网络上线)对应 `78eefa6`。在 A 核对 `readlink /opt/clusterpilot-web` 指向 `/opt/clusterpilot-releases/20261222-web15-apricot`，再在 `/opt/clusterpilot-releases/20261222-r15-apricot` 运行下列命令。
+**现行版本。** [发布证据](../delivery/results.md#真实项目认知网络上线)对应 `b7a1336`。在 A 核对 `readlink /opt/clusterpilot-web` 指向 `/opt/clusterpilot-releases/20261222-web16-mist`，再在 `/opt/clusterpilot-releases/20261222-r16-mist` 运行下列命令。
 
 ```sh
 sha256sum --strict --quiet -c SHA256SUMS
@@ -59,9 +59,9 @@ python3 -IB current_receipts.py verify
 
 **本机复核。** 在管理 Mac 的同版源码执行 `npm run build:web --prefix ui -- --cognition`。在仓库根目录运行 `python3 -B deploy/web/check_owner.py --handoff --frontend --cognition`。检查脚本会替换未使用的临时交接并退出本次会话，不要和其他交接同时运行。仅需隔离测试时，先运行 `cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cognition`，然后在 `deploy/web` 运行 `CP_WEB_BROWSER=1 CP_COGNITION_BROWSER=1 go test -count=1 -run '^TestBrowserLogin$' -v .`。
 
-**复现设备分层发布。** 仅适用于基线 web13-cognition1。开发 Agent 用 Go、Node、Rust 1.100.1 和 [Zig musl 配置](node-install.md#维护者怎样构建下一版)运行 `bash deploy/peer/build_cognition.sh /绝对路径/全新目录`。用受信管理通道传到 A 上全新的 r15 目录，目录由 root 持有，权限 0700，逐项比对[清单](../experiments/self-project/devices/SHA256SUMS)。先查旧版网关、回执及四端报告。运行 `python3 -IB link_gateway.py prepare`，另建站点和独立状态目录。运行 `python3 -IB link_gateway.py activate` 挂上 12 分钟自动回退，切换链接并重启网关。核对网页、原有四端报告、回执和进程后，运行 `python3 -IB link_gateway.py confirm`，确认 `clusterpilot-protect-web15-apricot.timer` 已停止。新批次用新目录，不覆盖现行数据。
+**复现全景样式更新。** 基线为 web15-apricot。开发 Agent 使用 Go、Node、Rust 1.100.1 和 [Zig musl 配置](node-install.md#维护者怎样构建下一版)，在 Mac 从对应提交运行 `bash deploy/peer/build_cognition.sh /绝对路径/全新目录`。用受信管理通道交付到 A 全新的 r16 目录，由 root 持有，权限 0700，逐项比对[清单](../experiments/self-project/orbit/SHA256SUMS)。核实旧网关、回执及四端报告。运行 `python3 -IB link_gateway.py prepare`。该批只替换认知网页脚本，核对其余网页、可执行程序及原快照完全一致，沿用 v3 数据目录。运行 `python3 -IB link_gateway.py activate` 挂上 12 分钟自动回退并切换网关。核对登录、全景、四端报告、回执和进程，运行 `python3 -IB link_gateway.py confirm`，确认 `clusterpilot-protect-web16-mist.timer` 已停止。新批次用新目录，不覆盖现行数据。
 
-**回退。** 需要撤回此版时，在 r15 目录运行 `python3 -IB link_gateway.py rollback`，核对链接恢复到 `20261222-web13-cognition1`，进入 `/opt/clusterpilot-releases/20261222-r13-cognition1` 运行上述两项 verify。用 `f03c583` 的网页和检查脚本核对旧快照。保留 `/var/lib/clusterpilot-web/cognition-20261222-v3/project.json` 和旧版服务状态。下一版发布需要更新站点、工具、数据目录和[回执发布选择](../../scripts/sync_peer_receipts.py)。
+**回退。** 在 r16 目录运行 `python3 -IB link_gateway.py rollback`，核对链接恢复到 `20261222-web15-apricot`，进入 `/opt/clusterpilot-releases/20261222-r15-apricot` 运行上述两项 verify。用 `78eefa6` 的网页和检查脚本核对旧版。保留两版共用的 `/var/lib/clusterpilot-web/cognition-20261222-v3/project.json`。下一版发布需要更新站点、工具和[回执发布选择](../../scripts/sync_peer_receipts.py)。
 
 ## 地球首页的静态更新
 
@@ -551,7 +551,7 @@ python3 -B deploy/web/check_owner.py --handoff --continuity
 
 ### 只读授权送达摘要
 
-**web9 引入的送达投影继续运行。** 当前网关见 [web15](#真实项目认知网络发布)。r9 的采集器读取 r7 控制器的实际回执。所有者从[网络状态或退网预演](../network/contact-order.md#读取权限是否已经送达)取得结果。检查静态资源、所有者入口和新请求时，按顺序执行，避免并发消费同一个临时登录交接。
+**web9 引入的送达投影继续运行。** 当前网关见 [web16](#真实项目认知网络发布)。r9 的采集器读取 r7 控制器的实际回执。所有者从[网络状态或退网预演](../network/contact-order.md#读取权限是否已经送达)取得结果。检查静态资源、所有者入口和新请求时，按顺序执行，避免并发消费同一个临时登录交接。
 
 ```sh
 python3 -Bu deploy/web/check_links.py --delivery --wait 65
@@ -569,7 +569,7 @@ python3 -Bu deploy/web/check_owner.py --handoff --continuity
 
 运维端备有三台机器的受信 SSH 别名时，可以从仓库执行 `python3 -B scripts/sync_peer_receipts.py --manager "$A_ALIAS" --source "$B_ALIAS" --target "$C_ALIAS"`。默认同步两边并在 A 发布所有者摘要，`--ledger-only` 只合并，`--side B` 或 `--side C` 只导入一边。它使用[脱敏同步工具](../../scripts/sync_peer_receipts.py)核对导出程序、角色及主体。任一侧暂时不可达时另一侧仍可同步，返回 2 并列出未送达的设备。恢复后重复执行不会重派原请求。
 
-**适用组合。** A 的 r7 控制器、r4 所有者历史导出程序、web15 和 r15。按[现行发布](#真实项目认知网络发布)选择与现行页面匹配的目录，使用[现行核验工具](../../deploy/peer/current_receipts.py)。r9 内旧工具仅配 web9，r7 内旧工具仅配 web8。
+**适用组合。** A 的 r7 控制器、r4 所有者历史导出程序、web16 和 r16。按[现行发布](#真实项目认知网络发布)选择与现行页面匹配的目录，使用[现行核验工具](../../deploy/peer/current_receipts.py)。r9 内旧工具仅配 web9，r7 内旧工具仅配 web8。
 
 ```sh
 sha256sum --strict -c SHA256SUMS

@@ -22,6 +22,14 @@
 
 ## 真实项目认知网络上线
 
+### web16 认知球外沿和层线
+
+2026 年 12 月 22 日，北京时间 12 时 27 分由开发 Agent 在 A 激活，12 时 30 分确认。按所有者意见降低外层橘色浓度，去掉高光环和内层填色，完整球体的内层使用 0.72 像素细线，剖开时逐渐加深。[线上效果](../experiments/self-project/orbit/live.jpg) · [上版对照](../experiments/self-project/devices/live-orb.jpg) · [窄屏模拟](../experiments/self-project/orbit/small.jpg)
+
+- 本机 `main` 提交 `b7a1336` 的[清单](../experiments/self-project/orbit/SHA256SUMS)与 A 一致。与 web15 相比只变更认知网页脚本和两个发布核验脚本。复用 web15 项目资料和程序，未改首页地球。
+- Mac 的 HTTPS 连接曾重置，重试后[所有者核对](../../deploy/web/check_owner.py)通过，7 份网页文件匹配，1 跳和 4 跳仍为 9 和 17 个对象。ego lite 在正式域名打开立体全景。临时 HTTPS 登录、认知工作区及 56 项运维测试通过。
+- 重启后 B 短暂未知。确认时策略 3，A、B、C 为 applied，Mac 仍为 degraded，读取送达 confirmed，40 条回执全部匹配，计时器停止，两项页面服务 active。另行复查域名连接间歇重置和 Mac 到 B 的联系。
+
 ### web15 设备分层与淡橘色认知全景
 
 2026 年 12 月 22 日，北京时间。所有者要求从服务器向上看程序、应用和项目，保留原首页地球。开发 Agent 在 Mac 的 `main` 提交 `78eefa6` 构建，在 A 从 web13 切换到 web15。12 时 09 分启用，12 时 19 分确认。[正式域名的设备分层图](../experiments/self-project/devices/live-devices.jpg) · [全景球](../experiments/self-project/devices/live-orb.jpg) · [发布输入和截图说明](../experiments/self-project/README.md#线上批次) · [复验与回退](../operations/runbook.md#真实项目认知网络发布)

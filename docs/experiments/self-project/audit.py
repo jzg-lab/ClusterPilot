@@ -97,3 +97,11 @@ if __name__ == "__main__":
     for asset in ("index.html", "style.css", "static/app.js", "static/scene.js"):
         check(old["public/" + asset] == new["public/" + asset], "home preview changed")
     print("OK · web15 retained all four web13 home preview assets")
+    manifest = (HERE.parent / "orbit" / "SHA256SUMS").read_bytes()
+    check(hashlib.sha256(manifest).hexdigest() == "2a012ce0a043c9b47760c5007f77a049ed5ff5de21886ccd5cc2799a0a27c7c6",
+          "web16 manifest changed")
+    orbit = {name: digest for digest, name in (line.split("  ") for line in manifest.decode().splitlines())}
+    check(orbit.keys() == new.keys() and {name for name in orbit if orbit[name] != new[name]} == {
+        "link_gateway.py", "current_receipts.py", "public/static/cognition.js"
+    }, "unexpected web16 changes")
+    print("OK · web16 retained the web15 snapshot and all other web assets")
