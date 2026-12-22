@@ -275,6 +275,17 @@ async function verifyProjections(browser,url){
 }
 
 const readyGraph=p=>p.waitForFunction(()=>Number(document.querySelector("#network canvas")?.dataset.draws)>0);
+async function openAtlas(browser,url,layout){
+  const entry=new URL(url);
+  entry.searchParams.set("view","atlas");
+  entry.searchParams.set("layout",layout);
+  const p=await makePage(browser,entry.href);
+  await readyGraph(p);
+  assert.equal(await p.locator("#network canvas").getAttribute("data-spatial"),"true");
+  assert.equal(await p.getByLabel("球面展开程度").inputValue(),layout==="layers"?"100":"0");
+  assert.equal(await p.getByRole("button",{name:"示例"}).count(),0);
+  return p;
+}
 const stats=p=>p.evaluate(()=>{
   const c=document.querySelector("canvas");
   return {...c?.dataset,width:c?.width,height:c?.height,dom:document.getElementsByTagName("*").length};
@@ -422,7 +433,86 @@ async function verifyScale(browser){
     await p.close();
   });
 }
+async function verifyOrbit(){
+  const {registeredLevels}=await import("../ui/cognition/strata.js");
+  const {prepareOrbit,projectLayers}=await import("../ui/cognition/orbit.js");
+  const nodes=["device","service","database","project","group","concept"].map((kind,id)=>({id,class:kind}));
+  const positions=new Map(nodes.map(n=>[n.id,n.id]));
+  const layers=[[0,4],[1],[2,0],[3]].map((objects,depth)=>({name:String(depth),depth,objects}));
+  assert.equal(registeredLevels({nodes,layers:layers.slice(0,1)},positions),null);
+  const stack=registeredLevels({nodes,layers},positions);
+  assert.deepEqual(stack.duplicates,[{i:0,r:2}]);
+  const vector=()=>new Float32Array(nodes.length);
+  const box={x:0,y:0,w:100,h:100},px=vector(),py=vector();
+  prepareOrbit(stack,{x:vector(),y:vector(),z:vector(),root:vector(),anchors:[0]},box,nodes);
+  const pose={angle:.36,tilt:-.29,x:0,y:0,zoom:1};
+  for(const w of [320,1440])for(const unfold of [0,.2,.4,.6,.8,1]){
+    projectLayers(stack,box,{...pose,unfold},w,660,w/2,330,px,py,vector(),vector(),vector());
+    const {size,ox,oy,angle}=stack.camera;
+    assert.ok([...px,...py,stack.duplicates[0].x,stack.duplicates[0].y].every(Number.isFinite));
+    if(unfold<=.4){
+      assert.equal(angle,Math.PI*(1-1.25*unfold));
+      const distances=[5,0,1,2,3,4].map(i=>Math.hypot((px[i]-ox)/size,(py[i]-oy)/size,stack.orbit.depth[i]));
+      assert.ok(distances.every((d,i)=>!i||d<distances[i-1]));
+    }
+    if(unfold===1){
+      assert.ok(py[5]<py[3]&&py[3]<py[2]&&py[2]<py[1]&&py[1]<py[0]);
+      assert.equal(py[4],py[0]);
+      assert.ok(Math.abs(stack.duplicates[0].y-py[2])<.001);
+    }
+  }
+}
+async function verifyDeployment(p){
+  const {deployments,deviceShelves}=await import("../ui/cognition/deployment.js");
+  const node=(id,entity)=>({id,class:{entity}});
+  const hardware={nodes:[1,2,3,4].map(i=>node(i,"device"))};
+  const services={nodes:[5,6,7].map(i=>node(i,"service"))};
+  const groups=[hardware,services];
+  const link=(source,target,kind="hosted_on")=>({fact:{source,target,kind,type:"link"}});
+  assert.equal(deployments(groups,[link(5,1,"requires"),link(5,6),link(5,9)]),null);
+  const shared=deployments(groups,[link(5,1),link(5,3),link(5,3),link(6,2),link(7,2)]);
+  assert.deepEqual(shared.byNode.get(5).map(d=>d.id),[1,3]);
+  const [lower,upper]=deviceShelves([[hardware],[services]],shared);
+  const dual=upper.find(t=>t.owners.length===2);
+  assert.ok(dual.x-dual.width/2>lower.at(-1).x);
+  const same=upper.find(t=>t.nodes.length===2);
+  assert.equal(same.x,lower[1].x);
+  assert.equal(new Set(same.coords.map(([x])=>x)).size,2);
+  const all=deployments(groups,[1,2,3,4].map(d=>link(5,d)));
+  assert.equal(all.byNode.get(5).length,4);
+  const positions=await p.evaluate(()=>Object.fromEntries([...document.querySelectorAll("#tags .tag")]
+    .map(({dataset:d})=>[d.object,{hosts:d.hosts,x:+d.x,z:+d.z}])));
+  assert.equal(positions[100].hosts,undefined);
+  assert.equal(positions[101].hosts,undefined);
+  for(const [id,host] of [[102,108],[105,108],[106,110],[104,111],[107,111]]){
+    assert.deepEqual(positions[id],positions[host]);
+    assert.equal(positions[id].hosts,String(host));
+  }
+  assert.equal(positions[103].hosts,"109,110");
+  assert.ok(positions[109].x<positions[103].x&&positions[103].x<positions[110].x);
+  const nearby=()=>p.locator(".tag.same-device").evaluateAll(tags=>tags.map(t=>+t.dataset.object).sort());
+  await p.getByRole("button",{name:"定位渲染机 A"}).hover();
+  assert.deepEqual(await nearby(),[103,109]);
+  await p.getByRole("button",{name:"定位渲染机 B"}).hover();
+  assert.deepEqual(await nearby(),[103,106,110]);
+  for(const device of ["渲染机 A","渲染机 B"]){
+    await press(p,"核对连线 渲染服务 部署在 "+device);
+    assert.equal(await p.locator("#modal .statement button").last().innerText(),device);
+    await press(p,"关闭");
+  }
+  await press(p,"按设备对齐");
+  assert.equal((await stats(p)).aligned,"false");
+  assert.equal(await p.locator("#tags .host-names").count(),0);
+  await press(p,"按设备对齐");
+  assert.equal((await stats(p)).aligned,"true");
+  assert.equal(await p.locator("#tags .tag.shared").count(),1);
+  await press(p,"隐藏软件与服务");
+  assert.equal(await p.locator(".tag.shared").count(),0);
+  await press(p,"显示软件与服务");
+  assert.equal((await stats(p)).links,"18");
+}
 async function verifyAtlas(browser,url){
+  await verifyOrbit();
   const p=await makePage(browser,url+"?view=atlas");
   await p.setViewportSize({width:1440,height:940});
   await readyGraph(p);
@@ -444,12 +534,75 @@ async function verifyAtlas(browser,url){
   assert.equal(+layered.levels,5);
   assert.equal(layered.visible,page.nodes);
   assert.equal(layered.edges,page.edges);
+  assert.equal(layered.unfold,"0");
+  const slider=p.getByLabel("球面展开程度");
+  await capture(p,"atlas-sphere");
+  await press(p,"半球剖面");
+  await p.waitForFunction(()=>document.querySelector("canvas").dataset.unfold==="40");
+  await capture(p,"atlas-cutaway");
+  // Drive actual range input events in both directions, including the seam.
+  // No object, arc, selection or layout worker should be replaced by a drag.
+  const requests=[];
+  const record=request=>requests.push(request.resourceType());
+  p.on("request",record);
+  const profile=await slider.evaluate(async input=>{
+    const canvas=document.querySelector("#network canvas"),frames=[];
+    const seek=value=>{input.value=value;input.dispatchEvent(new Event("input",{bubbles:true}))};
+    seek(40);
+    await new Promise(requestAnimationFrame);
+    for(let i=0;i<=200;i++){
+      const value=i<=100?i:200-i;
+      const start=performance.now();
+      // Bracket the application's callback in the same animation frame.
+      // This excludes the wait for vsync and does not measure GPU completion.
+      let begin;
+      requestAnimationFrame(()=>{begin=performance.now()});
+      seek(value);
+      await new Promise(requestAnimationFrame);
+      const end=performance.now();
+      const {unfold,visible,drawn,selected}=canvas.dataset;
+      frames.push({value,unfold,visible,drawn,selected,input:end-start,draw:end-begin});
+    }
+    const last=canvas.dataset.draws;
+    for(let i=0;i<8;i++)await new Promise(requestAnimationFrame);
+    if(last!==canvas.dataset.draws||canvas!==document.querySelector("#network canvas"))throw Error("unexpected redraw");
+    return frames;
+  });
+  p.off("request",record);
+  assert.deepEqual(requests,[]);
+  for(const step of profile){
+    assert.equal(+step.unfold,step.value);
+    assert.equal(step.visible,page.nodes);
+    assert.equal(step.drawn,page.edges);
+    assert.equal(step.selected,page.selected);
+  }
+  for(const key of ["input","draw"]){
+    const ms=profile.map(s=>+s[key].toFixed(2)).sort((a,b)=>a-b);
+    console.log("Sphere",key,"(ms)",{samples:ms.length,median:ms[100],p95:ms[190],max:ms[200]});
+  }
+  await press(p,"分层展开");
+  await p.waitForFunction(()=>document.querySelector("canvas").dataset.unfold==="100");
   await capture(p,"atlas-spatial");
   await press(p,"只看直连");
   await p.waitForFunction(()=>+document.querySelector("canvas").dataset.drawn===6);
   await capture(p,"atlas-spatial-focus");
+  await slider.press("Home");
+  await p.waitForFunction(()=>document.querySelector("canvas").dataset.unfold==="0");
+  await press(p,"旋转 45°");
+  const turned=await stats(p);
+  assert.equal(turned.drawn,"6");
+  assert.ok(+turned.x>0&&+turned.x<turned.width&&+turned.y>0&&+turned.y<turned.height);
   await press(p,"只看直连");
+  await press(p,"放大");
+  await p.waitForFunction(()=>+document.querySelector("canvas").dataset.zoom>1);
+  const locked=await stats(p);
+  await slider.press("End");
+  await p.waitForFunction(()=>document.querySelector("canvas").dataset.unfold==="100");
+  const unfolded=await stats(p);
+  assert.equal(unfolded.zoom,locked.zoom);
+  assert.equal(unfolded.x,locked.x);assert.equal(unfolded.y,locked.y);
   await press(p,"旋转 45°");await press(p,"平面");await press(p,"只看直连");
+  assert.ok(await slider.isHidden());
   await p.waitForFunction(()=>+document.querySelector("canvas").dataset.drawn===6);
   await capture(p,"atlas-only");await press(p,"只看直连");
   await pickView(p,"查看周围");
@@ -458,6 +611,7 @@ async function verifyAtlas(browser,url){
   console.log("Studio",studio);
   assert.equal(studio.camera,"perspective");assert.equal(+studio.links,18);
   assert.equal(await p.locator("#tags .tag").count(),12);
+  await verifyDeployment(p);
   assert.ok(await p.evaluate(()=>{
     const tags=[...document.querySelectorAll("#tags .tag")];
     return new Set(tags.map(t=>t.dataset.y)).size===4&&tags.some(a=>tags.some(b=>
@@ -492,18 +646,37 @@ async function verifyAtlas(browser,url){
   for(let i=0;i<5;i++)await press(p,"放大");
   await settle(p);await waitText(p,"渲染机 A");
   assert.equal((await stats(p)).links,"18");
-  await p.setViewportSize({width:390,height:844});await capture(p,"studio-small");
+  for(const [width,height] of [[320,650],[390,844]]){
+    await p.setViewportSize({width,height});
+    await p.waitForFunction(()=>{
+      const tags=[...document.querySelectorAll("#tags .tag")];
+      const names=[...document.querySelectorAll(".shared .host-names button")];
+      const row=level=>tags.filter(t=>t.dataset.level===level).map(t=>t.getBoundingClientRect());
+      const levels=[...new Set(tags.map(t=>t.dataset.level))].map(row);
+      return tags.length===12&&tags.every(t=>!t.hidden)&&names.length===2&&
+        names.every(t=>t.scrollWidth<=t.clientWidth)&&levels.every((rects,i)=>!i||
+          Math.max(...rects.map(r=>r.bottom))<Math.min(...levels[i-1].map(r=>r.top)));
+    });
+    await capture(p,width===320?"studio-320":"studio-small");
+  }
   await pickView(p,"全景");await readyGraph(p);await capture(p,"atlas-small");
   const portrait=await stats(p);
   assert.ok(+portrait.x>0&&+portrait.x<portrait.width&&+portrait.y>0&&+portrait.y<portrait.height);
   await p.setViewportSize({width:320,height:650});
-  await press(p,"立体");await capture(p,"atlas-320");
+  await press(p,"立体");await slider.waitFor({state:"visible"});
+  await slider.press("Home");
+  await slider.press("ArrowRight");
+  await p.waitForFunction(()=>document.querySelector("canvas").dataset.unfold==="1");
+  await slider.press("End");
+  await p.waitForFunction(()=>document.querySelector("canvas").dataset.unfold==="100");
+  await capture(p,"atlas-320");
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.equal(await p.locator("#rev").innerText(),original);
   await p.close();
   const restart=await makePage(browser,url+"?view=atlas&layout=layers");
   await readyGraph(restart);
   assert.equal(+(await stats(restart)).levels,5);
+  assert.equal((await stats(restart)).unfold,"100");
   await press(restart,"查找资源");await restart.getByRole("searchbox").fill("素材主机");
   await pickView(restart,"素材主机 设备");
   assert.equal(await readTitle(restart),"素材主机");
@@ -686,6 +859,9 @@ async function verifyWorkspace(browser){
     await press(p,"保存位置");await waitText(p,"归档 <b>核对</b>");
     assert.equal(await p.locator("#identity b").count(),0);
     await p.close();
+    const atlas=await openAtlas(browser,url,"layers");
+    assert.equal(await readTitle(atlas),"本机演练官网");
+    await atlas.close();
   });
   await serve(async url=>{
     const p=await makePage(browser,url,true);
@@ -756,6 +932,28 @@ async function verifyResourceTasks(browser){
     await press(p,"变更维护方");await press(p,"确认变更");
     await waitText(p,"维护方 · 本人");await waitText(p,"运维团队 → 本人");
     await press(p,"在图中查看");await waitText(p,"包含副本");
+    const revision=await p.locator("#rev").innerText();
+    assert.equal(await p.locator("#space canvas").getAttribute("data-aligned"),"true");
+    for(const id of [101,102]){
+      const tag=p.locator(`#tags .tag[data-object="${id}"]`);
+      assert.equal(await tag.getAttribute("data-hosts"),"21");
+      assert.equal(await tag.locator(".host-names").innerText(),"设备 21");
+    }
+    assert.deepEqual(await p.locator("#tags .tag:not(.machine)[data-hosts]").evaluateAll(
+      tags=>tags.map(tag=>+tag.dataset.object).sort((a,b)=>a-b)),[101,102]);
+    await press(p,"核对连线 副本 A 位于 设备 21");
+    assert.equal(await p.locator("#modal .statement button").last().innerText(),"设备 21");
+    await press(p,"关闭");
+    await pickView(p,"全景");await readyGraph(p);
+    await press(p,"立体");
+    for(const [name,value] of [["完整球体","0"],["半球剖面","40"],["分层展开","100"]]){
+      await press(p,name);
+      await p.waitForFunction(v=>document.querySelector("#network canvas")?.dataset.unfold===v,value);
+    }
+    await pickView(p,"返回上个对象");
+    assert.equal(await p.locator("#rev").innerText(),revision);
+    assert.equal(await p.locator("#space canvas").getAttribute("data-aligned"),"true");
+    assert.equal(admin("list").tasks.length,3);
     await press(p,"副本 A 包含副本 · 副本");
     await press(p,"选中这份副本");
     await waitText(p,"尚未发起读取");
@@ -763,6 +961,8 @@ async function verifyResourceTasks(browser){
     assert.equal(admin("list").tasks.length,3);
     assert.equal(await p.locator(".pt-version").count(),0);
     await press(p,"在图中查看");await waitText(p,"包含副本");
+    await pickView(p,"定位副本 A");
+    assert.equal(await readTitle(p),"副本 A");
     await press(p,"资源任务");await waitText(p,"核对副本登记");
     await press(p,"核对副本登记");await waitText(p,"本次核对 6 项");
     await press(p,"结果与依据");await waitText(p,"核对编号");
@@ -789,6 +989,10 @@ async function verifyResourceTasks(browser){
     await p.close();
   });
   await serve(async url=>{
+    const atlas=await openAtlas(browser,url,"sphere");
+    await press(atlas,"资源任务");await waitText(atlas,"核对依赖并读版本");
+    assert.equal(admin("list").tasks.length,6);
+    await atlas.close();
     const p=await open(url);
     await waitText(p,"维护方 · 本人");
     await waitText(p,"核对了 3 份登记");

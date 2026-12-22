@@ -1,6 +1,7 @@
 import {$,el,icon,button,notify,options} from "./view.js";
 import {distances} from "./paths.js";
 import {createSpace,groupsOf} from "./space.js";
+import {deployments} from "./deployment.js";
 import {diagram,showList} from "./diagram.js";
 import {memberships} from "./mapping.js";
 import {createNetwork,topology} from "./network.js";
@@ -38,6 +39,7 @@ function groupProjection(state){
 export function stage(cb){
   let view,disposeDiagram,hidden=new Set(),labels=true,spacing=2.88,collapsed=false;
   let current,groups=[],webgl=true,cloud,cloudKey,cloudMode,lastPose;
+  let hosts,align=true;
   let only=false,lens=false,lensPage=0,lastId;
   let mapping=new URLSearchParams(location.search).get("view")==="mapping";
   const narrow=()=>matchMedia("(max-width: 1050px)").matches;
@@ -54,7 +56,13 @@ export function stage(cb){
     bridge.setAttribute("aria-pressed",String(mapping));
     bridge.title=mapping?"收起关联概念":"把所选实体连接到概念与读数";
     const dock=mapping&&links.matches.length?links:null;
-    const capped=view.build(current,{hidden,labels,spacing,groups,camera,dock,only,limit:36});
+    const capped=view.build(current,{hidden,labels,spacing,groups,camera,dock,only,limit:36,
+      hosts:align?hosts:null});
+    if(hosts){
+      $("hint").textContent=align?"拖动旋转 · 悬停查看同机资源":"拖动旋转 · 滚轮缩放 · 点线查依据";
+      $("legend").replaceChildren(el("span","key","直接关系"),
+        el("span","key muted",align?(current.sample.pilot?"所在设备":"部署关系"):"其他联系"));
+    }
     $("scope").querySelector(".cap")?.remove();
     $("scope").hidden=!capped&&!lens;
     if(capped)$("scope").append(el("span","cap","仅绘部分连线，可在列表核对其他关系"));
@@ -73,6 +81,12 @@ export function stage(cb){
     toggle.append(icon(open?"ChevronUp":"ChevronDown"));
     panel.replaceChildren(toggle);
     if(!open)return;
+    if(hosts){
+      const b=button("按设备对齐","Server",()=>{align=!align;layers();draw()},"label-toggle align-hosts");
+      b.setAttribute("aria-pressed",String(align));
+      b.title="同机资源排在设备上方，多机资源显示所有已知设备";
+      panel.append(b);
+    }
     if(current.query){
       const types=[["levels","按登记分层"],["distance","按相距跳数"]];
       if(current.scene.view.facts.some(d=>d.fact.kind==="hosted_on"))types.push(["host",current.sample.pilot?"按所在设备":"按部署设备"]);
@@ -140,18 +154,20 @@ export function stage(cb){
       if(!focus.hidden&&focus.textContent!==name)focus.textContent=name;
     }
     const free=$("scope").querySelector(".free-space");
-    if(free)free.hidden=!pose.spatial||!!levels;
+    if(free)free.hidden=!pose.spatial||levels!==0;
     const control=$("scope").querySelector(".channel");
     if(control){
       control.hidden=!channels||pose.zoom>=2.25||pose.only;
       const name=pose.separate?"收拢跨群连线":"展开跨群连线";
       if(control.textContent!==name)control.textContent=name;
     }
-    $("planar").setAttribute("aria-pressed",String(!pose.spatial));
-    $("spatial").setAttribute("aria-pressed",String(pose.spatial));
-    $("focus-lines").setAttribute("aria-pressed",String(pose.only));
+    for(const [id,on] of [["planar",!pose.spatial],["spatial",pose.spatial],["focus-lines",pose.only]]){
+      const button=$(id);
+      if(button.getAttribute("aria-pressed")!==String(on))button.setAttribute("aria-pressed",String(on));
+    }
     $("rotate").hidden=!pose.spatial;
-    const note=pose.spatial?(levels?"按登记分层":"自由布局")+" · 拖动旋转":"拖动平移 · 双击进入局部";
+    const shape=levels===0?"自由布局":levels==null?"正在排列":pose.unfold<.32?"实体由外向内聚合":pose.unfold<.53?"半球剖面":"按登记分层";
+    const note=pose.spatial?shape+" · 拖动旋转":"拖动平移 · 双击进入局部";
     const hint=note+" · "+Math.round(pose.zoom*100)+"%";
     if($("hint").textContent!==hint)$("hint").textContent=hint;
   }
@@ -271,6 +287,7 @@ export function stage(cb){
     $("scope").replaceChildren();
     $("scope").hidden=!graph&&!lens;
     if(lens)cutaway(s,groups);
+    hosts=space&&!q?deployments(groups,s.scene.view.facts):null;
     if(graph)scope(s,data,layout);
     $("bridge").hidden=true;
     $("space").hidden=!space;$("flat").hidden=!flat;$("listing").hidden=layout!=="list";
@@ -318,6 +335,7 @@ export function stage(cb){
     if(settings){
       hidden=new Set(settings.hidden||[]);
       if("mapping" in settings)mapping=settings.mapping;
+      if("align" in settings)align=settings.align;
       if(settings.spacing)spacing=settings.spacing;
       if("labels" in settings)labels=settings.labels;
       $("layers").classList.remove("expanded");
@@ -360,7 +378,7 @@ export function stage(cb){
     only=!only;$("focus-lines").setAttribute("aria-pressed",String(only));draw();
   };
   matchMedia("(max-width: 1050px)").addEventListener("change",()=>{if(view)layers()});
-  const capture=()=>({pose:view?.pose(),cloud:cloud?.pose()||lastPose,lens,lensPage,only,hidden:[...hidden],mapping,spacing,labels});
+  const capture=()=>({pose:view?.pose(),cloud:cloud?.pose()||lastPose,lens,lensPage,only,hidden:[...hidden],mapping,spacing,labels,align});
   function dispose(){
     disposeDiagram?.();view?.dispose();dropCloud();view=null;current=null;groups=[];hidden.clear();
     lastPose=null;lens=false;lensPage=0;only=false;

@@ -19,7 +19,7 @@
 
 **查看改动前后的表现。** 从上面任一启动器或[双网预览](ui/cognition/预览.command)打开本机开发版，点[右上角「测试实验室」](docs/frontend/figures/cognition-lab-entry.png)。管理员可以[查题、看历次结果、对比同题批次](docs/experiments/benchmark/README.md#管理员怎么查看)。只看档案也可直接打开[测试实验室.command](docs/experiments/benchmark/测试实验室.command)。普通工作区链接和助手授权不含此权限。
 
-**查看双网工作区** · [平面全景](docs/frontend/figures/cognition-atlas-2026-12-20.jpg) → [分层全景](docs/frontend/figures/cognition-atlas-spatial-2026-12-20.jpg) → [三维局部动图](docs/frontend/figures/cognition-studio-motion-2026-12-20.gif) → [二维抽象网](docs/frontend/figures/cognition-abstract-2026-12-20.jpg) → [发现共性](docs/frontend/figures/cognition-patterns-2026-12-21.jpg) · [操作说明](docs/frontend/resource-graph.md#从全景进入局部)
+**查看双网工作区** · [平面全景](docs/frontend/figures/cognition-atlas-2026-12-20.jpg) → [完整球体](docs/frontend/figures/cognition-atlas-sphere-2026-12-22.jpg) → [半球剖面](docs/frontend/figures/cognition-atlas-cutaway-2026-12-22.jpg) → [分层展开](docs/frontend/figures/cognition-atlas-spatial-2026-12-22.jpg) → [按设备对齐](docs/frontend/figures/cognition-studio-devices-2026-12-22.jpg) → [二维抽象网](docs/frontend/figures/cognition-abstract-2026-12-20.jpg) → [发现共性](docs/frontend/figures/cognition-patterns-2026-12-21.jpg) · [操作说明](docs/frontend/resource-graph.md#从全景进入局部)
 
 ## 我们想做成什么样
 

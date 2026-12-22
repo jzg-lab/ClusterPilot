@@ -118,7 +118,18 @@ export function workshop(){
     block(g,[0,-.091,1.04],[.35,.035,.018],rim,.008);
     for(const i of [-1,1])round(g,[i*.99,.004,.85],.032,.012,0xb8a994);
   }
-  function shelf(g,x,y,width,depth){
+  function shelf(g,x,y,width,depth,colors){
+    if(colors?.length){
+      const glass={transparent:true,opacity:.14,depthWrite:false,roughness:.5};
+      const w=width/colors.length;
+      colors.forEach((color,i)=>{
+        const mid=x-width/2+w*(i+.5);
+        block(g,[mid,y-.065,0],[w,.105,depth],color,.05,glass).renderOrder=-5;
+        block(g,[mid,y-.068,depth/2],[w-.09,.035,.02],color,0,
+          {...glass,opacity:.62}).renderOrder=-4;
+      });
+      return;
+    }
     const pane=block(g,[x,y-.066,0],[width,.12,depth],0xd6e4df,.058,
       {transparent:true,opacity:.21,depthWrite:false,roughness:.45});
     pane.renderOrder=-5;

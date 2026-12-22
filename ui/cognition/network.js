@@ -1,11 +1,44 @@
-import {registeredLevels,projectLayers,drawLayers} from "./strata.js";
+import {registeredLevels,drawLayers} from "./strata.js";
+import {prepareOrbit,projectLayers} from "./orbit.js";
 import {el,kind} from "./view.js";
 import {arrangeNetwork,prepareLayout} from "./layout.js";
 
 const ink=["#356e6a","#8272a2","#a06d4f","#51769e","#69834d","#967081","#457d86","#85744d"];
+const soft=["#22a58e","#9076d2","#ed9757","#428fda","#47ad88","#dc7995","#229fb8","#617fd7","#a68c77"];
+// Draw ordinary edges before cross-cluster edges (2) and the focus (3).
+const flatStrokes=[1,2,3],spatialStrokes=[...soft.map((_,i)=>4+i),2,3];
 const amber="#d9570c",cream="#fffcf7",tau=Math.PI*2;
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
-const defaults=()=>({zoom:1,x:0,y:0,angle:.36,tilt:-.29,spatial:false,only:false,separate:false});
+const defaults=()=>({zoom:1,x:0,y:0,angle:.36,tilt:-.29,spatial:false,unfold:0,only:false,separate:false});
+
+function unfoldControl(host,seek){
+  const bar=el("div","unfold"),slider=el("input"),steps=el("div","unfold-steps");
+  slider.type="range";slider.min=0;slider.max=100;slider.step=1;
+  slider.setAttribute("aria-label","球面展开程度");
+  slider.onpointerdown=()=>seek(slider.valueAsNumber/100,false);
+  slider.oninput=()=>seek(slider.valueAsNumber/100,false);
+  const stops=[[0,"完整球体"],[40,"半球剖面"],[100,"分层展开"]];
+  for(const [position,title] of stops){
+    const b=el("button","",title);
+    b.type="button";b.onclick=()=>seek(position/100,true);
+    steps.append(b);
+  }
+  bar.append(slider,steps);host.append(bar);
+  let value=-1,pressed;
+  return pose=>{
+    if(bar.hidden===pose.spatial)bar.hidden=!pose.spatial;
+    const next=Math.round(pose.unfold*100);
+    if(next===value)return;
+    value=next;slider.value=value;
+    slider.style.setProperty("--progress",value+"%");
+    const stop=stops.findIndex(([at])=>at===value);
+    slider.setAttribute("aria-valuetext",stop<0?(value<40?"打开球面 ":"展平球面 ")+value+"%":stops[stop][1]);
+    if(stop!==pressed){
+      stops.forEach((_,i)=>steps.children[i].setAttribute("aria-pressed",String(stop===i)));
+      pressed=stop;
+    }
+  };
+}
 
 // Reuse exactly the visible objects of a projection. Membership is retained
 // in the concept view, without drawing entity-to-entity edges there.
@@ -61,7 +94,9 @@ export function createNetwork(host,page,cb,settings){
   const visible=new Uint8Array(count),priority=new Uint8Array(count),tone=new Uint8Array(count);
   const arcStyle=new Uint8Array(links),labels=[],colors=[...ink,"#948c83"];
   const ranked=Array.from(ids,(_,i)=>i).sort((a,b)=>degree[b]-degree[a]||ids[a]-ids[b]);
-  let pose={...defaults(),...settings},layout,box;
+  let pose={...defaults(),...settings},layout,box,motion,lastUnfold,rotated=false;
+  const sync=stack?unfoldControl(host,seek):null;
+  sync?.(pose);
   let w=0,h=0,unit=1,selected=-1,hover=-1,active=null,frame,drag,pinch,disposed=false;
   let path=[],pathLinks=new Set(),picking=false,draws=0,toLocate,restore;
   let isQuery=false;
@@ -101,7 +136,27 @@ export function createNetwork(host,page,cb,settings){
     return strength;
   }
   const fingers=new Map();
-  const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(()=>{frame=null;paint()})};
+  const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(tick)};
+  function seek(target,animate){
+    if(!pose.spatial||!stack)return;
+    hover=-1;
+    const delta=target-pose.unfold;
+    motion=animate&&delta&&!matchMedia("(prefers-reduced-motion: reduce)").matches?
+      {from:pose.unfold,delta,start:performance.now(),duration:320+Math.abs(delta)*1570}:null;
+    if(!motion)pose.unfold=target;
+    schedule();
+  }
+  function tick(now){
+    frame=null;
+    if(motion){
+      const t=clamp((now-motion.start)/motion.duration,0,1);
+      pose.unfold=motion.from+motion.delta*t*t*(3-2*t);
+      if(t===1)motion=null;
+      else schedule();
+    }
+    paint();
+    sync?.(pose);
+  }
   function center(){
     return [w/2,h/2+(w<600?7:0)];
   }
@@ -111,6 +166,7 @@ export function createNetwork(host,page,cb,settings){
     layout=a;findChannels();
     const x1=Math.min(...a.x),x2=Math.max(...a.x),y1=Math.min(...a.y),y2=Math.max(...a.y);
     box={x:(x1+x2)/2,y:(y1+y2)/2,w:Math.max(80,x2-x1),h:Math.max(80,y2-y1)};
+    if(stack)prepareOrbit(stack,a,box,nodes);
     for(let i=0;i<count;i++)tone[i]=a.root[i]===a.loose?ink.length:a.root[i]%ink.length;
     if(toLocate!=null)locate(toLocate);
     schedule();
@@ -124,7 +180,7 @@ export function createNetwork(host,page,cb,settings){
   canvas.dataset.layout??=count>=96&&typeof Worker!=="undefined"?"worker":"main";
   function project(){
     if(pose.spatial&&stack){
-      const result=projectLayers(stack,layout,box,pose,w,h,...center(),px,py,radii,visible,degree);
+      const result=projectLayers(stack,box,pose,w,h,...center(),px,py,radii,visible,degree);
       unit=result.unit;return result.shown;
     }
     const {x,y,z}=layout;
@@ -161,6 +217,7 @@ export function createNetwork(host,page,cb,settings){
   function wires(){
     priority.fill(0);
     const spread=curveCenters();
+    const layered=pose.spatial&&stack;
     const focus=hover<0||pose.only?selected:hover;
     if(selected>=0)priority[selected]=3;
     if(hover>=0)priority[hover]=4;
@@ -177,13 +234,13 @@ export function createNetwork(host,page,cb,settings){
       }
       if((pose.only&&!emphasize&&!route)||Math.min(px[a],px[b])>w||Math.max(px[a],px[b])<0||
         Math.min(py[a],py[b])>h||Math.max(py[a],py[b])<0){arcStyle[k]=0;continue}
-      arcStyle[k]=route||emphasize?3:layout.root[a]!==layout.root[b]?2:1;
+      arcStyle[k]=route||emphasize?3:layout.root[a]!==layout.root[b]?2:layered?4+tone[a]:1;
       shown++;
     }
-    const fade=(active!=null||hover>=0)?.51:pose.spatial&&stack?.38:1;
-    // Three batched strokes for all on-screen relations. Only focused lines
-    // and the active path use saturated ink.
-    for(let style=1;style<=3;style++){
+    const fade=(active!=null||hover>=0)?(layered?.45:.51):layered?.52:1;
+    // Keep the focus stroke last. Within a spatial cluster the connections
+    // share its hue, so dense areas don't turn into a grey wash.
+    for(const style of layered?spatialStrokes:flatStrokes){
       ctx.beginPath();
       for(let k=0;k<links;k++){
         if(arcStyle[k]!==style)continue;
@@ -200,7 +257,7 @@ export function createNetwork(host,page,cb,settings){
         }else {ctx.moveTo(px[a],py[a]);ctx.lineTo(px[b],py[b])}
       }
       ctx.lineWidth=style===3?degree[focus]>240?.85:1.9:style===2?1.12:clamp(.9*Math.sqrt(pose.zoom),.63,1.3);
-      ctx.strokeStyle=style===3?"#e66923":style===2?"#52787a":"#5f7776";
+      ctx.strokeStyle=style>=4?soft[style-4]:style===3?"#e66923":layered?"#569fac":style===2?"#52787a":"#5f7776";
       const density=clamp(count*3/(links||1),.12,1)*clamp(Math.sqrt(3000/(links||1))*Math.sqrt(pose.zoom),.33,1);
       ctx.globalAlpha=style===3?degree[focus]>240?.23:degree[focus]>70?.48:.94:
         fade*density*(style===2?.49:Math.min(.49,.24+.061*pose.zoom));
@@ -209,22 +266,53 @@ export function createNetwork(host,page,cb,settings){
     ctx.globalAlpha=1;
     return shown;
   }
+  function tintRegions(){
+    const {size}=stack.camera;
+    if(pose.only||pose.zoom>2.5||layout.anchors.length>48)return;
+    const centers=Array.from(layout.anchors,()=>({x:0,y:0,n:0}));
+    for(let i=0;i<count;i++){
+      if(!visible[i]||nodes[i].class==="concept")continue;
+      const c=centers[layout.root[i]];
+      c.x+=px[i];c.y+=py[i];c.n++;
+    }
+    ctx.globalAlpha=.072;
+    centers.forEach(({x,y,n},j)=>{
+      if(n<4||layout.loose===j)return;
+      const r=Math.max(15,Math.min(.47,1.28*Math.sqrt(n/count))*size);
+      const c=soft[j%ink.length],g=ctx.createRadialGradient(x/n,y/n,0,x/n,y/n,r);
+      g.addColorStop(0,c);g.addColorStop(1,c+"00");
+      ctx.fillStyle=g;ctx.fillRect(x/n-r,y/n-r,r*2,r*2);
+    });
+    ctx.globalAlpha=1;
+  }
   function dots(){
     const circle=(i,r)=>{ctx.moveTo(px[i]+r,py[i]);ctx.arc(px[i],py[i],r,0,tau)};
     const layered=pose.spatial&&stack;
-    const palette=layered?stack.plates.map(s=>s.color):colors;
-    const tones=layered?stack.rank:tone;
+    const palette=layered?soft:colors;
+    const shade=layered&&pose.unfold<.9;
     for(let k=0;k<palette.length;k++){
       ctx.beginPath();
-      for(let i=0;i<count;i++)if(visible[i]&&!priority[i]&&tones[i]===k)circle(i,radii[i]);
+      for(let i=0;i<count;i++)if(visible[i]&&!priority[i]&&tone[i]===k&&(!shade||stack.orbit.depth[i]>=0))circle(i,radii[i]);
       ctx.fillStyle=palette[k];
-      ctx.globalAlpha=pose.only?.16:hover>=0||active!=null?.48:.86;
+      ctx.globalAlpha=pose.only?.16:hover>=0||active!=null?.48:layered?.91:.86;
       ctx.fill();
+      if(shade){
+        ctx.beginPath();
+        for(let i=0;i<count;i++)if(visible[i]&&!priority[i]&&tone[i]===k&&stack.orbit.depth[i]<0)circle(i,radii[i]);
+        ctx.globalAlpha*=.69+.31*stack.camera.spread;ctx.fill();
+      }
     }
     ctx.globalAlpha=1;
     if(layered)for(const d of stack.duplicates){
       ctx.beginPath();ctx.arc(d.x,d.y,radii[d.i]+1,0,tau);
-      ctx.strokeStyle=priority[d.i]?amber:palette[d.r];ctx.lineWidth=1.5;ctx.stroke();
+      ctx.strokeStyle=priority[d.i]?amber:palette[tone[d.i]];ctx.lineWidth=1.5;ctx.stroke();
+    }
+    if(layered)for(const i of stack.orbit.concepts){
+      if(!visible[i]||priority[i])continue;
+      const r=Math.max(4.5,radii[i]+1.6);
+      ctx.beginPath();ctx.moveTo(px[i],py[i]-r);ctx.lineTo(px[i]+r,py[i]);
+      ctx.lineTo(px[i],py[i]+r);ctx.lineTo(px[i]-r,py[i]);ctx.closePath();
+      ctx.fillStyle=cream;ctx.fill();ctx.strokeStyle="#288e87";ctx.lineWidth=1.5;ctx.stroke();
     }
     for(const i of boundary){
       if(!visible[i])continue;
@@ -250,7 +338,8 @@ export function createNetwork(host,page,cb,settings){
     labels.length=0;
     const seen=new Set();
     const compact=w<580;
-    const max=Math.min(54,Math.max(6,Math.round(w*h/26500)));
+    const globe=pose.spatial&&stack&&!pose.only&&pose.zoom<1.4&&pose.unfold<.75;
+    const max=globe?(compact?3:pose.unfold>.15?4:10):Math.min(54,Math.max(6,Math.round(w*h/26500)));
     function tag(i,level){
       if(!visible[i]||seen.has(i)||labels.length>=max)return;
       seen.add(i);
@@ -262,7 +351,7 @@ export function createNetwork(host,page,cb,settings){
       const gap=Math.max(radii[i]+4,chosen?15:7);
       const x=px[i],y=py[i];
       let rect;
-      for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]){
+      for(const [dx,dy] of (globe?[[0,-1],[0,1],[1,0],[-1,0]]:[[0,1],[0,-1],[1,0],[-1,0]])){
         const a=Math.round(x+dx*(gap+width/2)-width/2),b=Math.round(y+dy*(gap+height/2)-height/2);
         if(a<3||b<3||a+width>w-3||b+height>h-3)continue;
         if(reserved.some(r=>r.x<a+width+3&&r.x+r.w+3>a&&r.y<b+height+3&&r.y+r.h+3>b))continue;
@@ -275,21 +364,49 @@ export function createNetwork(host,page,cb,settings){
       const {x:a,y:b}=rect;
       ctx.beginPath();ctx.roundRect(a+.5,b+.5,width,height,chosen?8:6);
       ctx.fillStyle=chosen?"#b8470c":hub?"#fffdfaf5":"#fffdfae6";ctx.fill();
-      if(hub&&!chosen){ctx.lineWidth=1;ctx.strokeStyle="#ded7cf";ctx.stroke()}
+      if(hub&&!chosen&&!globe){ctx.lineWidth=1;ctx.strokeStyle="#ded7cf";ctx.stroke()}
       ctx.fillStyle=chosen?"white":priority[i]?"#b34a10":hub?"#383531":"#555350";
       ctx.textAlign="center";ctx.textBaseline="middle";
       ctx.fillText(text,a+width/2,b+height/2+1);
     }
     tag(hover,3);tag(selected,3);
     for(const i of path)tag(i,2);
-    if(pose.spatial&&stack&&degree[selected]<12&&w>=580){
-      for(const i of ranked)if(priority[i])tag(i,1);
+    if(pose.spatial&&stack&&degree[selected]<12){
+      for(const i of ranked)if(priority[i]&&(projects[i]||!globe&&w>=580))tag(i,1);
     }
     if(!pose.only&&pose.spatial&&stack&&w>590){
       let concepts=0;
       for(const i of ranked)if(nodes[i].class==="concept"){tag(i,2);if(++concepts>=3)break}
     }
-    if(!pose.only)for(const i of layout.anchors){
+    if(globe&&!compact&&pose.unfold<.23&&stack.camera.size*2+165<w){
+      const {ox,oy,size}=stack.camera;
+      ctx.save();
+      ctx.font="540 13px -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif";
+      ctx.textAlign="left";ctx.textBaseline="middle";
+      ctx.globalAlpha=clamp((.23-pose.unfold)/.13,0,1);
+      for(const side of [-1,1]){
+        const list=[...layout.anchors].filter(i=>projects[i]&&nodes[i].class!=="concept"&&
+          !seen.has(i)&&visible[i]&&(px[i]-ox)*side>0)
+          .sort((i,j)=>(px[j]-px[i])*side).slice(0,3).sort((i,j)=>py[i]-py[j]);
+        list.forEach((i,order)=>{
+          const y=oy+size*(order-(list.length-1)/2)*.61;
+          const name=nodes[i].name,text=name.length>9?name.slice(0,8)+"…":name;
+          const width=ctx.measureText(text).width+22;
+          const start=ox+side*(size+Math.min(48,w*.043)),x=side===1?start:start-width;
+          if(x<4||x+width>w-4||y<17||y>h-17||
+            [...reserved,...labels].some(r=>r.x<x+width&&r.x+r.w>x&&r.y<y+14&&r.y+r.h>y-14))return;
+          const bend=ox+side*(Math.sqrt(size*size-(y-oy)**2)+11);
+          ctx.beginPath();ctx.moveTo(start,y);ctx.lineTo(bend,y);ctx.lineTo(px[i],py[i]);
+          ctx.strokeStyle=soft[tone[i]]+"77";ctx.lineWidth=.9;ctx.stroke();
+          ctx.beginPath();ctx.arc(px[i],py[i],radii[i]+2,0,tau);ctx.strokeStyle=soft[tone[i]];ctx.stroke();
+          ctx.beginPath();ctx.arc(x+9,y,3,0,tau);ctx.fillStyle=soft[tone[i]];ctx.fill();
+          ctx.fillStyle="#394341";ctx.fillText(text,x+18,y+.5);
+          labels.push({i,x,y:y-13,w:width,h:26});seen.add(i);
+        });
+      }
+      ctx.restore();
+    }
+    if(!pose.only&&(!globe||count<32))for(const i of layout.anchors){
       if(pose.spatial&&stack&&pose.zoom<1.68&&(!projects[i]||labels.length>12))continue;
       if(layout.root[i]!==layout.loose&&(!compact||labels.length<5))tag(i,2);
     }
@@ -306,32 +423,45 @@ export function createNetwork(host,page,cb,settings){
   }
   function paint(){
     if(!layout||disposed)return;
-    const resized=pose.width!==host.clientWidth||pose.height!==host.clientHeight;
-    w=host.clientWidth;h=host.clientHeight;pose.width=w;pose.height=h;
+    const resized=pose.width!==canvas.clientWidth||pose.height!==canvas.clientHeight;
+    w=canvas.clientWidth;h=canvas.clientHeight;pose.width=w;pose.height=h;
     if(!w||!h)return;
     const res=pixelRatio(w,h);
     if(canvas.width!==Math.floor(w*res)||canvas.height!==Math.floor(h*res)){
       canvas.width=Math.floor(w*res);canvas.height=Math.floor(h*res);
     }
     ctx.setTransform(res,0,0,res,0,0);ctx.clearRect(0,0,w,h);
+    const changing=draws&&pose.unfold!==lastUnfold;
+    const follow=changing&&!pose.only&&!resized&&pose.zoom>1.02&&visible[selected];
+    const oldX=px[selected],oldY=py[selected];
     let shown=project();
-    if((!draws||resized)&&selected>=0){
-      if(pose.only){focusDirect();shown=project()}
+    if(follow){
+      // At detail scale keep the selected object under the same screen point.
+      pose.x+=(oldX-px[selected])/unit;pose.y+=(oldY-py[selected])/unit;
+      shown=project();
+    }else if((!draws||resized||changing||rotated&&pose.only)&&selected>=0){
+      if(pose.only){focusDirect(true);shown=project()}
       else if(!visible[selected]){
         // A saved camera offset cannot be replayed verbatim across portrait
         // and landscape layouts. Keep the selected object within the viewport.
         pose.zoom=1;pose.x=pose.y=0;shown=project();
       }
     }
+    lastUnfold=pose.unfold;rotated=false;
     const layered=pose.spatial&&stack;
-    reserved=layered?drawLayers(ctx,stack,w,h,pose.zoom):[];
+    reserved=[];
     const badge=document.getElementById("scope");
     if(badge.offsetWidth)reserved.push({x:badge.offsetLeft,y:badge.offsetTop,w:badge.offsetWidth,h:badge.offsetHeight});
+    if(layered){
+      drawLayers(ctx,stack,w,h,pose.zoom,reserved);
+      tintRegions();
+    }
     const drawn=wires();
     dots();names();
     Object.assign(canvas.dataset,{nodes:count,edges:links,visible:shown,drawn,labels:labels.length,
       draws:++draws,zoom:pose.zoom.toFixed(2),selected:ids[selected]??"",
-      x:Math.round(px[selected]),y:Math.round(py[selected]),spatial:pose.spatial});
+      x:Math.round(px[selected]),y:Math.round(py[selected]),spatial:pose.spatial,
+      unfold:layered?Math.round(pose.unfold*100):""});
     canvas.dataset.channels=String(channels.length);
     const levels=layered?stack.rows.length:0;
     canvas.dataset.levels=String(levels);
@@ -363,9 +493,9 @@ export function createNetwork(host,page,cb,settings){
     pose.x+=(cx-px[i])/unit;pose.y+=(cy-py[i])/unit;
     pose.zoom=clamp(pose.zoom,1.6,3);schedule();
   }
-  function focusDirect(){
+  function focusDirect(projected=false){
     if(!layout||!w)return;
-    project();
+    if(!projected)project();
     const keep=new Set(path.length?path:[selected]);
     if(!isQuery){
       for(let k=0;k<links;k++){
@@ -409,6 +539,7 @@ export function createNetwork(host,page,cb,settings){
   }
   function turn(dx,dy){
     if(pose.spatial){
+      rotated=true;
       pose.angle+=dx*.007;pose.tilt=clamp(pose.tilt-dy*.007,stack?-.535:-1.42,stack?.71:1.42);
     }else {pose.x+=dx/unit;pose.y+=dy/unit}
     schedule();
@@ -475,7 +606,7 @@ export function createNetwork(host,page,cb,settings){
     zoom(Math.exp(clamp(-e.deltaY*(e.deltaMode?.036:.0024),-.63,.63)),x,y);
   },{passive:false});
   function reset(){
-    pose={...defaults(),spatial:pose.spatial};
+    motion=null;pose={...defaults(),spatial:pose.spatial,unfold:pose.unfold};
     restore=null;hover=-1;schedule();
   }
   canvas.onkeydown=e=>{
@@ -495,10 +626,10 @@ export function createNetwork(host,page,cb,settings){
       else if(selected>=0&&draws&&!visible[selected])locate(activeId);
       schedule();
     },
-    dimension(spatial){pose.spatial=spatial;reset()},
+    dimension(spatial){pose.spatial=spatial;sync?.(pose);reset()},
     unbundle(){pose.separate=!pose.separate;schedule()},
     only(){
-      if(pose.only)pose=restore||{...defaults(),spatial:pose.spatial};
+      if(pose.only)pose={...(restore||defaults()),spatial:pose.spatial,unfold:pose.unfold};
       else {restore={...pose};pose.only=true;focusDirect()}
       hover=-1;schedule();
     },

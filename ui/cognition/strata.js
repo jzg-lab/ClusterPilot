@@ -1,5 +1,4 @@
-// Spatial overview of the same topology. Registered heights determine the
-// vertical axis. Within a plane, retain the neighborhood's planar footprint.
+// Inward in the sphere, upward in the stack. Group by registered depth.
 // A second placement gets an outline, never an extra edge or object ID.
 export function registeredLevels(page,positions){
   if(!page.layers?.length)return null;
@@ -10,7 +9,7 @@ export function registeredLevels(page,positions){
     g.names.push(name);
     for(const id of objects){
       const i=positions.get(id);
-      if(i==null)continue;
+      if(i==null||page.nodes[i].class==="concept")continue;
       g.indices.add(i);seen.add(i);
     }
   }
@@ -21,7 +20,7 @@ export function registeredLevels(page,positions){
     page.nodes.forEach((node,i)=>{
       if(!seen.has(i)&&(node.class==="concept")===concept)other.add(i);
     });
-    if(other.size)rows.push({names:[concept?"抽象网":"未分层"],indices:other});
+    if(other.size)rows.push({names:[concept?"抽象网":"未分层"],indices:other,abstract:concept});
   }
   const rank=new Int8Array(positions.size).fill(-1),duplicates=[];
   rows.forEach(({indices},r)=>{
@@ -33,95 +32,116 @@ export function registeredLevels(page,positions){
   return {rows,rank,duplicates};
 }
 
-const palette=["#417a72","#58779c","#97705d","#856e99","#6b804b","#927282","#4f8394","#716857"];
-// Perspective divided by the screen depth, including the planes themselves.
-// Refit once per view angle. The footprint is independent of the selection.
-export function projectLayers(stack,layout,box,pose,w,h,cx,cy,px,py,radii,visible,degree){
-  const {rows,rank,duplicates}=stack;
-  const ca=Math.cos(pose.angle),sa=Math.sin(pose.angle);
-  const tilt=Math.max(.075,Math.min(1.32,.32+pose.tilt+.29));
-  const cp=Math.cos(tilt),sp=Math.sin(tilt);
-  const tall=w<h;
-  const length=tall?.88:1.32,depth=tall?.64:.75;
-  const gap=Math.min(tall?.32:.235,1.35/(rows.length-1));
-  let x,y,p;
-  function transform(a,b,r){
-    const u=a*length,v=b*depth,up=(r-(rows.length-1)*.5)*gap;
-    const z=v*ca-u*sa;
-    p=3.35/(3.35-(z*cp+up*sp));
-    x=(u*ca+v*sa)*p;
-    y=(z*sp-up*cp)*p;
-  }
-  let x1=Infinity,x2=-Infinity,y1=Infinity,y2=-Infinity;
-  stack.plates=rows.map((g,r)=>{
-    const coords=[[-.54,-.54],[.54,-.54],[.54,.54],[-.54,.54]].map(([a,b])=>{
-      transform(a,b,r);
-      x1=Math.min(x1,x);x2=Math.max(x2,x);y1=Math.min(y1,y);y2=Math.max(y2,y);
-      return {x,y};
-    });
-    return {g,coords,color:g.depth==null?"#80716b":palette[r%palette.length]};
-  });
-  const size=Math.max(1,Math.min((w-(tall?30:85))/(x2-x1),(h-(tall?78:100))/(y2-y1)));
-  const unit=Math.max(.01,size/Math.max(box.w,box.h))*pose.zoom;
-  const left=cx+unit*pose.x-(x1+x2)*.5*size*pose.zoom,top=cy+unit*pose.y-(y1+y2)*.5*size*pose.zoom;
-  const X=u=>left+u*size*pose.zoom,Y=v=>top+v*size*pose.zoom;
-  for(const plate of stack.plates)for(const pt of plate.coords){pt.x=X(pt.x);pt.y=Y(pt.y)}
-  const point=(i,r)=>transform((layout.x[i]-box.x)/box.w,(layout.y[i]-box.y)/box.h,r);
-  for(const d of duplicates){
-    point(d.i,d.r);
-    d.x=X(x);d.y=Y(y);
-  }
-  let shown=0;
-  const base=Math.min(3.6,Math.max(.79,Math.sqrt(w*h/px.length)*.074));
-  for(let i=0;i<px.length;i++){
-    point(i,rank[i]);px[i]=X(x);py[i]=Y(y);
-    const density=Math.min(1,Math.sqrt(240/rows[rank[i]].indices.size));
-    const weight=.68+Math.min(1.62,Math.sqrt(degree[i])*.33);
-    radii[i]=Math.max(.76,Math.min(12,weight*base*density*Math.sqrt(pose.zoom)*p));
-    visible[i]=px[i]>-18&&px[i]<w+18&&py[i]>-18&&py[i]<h+18;
-    shown+=visible[i];
-  }
-  return {unit,shown};
+const {PI,min,max,abs,hypot,sin,cos,acos,atan2}=Math;
+const ink="#428b87";
+function stroke(ctx,alpha,width=1,dashed=false,color=ink){
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.globalAlpha=alpha;
+  if(dashed)ctx.setLineDash([3,5]);
+  ctx.stroke();
+  if(dashed)ctx.setLineDash([]);
+  ctx.globalAlpha=1;
 }
 
-export function drawLayers(ctx,stack,w,h,zoom){
-  for(const {g,coords,color} of stack.plates){
-    ctx.beginPath();
-    for(const {x,y} of coords)ctx.lineTo(x,y);
-    ctx.closePath();
-    ctx.fillStyle=color+"0d";ctx.fill();
-    ctx.strokeStyle=color+"73";ctx.lineWidth=1;
-    if(g.depth==null)ctx.setLineDash([4,5]);
-    ctx.stroke();ctx.setLineDash([]);
+// Analytic silhouette of the retained sphere. When the cut reaches the
+// horizon, a circular arc meets the projected ellipse at two tangents.
+// No second hemisphere, convex hull, sorting or offscreen buffer.
+function shell(ctx,camera,r){
+  const {ox,oy,normal,angle}=camera;
+  const nx=-normal[0],ny=-normal[1],nz=abs(normal[2]);
+  const d=hypot(nx,ny),limit=-cos(angle);
+  ctx.beginPath();
+  if(d<1e-6||limit>=d){
+    ctx.arc(ox,oy,r,0,PI*2);
+  }else{
+    const theta=atan2(ny,nx),a=acos(limit/d),s=sin(angle);
+    const b=acos(min(1,limit*nz/(d*s)));
+    ctx.arc(ox,oy,r,theta+a,theta+PI*2-a);
+    ctx.ellipse(ox+r*limit*nx,oy+r*limit*ny,r*s*nz,r*s,theta,-b,b);
   }
-  const small=w<560,rects=[];
-  if(zoom>2.8)return rects;
-  for(const {g,coords,color} of stack.plates){
-    const at=coords.reduce((a,b)=>a.x<b.x?a:b);
-    const label=g.names.length===1?g.names[0]:g.names[0]+" 等 "+g.names.length+" 层";
-    const name=label.length>13?label.slice(0,12)+"…":label;
-    const text=small?name.slice(0,5):name+"  ·  "+g.indices.size;
-    ctx.font="550 "+(small?10:12)+"px -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif";
-    const width=Math.ceil(ctx.measureText(text).width)+(small?12:19),height=small?18:25;
-    const x=Math.max(5,at.x-width*.65);
-    let y=at.y-height-4;
-    if(at.x<0){
-      // Keep layer names at the visible edge of a cropped plane.
-      const slice=[];
-      for(let i=0;i<coords.length;i++){
-        const a=coords[i],b=coords[(i+1)%coords.length];
-        if((a.x<5)!==(b.x<5))slice.push(a.y+(b.y-a.y)*(5-a.x)/(b.x-a.x));
+  ctx.closePath();
+}
+function contour(ctx,outline){
+  ctx.beginPath();
+  for(let k=0;k<outline.length;k+=2)ctx.lineTo(outline[k],outline[k+1]);
+  ctx.closePath();
+}
+
+function caption(ctx,plate,w,h,index,total,section,cam,rects){
+  const {outline,g,label}=plate;
+  const small=w<560;
+  ctx.font="550 "+(small?11:12)+"px -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif";
+  const name=label.length>13?label.slice(0,12)+"…":label;
+  const text=small?name.slice(0,5):name+"  ·  "+g.indices.size;
+  const width=Math.ceil(ctx.measureText(text).width)+(small?9:15),height=small?19:24;
+  let at=0,best=-Infinity;
+  // In the cutaway the outermost solid is the bottom row in the stack.
+  const fraction=(total-1-index)/(total-1);
+  const y0=cam.oy+(fraction-.5)*cam.size*1.52;
+  for(let k=0;k<outline.length;k+=2){
+    const score=section?outline[k]-abs(outline[k+1]-y0)*.91:-outline[k];
+    if(score>best){best=score;at=k}
+  }
+  const ax=outline[at],ay=outline[at+1];
+  const x=section?min(w-width-5,cam.ox+cam.size+12):max(5,ax-width-17);
+  const y=max(4,min(h-height-4,(section?y0:ay)-height/2));
+  if(ax<0||ax>w||ay<0||ay>h||x+width>w||
+    rects.some(r=>r.x<x+width+4&&r.x+r.w+4>x&&r.y<y+height+2&&r.y+r.h+2>y))return;
+  const mid=y+height/2,start=section?x:x+width;
+  if(section?start>ax:start<ax){
+    ctx.beginPath();ctx.moveTo(start,mid);ctx.lineTo((start+ax)*.5,mid);ctx.lineTo(ax,ay);
+    stroke(ctx,.48,.9,g.depth==null);
+  }
+  ctx.beginPath();ctx.roundRect(x,y,width,height,6);
+  ctx.fillStyle="#fffdfaee";ctx.fill();
+  ctx.fillStyle="#495652";ctx.textBaseline="middle";ctx.textAlign="center";
+  ctx.fillText(text,x+width/2,mid+.5);
+  rects.push({x,y,w:width,h:height});
+}
+
+export function drawLayers(ctx,stack,w,h,zoom,rects){
+  const cam=stack.camera,{ox,oy,size,opening,spread,t}=cam;
+  const {plates}=stack;
+  ctx.save();
+  for(let j=0;j<plates.length;j++){
+    const plate=plates[j],{g,outline}=plate;
+    const r=plate.radius*size,outer=j===0,air=g.depth==null;
+    if(t<.61){
+      const fade=1-max(0,(t-.4)/.21);
+      shell(ctx,cam,r);
+      if(outer){
+        // A grazing reflection on the retained surface only. Leave the
+        // centre clear, with a broader cool rim opposite the light.
+        const rim=ctx.createRadialGradient(ox-r*.25,oy-r*.36,r*.29,ox,oy,r);
+        for(const [at,color] of [[0,"#77d6cf00"],[.53,"#77d6cf02"],[.85,"#64cccb14"],
+          [.966,"#51bcbc35"],[.994,"#a8e8e94a"],[1,"#ffffffcc"]])rim.addColorStop(at,color);
+        const light=ctx.createRadialGradient(ox+r*.22,oy+r*.33,r*.27,ox,oy,r);
+        for(const [at,color] of [[0,"#ffffff00"],[.63,"#ffffff00"],[.86,"#ffffff84"],
+          [.94,"#fffffff2"],[.99,"#ffffff24"],[1,"#ffffff00"]])light.addColorStop(at,color);
+        ctx.globalAlpha=fade;
+        ctx.fillStyle=rim;ctx.fill();ctx.fillStyle=light;ctx.fill();ctx.globalAlpha=1;
       }
-      if(!slice.length)continue;
-      y=(Math.min(...slice)+Math.max(...slice)-height)*.5;
+      if(!air)stroke(ctx,fade*.82,outer?3.4:3,false,"#ffffff");
+      stroke(ctx,fade*(air?.38:outer?.38:.19),outer?1.1:.94,air);
     }
-    if(at.x>w-8||y<(small?26:34)||y+height>h||rects.some(r=>Math.abs(y-r.y)<height+3))continue;
-    ctx.beginPath();ctx.roundRect(x+.5,y+.5,width,height,7);
-    ctx.fillStyle="#fffdfaf5";ctx.fill();
-    ctx.strokeStyle=color+"66";ctx.lineWidth=1;ctx.stroke();
-    ctx.fillStyle=color;ctx.textBaseline="middle";ctx.textAlign="center";
-    ctx.fillText(text,x+width/2,y+height/2+.5);
-    rects.push({x,y,w:width,h:height});
+    if(!opening)continue;
+    contour(ctx,outline);
+    if(spread>0&&!air){
+      ctx.fillStyle=ink;ctx.globalAlpha=spread*.032;ctx.fill();ctx.globalAlpha=1;
+    }
+    stroke(ctx,opening*(air?.51:outer?.29+.14*spread:.23+.19*spread),.96,air);
   }
-  return rects;
+  if(t>.85){
+    ctx.beginPath();
+    const last=plates.findLast(p=>p.g.depth!=null);
+    const first=plates[0].outline;
+    for(let i=first.length/8;i<first.length;i+=first.length/4){
+      ctx.moveTo(first[i],first[i+1]);ctx.lineTo(last.outline[i],last.outline[i+1]);
+    }
+    stroke(ctx,.24*(t-.85)/.15,.85,true);
+  }
+  const section=t>=.32&&t<.53;
+  if((section||t>=.765)&&zoom<=1.38){
+    for(let i=plates.length-1;i>=0;i--)caption(ctx,plates[i],w,h,i,plates.length,section,cam,rects);
+  }
+  ctx.restore();
 }
