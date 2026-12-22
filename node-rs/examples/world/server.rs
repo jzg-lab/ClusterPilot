@@ -194,7 +194,7 @@ fn process(app: &App, input: Value) -> Result<Value, StatusCode> {
         dispatch(&mut k, &app.info, input).and_then(|mut v| {
             v["pilot"] = json!(true);
             v["until"] = json!(page_until);
-            v["relay_builds"] = json!(page.builder_status()?);
+            page.workspace_status(&mut v)?;
             Ok(v)
         })
     } else {

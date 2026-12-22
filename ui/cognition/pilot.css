@@ -12,6 +12,8 @@
 .pt-version span,.pt-read label,.pt-edge,.pt-edge small,.pt-line,.pt-step,.pt-tabs{display:flex;align-items:center;gap:10px}
 .pt-between{justify-content:space-between}
 .pt-project-title{gap:14px}
+.pt-summary{margin-top:20px;overflow-wrap:anywhere}
+.pt-summary p{white-space:pre-line;margin:5px 0 0;font-size:14px;line-height:1.65}
 .pt-project-title .portrait{width:55px;height:55px}
 .pt-chip{display:inline-flex;gap:5px;align-items:center;font-size:12px;font-weight:520;padding:3px 9px;
   color:#756658;background:#f4efea;border-radius:18px;white-space:nowrap}

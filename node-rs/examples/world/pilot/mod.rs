@@ -16,6 +16,7 @@ use session::*;
 
 const HELP: &str = "cognition_world pilot
   init DIR MANIFEST.json
+  local DIR ABSOLUTE_CHECKOUT
   grant DIR NAME view|release|copy-ID|maintain|builder|learn|recall|recall+release|recall+copy-ID SECONDS NEW_KEY_FILE
   revoke DIR NAME
   mcp DIR KEY_FILE
@@ -54,6 +55,11 @@ pub async fn command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
     if let ("init", [path]) = (cmd.as_str(), rest) {
         catalog::init(dir, input(path)?)?;
         println!("{}", json!({"created":true,"catalog":catalog(&db(dir)?)?}));
+        return Ok(());
+    }
+    if let ("local", [path]) = (cmd.as_str(), rest) {
+        catalog::local(dir, Path::new(path))?;
+        println!("{}", json!({"catalog":catalog(&db(dir)?)?}));
         return Ok(());
     }
     if fs::read_to_string(dir.join("pilot.kind"))? != "resource-pilot-v1\n" {

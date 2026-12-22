@@ -92,8 +92,8 @@ fn serve(dir: &Path, ticket: Ticket) -> Outcome<Sample> {
         return Err(Fault::Denied);
     }
     let c = catalog(&tx)?;
-    let id = ticket.fixed.unwrap_or(c.release);
-    let slot = c.slot(id)?;
+    let slot = c.target(ticket.fixed)?;
+    let id = slot.registration.replica;
     let r = &slot.registration;
     if r != &ticket.expected || g.generation != r.generation || time >= r.until.min(ticket.until) {
         return Err(Fault::Stale);
@@ -210,7 +210,7 @@ impl Session {
         }
         let db = db(&self.dir)?;
         let current = catalog(&db)?;
-        let slot = current.slot(fixed.unwrap_or(current.release))?;
+        let slot = current.target(fixed)?;
         let r = &slot.registration;
         if self
             .checked_release
@@ -262,7 +262,7 @@ impl Session {
         let sample = send(&self.dir, &ticket)?;
         self.check(k)?;
         let current = catalog(&db)?;
-        if current.slot(fixed.unwrap_or(current.release))?.registration != sample.registration {
+        if current.target(fixed)?.registration != sample.registration {
             return Err(Fault::Stale);
         }
         k.recheck_read(
@@ -342,6 +342,83 @@ mod tests {
             until: g.until,
         };
         (tmp, dir, ticket)
+    }
+
+    #[test]
+    fn local_registration_has_no_demo_facts_or_release_authority() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let repo = base.join("real-project");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        let dir = base.join("workspace");
+        // HEAD need not exist until the first read.
+        local(&dir, &repo).unwrap();
+        local(&dir, &repo).unwrap();
+        let db = db(&dir).unwrap();
+        let c = catalog(&db).unwrap();
+        assert_eq!(c.project, "real-project");
+        assert_eq!(c.slots.len(), 1);
+        assert!(c.local() && c.relay.is_none() && c.dependency.is_none());
+        assert!(c.target(None).is_err());
+        assert!(change(&dir, Change::Switch(FIRST_COPY)).is_err());
+        assert!(change(&dir, Change::Builder(Some(true))).is_err());
+        let mut k = Kernel::open(dir.join("graph.sqlite")).unwrap();
+        for scope in [
+            Scope::Maintain,
+            Scope::Builder,
+            Scope::Release,
+            Scope::RecallRelease,
+            Scope::Copy(FIRST_COPY + 1),
+        ] {
+            assert!(matches!(
+                issue(&dir, &mut k, "agent-unavailable", scope, 60, None),
+                Err(Fault::Denied)
+            ));
+        }
+        let (_, key) = issue(
+            &dir,
+            &mut k,
+            "agent-project",
+            Scope::RecallCopy(FIRST_COPY),
+            60,
+            None,
+        )
+        .unwrap();
+        let mut s = Session::start(&k, &dir, &key).unwrap();
+        let overview = s.call(&mut k, "overview", json!({})).unwrap();
+        assert_eq!(overview["objects"].as_array().unwrap().len(), 4);
+        for term in ["运维团队", "版本库", "中继"] {
+            let hits = s.call(&mut k, "search", json!({"term":term})).unwrap();
+            assert!(hits["objects"].as_array().unwrap().is_empty());
+        }
+        let project = s.object(PROJECT).unwrap();
+        assert!(matches!(
+            s.call(&mut k, "read_release", json!({"project":project})),
+            Err(Fault::Denied)
+        ));
+        assert!(!s.attempted);
+        s.end(&mut k, TaskState::Incomplete).unwrap();
+        let (_, page_key) = issue(&dir, &mut k, "agent-page", Scope::Page, 120, None).unwrap();
+        let page = page::Page {
+            dir: dir.clone(),
+            key: page_key,
+            assistant: None,
+        };
+        let board = page.handle(&mut k, json!({"action":"board"})).unwrap();
+        assert_eq!(board["local_checkout"], true);
+        assert!(board["personal"].is_null());
+        for body in [
+            json!({"action":"assign","personal":true,"at":board["at"]}),
+            json!({"action":"run","at":board["at"],"generation":1}),
+        ] {
+            assert!(matches!(page.handle(&mut k, body), Err(Fault::Denied)));
+        }
+        let other = base.join("other");
+        fs::rename(&repo, &other).unwrap();
+        assert!(local(&dir, &other).is_err());
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        assert!(local(&dir, &repo).is_err());
+        assert!(matches!(checkout(&db, FIRST_COPY), Err(Fault::Stale)));
     }
 
     #[test]

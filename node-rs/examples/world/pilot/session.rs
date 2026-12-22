@@ -465,9 +465,9 @@ impl Session {
         for slot in &current.slots {
             let id = slot.registration.replica;
             inspected.extend(slot.facts().into_iter().map(|f| f.key()));
-            copies.push(json!({"name":slot.name,"release":id==current.release,
+            copies.push(json!({"name":slot.name,"release":Some(id)==current.release,
                 "seen_ref":self.objects.get(&id),"permitted":self.grant.includes(&slot.registration)
-                    && (self.grant.permits(Some(id))||(id==current.release&&self.grant.permits(None)))}));
+                    && (self.grant.permits(Some(id))||(Some(id)==current.release&&self.grant.permits(None)))}));
         }
         let observed = now();
         k.receipt(
@@ -482,7 +482,7 @@ impl Session {
             },
         )?;
         if self.grant.scope == Scope::RecallRelease {
-            self.checked_release = Some(current.release);
+            self.checked_release = current.release;
         }
         Ok(json!({"registry_check":request,"copies":copies,"observed":observed}))
     }
@@ -677,7 +677,7 @@ impl Session {
         self.check(k)?;
         if self.grant.generation
             != catalog(&db(&self.dir)?)?
-                .slot(self.seen.release)?
+                .slot(self.seen.release.ok_or(Fault::Denied)?)?
                 .registration
                 .generation
         {

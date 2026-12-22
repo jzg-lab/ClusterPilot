@@ -53,12 +53,12 @@ impl Slot {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Catalog {
     pub project: String,
-    pub dependency: String,
+    pub dependency: Option<String>,
     pub host: String,
-    pub relay: String,
+    pub relay: Option<String>,
     pub relay_builds: Option<bool>,
     pub slots: Vec<Slot>,
-    pub release: Id,
+    pub release: Option<Id>,
 }
 impl Catalog {
     pub fn slot(&self, id: Id) -> Outcome<&Slot> {
@@ -67,51 +67,67 @@ impl Catalog {
             .find(|s| s.registration.replica == id)
             .ok_or(Fault::Denied)
     }
+    // A local checkout has no release role. Never infer one from its position.
+    pub fn local(&self) -> bool {
+        self.release.is_none()
+    }
+    pub fn target(&self, fixed: Option<Id>) -> Outcome<&Slot> {
+        self.slot(fixed.or(self.release).ok_or(Fault::Denied)?)
+    }
+    fn generation(&self) -> Outcome<u64> {
+        // Every registered checkout in this pilot belongs to the same host.
+        Ok(self
+            .slots
+            .first()
+            .ok_or(Fault::Denied)?
+            .registration
+            .generation)
+    }
     pub fn initial_graph(&self, k: &mut Kernel) -> Outcome<()> {
         let mut facts = vec![
             Fact::object(PROJECT, Class::Entity("project".into()), &self.project),
             Fact::object(HOST, Class::Entity("device".into()), &self.host),
             Fact::object(ORIGIN, Class::Entity("service".into()), "本机资源中枢"),
-            Fact::object(RELAY, Class::Entity("device".into()), &self.relay),
-            Fact::object(OWNER, Class::Entity("person".into()), "本人"),
-            Fact::object(TEAM, Class::Group, "运维团队"),
-            Fact::object(DATABASE, Class::Entity("database".into()), &self.dependency),
-            Fact::object(41, Class::Concept, "版本库"),
-            Fact::object(42, Class::Concept, "设备"),
-            Fact::link(1, ORIGIN, Kind::Relay, RELAY),
-            Fact::link(2, RELAY, Kind::Relay, HOST),
-            Fact::link(3, HOST, Kind::ConceptOf, 42),
-            Fact::link(4, RELAY, Kind::ConceptOf, 42),
-            Fact::link(MAINTAINER, TEAM, Kind::Owner, HOST),
         ];
-        // These are explicit registrations. A relay edge is never a build or
-        // a dependency, and the release role is deliberately outside the graph.
-        for (index, slot) in self.slots.iter().enumerate() {
-            let id = slot.registration.replica;
+        let mut code = Vec::new();
+        for slot in &self.slots {
             facts.extend(slot.facts());
-            facts.push(Fact::link(1000 + index as Id, id, Kind::ConceptOf, 41));
-            facts.push(Fact::link(2000 + index as Id, id, Kind::Requires, DATABASE));
+            code.push(slot.registration.replica);
         }
-        for (id, name, parents, members) in [
-            ("projects", "项目", vec![], vec![PROJECT]),
-            (
-                "copies",
-                "代码与数据",
-                vec!["projects".to_string()],
-                self.slots
-                    .iter()
-                    .map(|s| s.registration.replica)
-                    .chain([DATABASE])
-                    .collect(),
-            ),
-            (
-                "hosts",
-                "设备",
-                vec!["copies".to_string()],
-                vec![HOST, RELAY, ORIGIN],
-            ),
-            ("people", "维护分工", vec![], vec![OWNER, TEAM]),
-        ] {
+        let mut hosts = vec![HOST, ORIGIN];
+        let mut layers = vec![("projects", "项目", vec![], vec![PROJECT])];
+        if !self.local() {
+            let relay = self.relay.as_deref().ok_or(Fault::Invalid("relay"))?;
+            let dependency = self
+                .dependency
+                .as_deref()
+                .ok_or(Fault::Invalid("dependency"))?;
+            facts.extend([
+                Fact::object(RELAY, Class::Entity("device".into()), relay),
+                Fact::object(OWNER, Class::Entity("person".into()), "本人"),
+                Fact::object(TEAM, Class::Group, "运维团队"),
+                Fact::object(DATABASE, Class::Entity("database".into()), dependency),
+                Fact::object(41, Class::Concept, "版本库"),
+                Fact::object(42, Class::Concept, "设备"),
+                Fact::link(1, ORIGIN, Kind::Relay, RELAY),
+                Fact::link(2, RELAY, Kind::Relay, HOST),
+                Fact::link(3, HOST, Kind::ConceptOf, 42),
+                Fact::link(4, RELAY, Kind::ConceptOf, 42),
+                Fact::link(MAINTAINER, TEAM, Kind::Owner, HOST),
+            ]);
+            for (index, id) in code.iter().copied().enumerate() {
+                facts.push(Fact::link(1000 + index as Id, id, Kind::ConceptOf, 41));
+                facts.push(Fact::link(2000 + index as Id, id, Kind::Requires, DATABASE));
+            }
+            hosts.insert(1, RELAY);
+            code.push(DATABASE);
+        }
+        layers.push(("copies", "代码与数据", vec!["projects".to_string()], code));
+        layers.push(("hosts", "设备", vec!["copies".to_string()], hosts));
+        if !self.local() {
+            layers.push(("people", "维护分工", vec![], vec![OWNER, TEAM]));
+        }
+        for (id, name, parents, members) in layers {
             facts.push(Fact::Level {
                 level: Level {
                     id: id.into(),
@@ -133,7 +149,12 @@ impl Catalog {
             &actor,
             &Batch {
                 at: k.stamp(&actor)?,
-                evidence: "所有者登记 · 本地隔离项目".into(),
+                evidence: if self.local() {
+                    "所有者登记 · 本机 Git 工作树"
+                } else {
+                    "所有者登记 · 本地隔离项目"
+                }
+                .into(),
                 changes: facts.into_iter().map(Edit::Put).collect(),
             },
         )?;
@@ -266,7 +287,7 @@ fn add(db: &Connection, c: &mut Catalog, copy: Checkout) -> Outcome<()> {
         || copy.name.len() > 128
         || copy.name.chars().any(char::is_control)
         || c.slots.iter().any(|s| s.name == copy.name)
-        || (copy.release && c.release != 0)
+        || (copy.release && c.release.is_some())
     {
         return Err(Fault::Invalid("registration"));
     }
@@ -299,7 +320,7 @@ fn add(db: &Connection, c: &mut Catalog, copy: Checkout) -> Outcome<()> {
         },
     });
     if copy.release {
-        c.release = id;
+        c.release = Some(id);
     }
     Ok(())
 }
@@ -307,6 +328,73 @@ pub fn init(dir: &Path, input: Manifest) -> Result<(), Box<dyn std::error::Error
     if input.copies.len() < 2 || input.copies.iter().filter(|r| r.release).count() != 1 {
         return Err("register at least two different checkouts and exactly one release".into());
     }
+    let c = Catalog {
+        project: input.project,
+        dependency: Some(input.dependency),
+        host: input.host,
+        relay: Some(input.relay),
+        relay_builds: input.relay_builds,
+        slots: vec![],
+        release: None,
+    };
+    create(dir, c, input.copies)
+}
+
+/// Bind one explicitly chosen working tree. Reopening must never silently
+/// switch repositories or reuse the demo's grants and task history.
+pub fn local(dir: &Path, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    if !projects::absolute(path) || path.canonicalize()? != path {
+        return Err("canonical absolute checkout required".into());
+    }
+    identity(path)?;
+    if dir.try_exists()? {
+        if fs::read_to_string(dir.join("pilot.kind"))? != "resource-pilot-v1\n" {
+            return Err("not a pilot workspace".into());
+        }
+        let db = db(dir)?;
+        let c = catalog(&db)?;
+        if !c.local() || c.slots.len() != 1 || checkout(&db, FIRST_COPY)? != path {
+            return Err("workspace belongs to a different registration".into());
+        }
+        return Ok(());
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("invalid checkout name")?;
+    if name.trim().is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
+        return Err("invalid checkout name".into());
+    }
+    let c = Catalog {
+        project: name.into(),
+        host: if cfg!(target_os = "macos") {
+            "本机 Mac"
+        } else {
+            "本机"
+        }
+        .into(),
+        dependency: None,
+        relay: None,
+        relay_builds: None,
+        slots: vec![],
+        release: None,
+    };
+    create(
+        dir,
+        c,
+        vec![Checkout {
+            name: "本机工作树".into(),
+            path: path.to_owned(),
+            release: false,
+        }],
+    )
+}
+
+fn create(
+    dir: &Path,
+    mut c: Catalog,
+    copies: Vec<Checkout>,
+) -> Result<(), Box<dyn std::error::Error>> {
     fs::DirBuilder::new().mode(0o700).create(dir)?;
     let mut db = Connection::open(dir.join("target.sqlite"))?;
     let tx = db.transaction()?;
@@ -316,16 +404,7 @@ pub fn init(dir: &Path, input: Manifest) -> Result<(), Box<dyn std::error::Error
       CREATE TABLE grants(actor TEXT PRIMARY KEY,digest TEXT UNIQUE NOT NULL,body TEXT NOT NULL) STRICT;
       CREATE TABLE receipts(request TEXT PRIMARY KEY,actor TEXT NOT NULL,body TEXT NOT NULL) STRICT;
     ")?;
-    let mut c = Catalog {
-        project: input.project,
-        dependency: input.dependency,
-        host: input.host,
-        relay: input.relay,
-        relay_builds: input.relay_builds,
-        slots: vec![],
-        release: 0,
-    };
-    for checkout in input.copies {
+    for checkout in copies {
         add(&tx, &mut c, checkout)?;
     }
     tx.execute(
@@ -374,11 +453,19 @@ pub fn issue(
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let c = catalog(&tx)?;
     let stamp = now();
+    if c.local()
+        && matches!(
+            scope.resource(),
+            Scope::Release | Scope::Maintain | Scope::Builder
+        )
+    {
+        return Err(Fault::Denied);
+    }
     if let Some(owner) = parent {
         if owner.scope != Scope::Page
             || !matches!(scope, Scope::View | Scope::Copy(_) | Scope::Release)
             || owner.until < stamp + ttl
-            || owner.generation != c.slot(c.release)?.registration.generation
+            || owner.generation != c.generation()?
         {
             return Err(Fault::Stale);
         }
@@ -397,7 +484,7 @@ pub fn issue(
     let mut p = policy(actor);
     p.issued = stamp;
     p.until = stamp + ttl;
-    p.write = matches!(scope, Scope::Maintain | Scope::Builder | Scope::Page);
+    p.write = !c.local() && matches!(scope, Scope::Maintain | Scope::Builder | Scope::Page);
     p.wiki = scope.knowledge();
     p.evidence = false;
     p.fields = (!scope.knowledge()).then(Default::default);
@@ -437,7 +524,7 @@ pub fn issue(
         version: p.version,
         until: p.until,
         granted,
-        generation: c.slot(c.release)?.registration.generation,
+        generation: c.generation()?,
     };
     tx.execute(
         "INSERT INTO grants VALUES(?,?,?)",
@@ -513,11 +600,14 @@ pub fn change(dir: &Path, change: Change) -> Outcome<Catalog> {
     let mut db = db(dir)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut c = catalog(&tx)?;
+    if c.local() {
+        return Err(Fault::Denied);
+    }
     match change {
         Change::Add(slot) => add(&tx, &mut c, slot)?,
         Change::Switch(id) => {
             c.slot(id)?;
-            c.release = id;
+            c.release = Some(id);
         }
         Change::Turnover(id) => {
             let host = c.slot(id)?.registration.host;

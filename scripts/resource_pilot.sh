@@ -1,6 +1,6 @@
 #!/bin/bash
-# Work on two private snapshots of this checkout's committed HEAD. Never
-# change the source repository, fetch a remote or touch a deployment.
+# Default to private snapshots. --local explicitly binds one existing Git
+# checkout without cloning it or conferring a release role.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -49,8 +49,30 @@ if [[ "${1:-}" == init && $# == 2 ]]; then
   prepare "$2"
   exit 0
 fi
+if [[ "${1:-}" == --local && ( $# == 2 || ( $# == 3 && "$3" == --no-open ) ) ]]; then
+  checkout="$2"
+  shift 2
+  if [[ "$checkout" != /* || ! -d "$checkout/.git" ]]; then
+    echo '请指定带独立 .git 目录的工作树绝对路径。' >&2
+    exit 1
+  fi
+  if [[ "$(cd "$checkout" && pwd -P)" != "$checkout" ]]; then
+    echo '请使用规范的工作树绝对路径，不含符号链接或末尾斜杠。' >&2
+    exit 1
+  fi
+  fingerprint="$(printf '%s' "$checkout" | shasum -a 256 | cut -d' ' -f1)"
+  root="${CLUSTERPILOT_CHECKOUT_HOME:-$HOME/Library/Application Support/ClusterPilot/LocalProjects}"
+  mkdir -p "$root"
+  workspace="$root/$fingerprint"
+  "$bin" pilot local "$workspace" "$checkout" >/dev/null
+  echo "本机项目 · $checkout"
+  echo "认知工作区 · $workspace"
+  echo '只读本机 Git 引用。按 Control+C 退出，认知和任务记录保留。'
+  "$bin" pilot serve "$workspace" 0 | python3 -B scripts/cognition_dev.py "$@"
+  exit 0
+fi
 if [[ $# -gt 1 || ( $# == 1 && "${1:-}" != --no-open ) ]]; then
-  echo "用法：bash scripts/resource_pilot.sh [--no-open | init NEW_DIR]" >&2
+  echo "用法：bash scripts/resource_pilot.sh [--no-open | init NEW_DIR | --local ABSOLUTE_CHECKOUT [--no-open]]" >&2
   exit 1
 fi
 root="${CLUSTERPILOT_PILOT_HOME:-$PWD/artifacts/resource-pilot/local}"

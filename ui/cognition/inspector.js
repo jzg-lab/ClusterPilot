@@ -21,8 +21,10 @@ function history(state,undo){
       parts.push(title("整理依据"),datum(result.field,"预设词表 · "+result.changed+" 条变更",result.note));
     }
   }
-  if(!state.query&&sample.changes.length){
-    const revision=sample.changes.at(-1).revision;
+  const revision=sample.changes.at(-1)?.revision;
+  const layoutOnly=sample.changes.every(d=>d.revision!==revision||
+    ["level","layer"].includes((d.delta.after||d.delta.before).fact.type));
+  if(!state.query&&sample.changes.length&&(!sample.pilot||layoutOnly)){
     parts.push(title("本机修改"),actions(button("撤销版本 "+revision,"Undo2",()=>{
       const count=sample.changes.filter(d=>d.revision===revision).length;
       show("撤销最近一次修改",el("p","","将还原本机版本 "+revision+" 中的 "+count+" 项修改，并保留这次操作的记录。"),
@@ -40,7 +42,7 @@ function history(state,undo){
     const doc=after||before,f=doc.fact;
     const name=f.type==="level"?f.level.name:f.type==="layer"?levelName(state.scene.levels,f.layer):
       f.type==="link"?verb(f.kind):f.type;
-    const actor=entry.actor==="reviewer"?"后台核对":"前台";
+    const actor=entry.actor==="reviewer"?"后台核对":entry.actor==="registry"?"所有者登记":"前台";
     const change=before?after?"更新":"移除":"新增";
     parts.push(datum(change+" · "+name,"版本 "+entry.revision+" · "+actor,
       f.type==="link"&&f.id===20?"独立登记核对后移除了误记的构建关系。":after?.evidence));
@@ -121,7 +123,7 @@ export function inspector(state,tab,cb){
   const {selected,scene,owner,at,query}=state;
   const [symbol,category]=type(selected);
   const layers=selected.layers.map(id=>levelName(scene.levels,id)).join("、");
-  const sub=el("div","subline",category+(layers?" / "+layers:""));
+  const sub=el("div","subline",category+(layers&&layers!==category?" / "+layers:""));
   const head=[el("div","node-title",el("div","portrait",icon(symbol)),
     el("div","",sub,el("h1","",selected.name)))];
   const buttons=[];

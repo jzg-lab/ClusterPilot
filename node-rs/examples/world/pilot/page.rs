@@ -78,8 +78,11 @@ pub fn detail(k: &Kernel, dir: &Path, task: &str) -> Outcome<Value> {
     Ok(result)
 }
 impl Page {
-    pub fn builder_status(&self) -> Outcome<Option<bool>> {
-        Ok(catalog(&db(&self.dir)?)?.relay_builds)
+    pub fn workspace_status(&self, v: &mut Value) -> Outcome<()> {
+        let c = catalog(&db(&self.dir)?)?;
+        v["relay_builds"] = json!(c.relay_builds);
+        v["local_checkout"] = json!(c.local());
+        Ok(())
     }
     pub fn authorize(&self) -> Outcome<Grant> {
         let g = authenticate(&db(&self.dir)?, &self.key, now())?;
@@ -107,31 +110,59 @@ impl Page {
                     .iter()
                     .map(|s| {
                         json!({"id":s.registration.replica,
-                    "name":s.name,"release":current.release==s.registration.replica,
+                    "name":s.name,"release":current.release==Some(s.registration.replica),
                     "generation":s.registration.generation,"readable":g.includes(&s.registration)})
                     })
                     .collect();
                 let at = k.stamp(&ctx("editor", "focus", now()))?;
-                let assigned = k.query(
-                    &ctx("viewer", "board", now()),
-                    Query::Owner {
-                        object: Reference {
-                            at: k.stamp(&ctx("viewer", "board", now()))?,
-                            id: HOST,
+                let viewer = ctx("viewer", "board", now());
+                let stamp = k.stamp(&viewer)?;
+                let mut summary = None;
+                let mut personal = None;
+                if current.local() {
+                    let details = k.query(
+                        &viewer,
+                        Query::Details {
+                            object: Reference {
+                                at: stamp,
+                                id: PROJECT,
+                            },
+                            wiki: true,
                         },
-                    },
-                )?;
+                    )?;
+                    summary = details.facts.into_iter().find_map(|d| match d.fact {
+                        Fact::Wiki {
+                            object: PROJECT,
+                            text,
+                        } => Some(text),
+                        _ => None,
+                    });
+                } else {
+                    let assigned = k.query(
+                        &viewer,
+                        Query::Owner {
+                            object: Reference {
+                                at: stamp,
+                                id: HOST,
+                            },
+                        },
+                    )?;
+                    personal = Some(assigned.decision == Some(Decision::Owner(OWNER)));
+                }
                 return Ok(
                     json!({"at":at,"tasks":rows,"copies":copies,"project":current.project,"host":current.host,
                      "assistant":self.assistant.as_ref().map(|a|&a.model),
-                     "dependency":current.dependency,"personal":assigned.decision==Some(Decision::Owner(OWNER)),
-                     "until":g.until,"projectId":PROJECT,"deviceId":HOST,"databaseId":DATABASE,"relay":current.relay}),
+                     "local_checkout":current.local(),"dependency":current.dependency,"personal":personal,"summary":summary,
+                     "until":g.until,"projectId":PROJECT,"deviceId":HOST,"databaseId":current.dependency.as_ref().map(|_| DATABASE),"relay":current.relay}),
                 );
             }
             Action::Detail { task } => return detail(k, &self.dir, task),
             Action::Review { task } => {
                 review(k, &self.dir, task)?;
                 return detail(k, &self.dir, task);
+            }
+            Action::Assign { .. } | Action::Run { copy: None, .. } if current.local() => {
+                return Err(Fault::Denied);
             }
             Action::Run { at, .. } | Action::Inspect { at } | Action::Assign { at, .. } => at,
         };
@@ -146,13 +177,18 @@ impl Page {
                 Action::Run {
                     copy, generation, ..
                 } => {
-                    let destination = s.object(DATABASE)?;
-                    let proof = s.call(
-                        k,
-                        "dependency_route",
-                        json!({"from":project,"to":destination}),
-                    )?;
-                    let id = copy.unwrap_or(s.seen.release);
+                    let (proof, destination) = if s.seen.local() {
+                        (Value::Null, None)
+                    } else {
+                        let destination = s.object(DATABASE)?;
+                        let proof = s.call(
+                            k,
+                            "dependency_route",
+                            json!({"from":project,"to":destination}),
+                        )?;
+                        (proof, Some(destination))
+                    };
+                    let id = copy.or(s.seen.release).ok_or(Fault::Denied)?;
                     if generation != Some(s.seen.slot(id)?.registration.generation) {
                         return Err(Fault::Stale);
                     }

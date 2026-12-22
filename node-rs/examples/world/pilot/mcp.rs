@@ -84,7 +84,7 @@ fn changes_schema() -> Value {
     json!({"type":"array","minItems":1,"maxItems":32,"items":{"oneOf":variants}})
 }
 
-fn menu(scope: &Scope) -> Vec<Value> {
+fn menu(scope: &Scope, local: bool) -> Vec<Value> {
     let descriptions: Value =
         serde_json::from_str(READ_TOOL_DESCRIPTIONS_ZH).expect("tool descriptions");
     let mut tools = vec![];
@@ -202,6 +202,11 @@ fn menu(scope: &Scope) -> Vec<Value> {
             &["project", "dependency?"],
             "读取执行时项目唯一的当前发布副本。须用项目引用。可附数据库引用 dependency 核对实际读取副本的登记依赖。限一次实际读取，保留 request 核对。",
         ),
+        Scope::Copy(_) if local => add(
+            "read_copy",
+            &["copy"],
+            "只读已登记的本机工作树 Git 分支和提交号，不含未提交改动。不能用它确定线上运行版本。使用副本引用，限一次实际读取。",
+        ),
         Scope::Copy(_) => add(
             "read_copy",
             &["copy", "dependency?"],
@@ -264,6 +269,7 @@ fn respond(id: &Value, r: Outcome<Value>) -> Value {
     )
 }
 struct Connection {
+    local: bool,
     initialized: bool,
     ready: bool,
     key: String,
@@ -317,7 +323,7 @@ impl Connection {
                         return Some(error(id, -32001, "Access expired or revoked"));
                     }
                 };
-                let tools = menu(&grant.scope);
+                let tools = menu(&grant.scope, self.local);
                 if method == "tools/list" {
                     return Some(result(id, json!({"tools":tools})));
                 }
@@ -396,6 +402,7 @@ fn valid_args(schema: &Value, args: &Value) -> bool {
 pub fn run(k: &mut Kernel, dir: &Path, key: String) -> Result<(), Box<dyn std::error::Error>> {
     authenticate(&db(dir)?, &key, now())?;
     let mut conn = Connection {
+        local: catalog(&db(dir)?)?.local(),
         initialized: false,
         ready: false,
         key,

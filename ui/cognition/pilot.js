@@ -2,6 +2,7 @@
 import {$,el,button,icon,show,close,rpc,verb} from "./view.js";
 
 const toolNames={
+  details:"查阅对象资料",knowledge_commit:"提交认知变更",write_knowledge:"整理项目认知",
   overview:"查看资源概览",search:"查找对象",resolve_name:"核对全名",owner:"查询维护方",
   maintained_by:"反查维护范围",explore:"展开局部关系",dependency_route:"核对依赖路径",
   dependencies:"追溯依赖",resume:"继续查证",relation:"核对关系",
@@ -70,7 +71,11 @@ function graphProof(data,actual){
 
 function changes(b,data){
   const names=new Map([[b.deviceId,b.host],[b.projectId,b.project],[b.databaseId,b.dependency],
-    [31,"本人"],[32,"运维团队"],[23,b.relay],...b.copies.map(c=>[c.id,c.name])]);
+    [22,"本机资源中枢"],[31,"本人"],[32,"运维团队"],[23,b.relay],...b.copies.map(c=>[c.id,c.name])]);
+  for(const op of data.log.operations){
+    const fact=op.delta.after?.fact||op.delta.before?.fact;
+    if(fact?.type==="object")names.set(fact.id,fact.name);
+  }
   const name=id=>names.get(id)||"对象 "+id;
   const body=el("div","pt-changes");
   for(const op of data.log.operations){
@@ -79,6 +84,8 @@ function changes(b,data){
     let label=(after?(before?"更新":"新增"):"移除")+" · ";
     if(item.kind==="owner")label=name(item.target)+"　"+name(before?.source)+" → "+name(after?.source);
     else if(item.kind)label+=name(item.source)+" "+(item.kind==="builds"?"构建职责 ·":verb(item.kind))+" "+name(item.target);
+    else if(item.type==="wiki")label+=name(item.object)+" · 备注";
+    else if(item.type==="attribute")label+=name(item.object)+" · "+item.field;
     else label+=item.name||item.type;
     body.append(step(label,who(op.actor)+" · 图版本 "+op.revision,op.actor==="reviewer"?"Check":"Pencil"));
   }
@@ -126,7 +133,7 @@ function resultPanel(b,data){
     const inspected=tools.findLast(t=>t.name==="inspect_registry")?.result;
     if(inspected?.copies){
       panel.append(step("核对了 "+inspected.copies.length+" 份登记","这里显示核对时的角色。登记核对不会读取版本。","Folder"));
-      for(const item of inspected.copies)panel.append(line(item.name,item.release?"当前发布":"其他副本"));
+      for(const item of inspected.copies)panel.append(line(item.name,b.local_checkout?"本机 Git":item.release?"当前发布":"其他副本"));
       panel.append(stamp("核对编号",inspected.registry_check));
     }
     const graph=tools.filter(t=>["dependencies","explore","resume"].includes(t.name)&&t.result.objects);
@@ -161,7 +168,7 @@ function trailPanel(data){
     if(!t)continue;
     const v=t.result;
     const msg=t.name==="stopped"?stops[v.reason]:v.error?(reasons[v.error]||"操作未完成"):v.nodes!=null?v.nodes+" 个对象 · "+v.edges+" 条关系"+(v.truncated?" · 仍需续查":""):
-      v.written?"已写入图版本 "+v.revision:v.request?"请求 "+v.request:
+      v.written?"已写入图版本 "+v.revision:v.changes!=null?v.changes+" 项变更":v.fields!=null?v.fields+" 项属性"+(v.note?" · 有备注":""):v.request?"请求 "+v.request:
       v.decision?.connected?"路径已证实 · "+v.decision.connected.hops+" 跳":
       v.objects?v.objects.length+" 个对象 · "+v.links.length+" 条关系"+(v.truncated?" · 仍需续查":""):
       v.copies?"已查 "+v.copies.length+" 份登记":"保留本次可见结果";
@@ -176,16 +183,27 @@ function reviewPanel(b,data,recheck){
   const ops=log.operations.filter(o=>o.actor==="reviewer");
   const findings=report?.review.findings||[];
   const unmatched=findings.filter(f=>f.verdict!=="consistent");
-  const status=entry.ended==null?"等待任务结束":!report?"复核尚未完成":unmatched.length?"保留待核实项":ops.length?"已修正 "+ops.length+" 项":"复核完成";
+  const knowledge=report?.knowledge;
+  const status=entry.ended==null?"等待任务结束":!report?"复核尚未完成":knowledge?.paired===false?"两份日志未对齐":unmatched.length?"保留待核实项":ops.length?"已修正 "+ops.length+" 项":"复核完成";
   const panel=el("div","pt-review",step(status,report?
       "本次核对 "+findings.length+" 项 · "+unmatched.length+" 项待核实":"不会重新执行资源操作。","Layers3"));
+  if(knowledge){
+    panel.append(step(knowledge.paired?"操作日志与执行轨迹一致":"操作日志与执行轨迹未对齐",
+      knowledge.batches+" 批记录 · "+knowledge.current+" 项仍在图中 · "+knowledge.superseded.length+" 项已更新。事实需独立核实。",
+      knowledge.paired?"Check":"TriangleAlert"));
+  }
   if(ops.some(o=>o.delta.before?.fact?.kind==="builds"&&!o.delta.after)){
     panel.append(muted("核对时目标端登记明确排除了这项构建职责。后台仅撤回这条关系，保留了中继登记。"));
   }else if(ops.some(o=>o.delta.after?.fact?.kind==="has_copy")){
     panel.append(muted("目标端登记中有图上缺少的副本。已补齐归属和位置，读取权限保持不变。"));
   }
-  panel.append(el("h3","","认知网络操作日志"),changes(b,data));
+  const operations=changes(b,data);
+  if(knowledge&&log.operations.length>4)panel.append(toggle("认知网络操作日志 · "+log.operations.length+" 项",operations));
+  else panel.append(el("h3","","认知网络操作日志"),operations);
+  const missing=knowledge?unmatched.filter(f=>f.verdict==="missing_evidence"):[];
+  if(missing.length)panel.append(step(missing.length+" 项缺少独立证据","保留为线索，等待后续任务补充。","TriangleAlert"));
   for(const f of unmatched){
+    if(knowledge&&f.verdict==="missing_evidence")continue;
     const label=f.key.link===51?"维护分工":f.key.link===52?"构建职责":"登记项";
     panel.append(step(label,verdicts[f.verdict]||"需要进一步确认","TriangleAlert"));
   }
@@ -221,6 +239,7 @@ export function taskBoard(navigate){
     try{
       const b=await call({action:"board"});
       if(!live(s))return;
+      if(b.local_checkout)choice=String(b.copies[0].id);
       if(pin!=null){
         if(!b.copies.some(c=>c.id===pin))throw Error("所选副本没有对应的目标端登记。");
         choice=String(pin);
@@ -283,7 +302,7 @@ export function taskBoard(navigate){
       if(!area.value.trim()){area.focus();return}
       const selected=data.copies.find(c=>String(c.id)===scope.value);
       close();run("ask",{scope:selected?{copy:selected.id}:scope.value,
-        generation:(selected||release).generation,question:area.value.trim()});
+        generation:(selected||release||data.copies[0]).generation,question:area.value.trim()});
     },"primary");
     show("问本机助手",el("div","pt-form",
       muted(data.assistant+" · 每次从空会话开始，问题与可见结果交给本机模型。"),
@@ -292,13 +311,13 @@ export function taskBoard(navigate){
       el("div","actions",send,button("取消",null,close))));
   }
   function project(){
-    const b=data,release=b.copies.find(c=>c.release);
+    const b=data,release=b.copies.find(c=>c.release),local=b.local_checkout;
     const head=el("div","pt-between",el("div","pt-project-title",el("span","portrait",icon("Monitor")),
-      el("div","",el("small","","已登记项目"),el("h1","",b.project))),
+      el("div","",el("small","",local?"本机项目 · Git 只读":"已登记项目"),el("h1","",b.project))),
       button("在图中查看","Waypoints",()=>graph(),"pt-secondary"));
     const copyList=el("div","pt-copies");
     for(const copy of b.copies){
-      const c=el("div","pt-copy",icon("Folder"),el("strong","",copy.name),chip(copy.release?"当前发布":"其他副本",copy.release?"good":""));
+      const c=el("div","pt-copy",icon("Folder"),el("strong","",copy.name),chip(local?"Git":copy.release?"当前发布":"其他副本",copy.release?"good":""));
       if(!copy.readable)c.append(chip("仅登记","warning"));
       copyList.append(c);
     }
@@ -307,30 +326,33 @@ export function taskBoard(navigate){
       copyList);
     const pick=el("select","");
     pick.setAttribute("aria-label","选择读取目标");
-    pick.add(new Option("跟随当前发布角色","current"));
+    if(!local)pick.add(new Option("跟随当前发布角色","current"));
     for(const c of b.copies){
       const opt=new Option("只读 "+c.name,String(c.id));opt.disabled=!c.readable;pick.add(opt);
     }
     pick.value=choice;
-    const check=button("核对依赖并读版本","ArrowRight",()=>{
+    const check=button(local?"读取本机版本":"核对依赖并读版本","ArrowRight",()=>{
       const c=b.copies.find(x=>String(x.id)===choice);
+      if(!c&&!release)return;
       run("run",c?{copy:c.id,generation:c.generation}:{generation:release.generation});
     },"primary");
     const caption=muted("");
     function selectedCopy(){
       const c=choice==="current"?release:b.copies.find(item=>String(item.id)===choice);
       check.disabled=!c?.readable;
-      caption.textContent=!c?.readable?"当前授权不包含此副本。":choice==="current"?
+      caption.textContent=!c?.readable?"当前授权不包含此副本。":local?
+        "只读 Git 分支和提交号，不含未提交改动。线上运行版本需单独核对。":choice==="current"?
         "读取时核实发布角色，只取 Git 分支和提交号。":"即使发布角色切换，也只读这份副本。";
     }
     pick.onchange=()=>{choice=pick.value;selectedCopy()};
     selectedCopy();
-    const owner=el("div","pt-owner",icon("UserRound"),el("span","","维护方 · "+(b.personal?"本人":"运维团队")),
+    const owner=local?el("div","pt-owner",icon("GitBranch"),"未指定发布副本"):el("div","pt-owner",icon("UserRound"),el("span","","维护方 · "+(b.personal?"本人":"运维团队")),
       button("变更维护方","Pencil",confirmOwner));
     const live=el("div","pt-live");live.id="pt-live";live.setAttribute("role","status");
-    return el("article","pt-card pt-project",head,map,
+    const summary=local&&b.summary?el("div","pt-summary",el("small","","项目备注 · AI 整理"),el("p","",b.summary)):null;
+    return el("article","pt-card pt-project",head,summary,map,
       el("div","pt-between pt-setting",owner,button("核对副本登记","RefreshCw",()=>run("inspect"))),
-      el("div","pt-read",el("label","",icon("Database"),"手动读取 · 同时核对与 "+b.dependency+" 的登记依赖"),el("div","pt-controls",pick,check),caption,
+      el("div","pt-read",el("label","",icon(local?"GitBranch":"Database"),local?"核对已提交版本":"手动读取 · 同时核对与 "+b.dependency+" 的登记依赖"),el("div","pt-controls",pick,check),caption,
         b.assistant?el("div","pt-between pt-assistant",muted("本机模型 · "+b.assistant),button("问本机助手","Compass",askAssistant,"pt-secondary")):null,live));
   }
   function history(){
@@ -356,10 +378,10 @@ export function taskBoard(navigate){
     if(!selected){
       card.append(el("h2","","任务详情"),
         el("div","pt-empty",el("span","pt-mark",icon("GitBranch")),
-          el("h2","",choice==="current"?"等候首次核对":"尚未发起读取"),
-          muted(choice==="current"?"选择读取目标后，可以在这里查看实际副本、版本与请求编号。":
+          el("h2","",choice==="current"||data.local_checkout?"等候首次核对":"尚未发起读取"),
+          muted(data.local_checkout?"点击「读取本机版本」，查看当前分支、提交号和请求编号。":choice==="current"?"选择读取目标后，可以在这里查看实际副本、版本与请求编号。":
             "已沿用图中点选的副本。确认目标后再读取，历史结果仍在最近任务中。")),
-        step("查清依赖","沿项目、副本和数据资源核对登记。","Waypoints"),
+        data.local_checkout?step("核对工作树","从项目沿登记关系找到本机工作树。","Waypoints"):step("查清依赖","沿项目、副本和数据资源核对登记。","Waypoints"),
         step("读取版本","目标端独立验权并返回 Git 版本。","Folder"),
         step("复核变化","任务结束后核对操作日志、执行轨迹与当前登记。","Layers3"));
       return card;

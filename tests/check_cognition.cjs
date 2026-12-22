@@ -896,6 +896,37 @@ async function verifyResourceTasks(browser){
     writeFileSync(join(path,".git/refs/heads/main"),String(i+1).repeat(40)+"\n");
     return {name:"副本 "+letter,path,release:!i};
   };
+  const repo=makeCopy("本机",2).path;
+  const local=join(base,"single");
+  const actual=(op,...args)=>JSON.parse(command(["pilot",op,local,...args]));
+  actual("local",repo);
+  await launch(["pilot","serve",local,"0"],async url=>{
+    const p=await browser.newPage({viewport:{width:1380,height:912}});
+    p.setDefaultTimeout(7500);
+    p.on("pageerror",err=>errors.push(err.message));
+    await p.goto(url);
+    await waitText(p,"读取本机版本");
+    assert.equal(actual("list").tasks.length,0);
+    assert.equal(await p.getByLabel("选择读取目标").locator("option").count(),1);
+    assert.doesNotMatch(await p.locator("body").innerText(),/跟随当前发布|运维团队|SQLite|变更维护方/);
+    await press(p,"在图中查看");await waitText(p,"包含副本");
+    await press(p,"资源任务");await waitText(p,"读取本机版本");
+    assert.equal(actual("list").tasks.length,0);
+    await press(p,"读取本机版本");await waitText(p,"已核对两端回执");
+    assert.equal(await p.locator(".pt-version strong").innerText(),"3".repeat(10));
+    const request=await p.locator(".pt-report>.pt-line code").first().innerText();
+    assert.equal(actual("receipt",request).role,"selected");
+    await p.setViewportSize({width:320,height:740});
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    writeFileSync(join(repo,".git/refs/heads/main"),"4".repeat(40)+"\n");
+    await press(p,"读取本机版本");await waitText(p,"4444444444");
+    assert.equal(await p.locator(".pt-version strong").innerText(),"4".repeat(10));
+    assert.equal(actual("receipt",request).commit,"3".repeat(40));
+    await p.close();
+  });
+  assert.equal(actual("local",repo).catalog.release,null);
+  assert.equal(actual("list").tasks.length,2);
+  console.log("Local checkout OK · explicit target, live HEAD, old receipt, restart, 320px and no implicit read");
   const copies=["A","B"].map(makeCopy);
   writeFileSync(manifest,JSON.stringify({project:"页面样本",dependency:"素材库",host:"设备 21",
     relay:"纯中继",relay_builds:false,copies}));
