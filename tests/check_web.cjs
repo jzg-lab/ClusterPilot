@@ -93,10 +93,35 @@ async function checkSpaces(page,label) {
   await page.locator("#chat-feed").getByText("本机对话回执").waitFor();
   assert.equal(prompts.length,1);
   assert.equal(prompts[0].prompt,"查看这台机器\n所选资源：香港 B");
+  if(label==="desktop"){
+    let sent=0;
+    await page.unroute("**/api/chat/send");
+    await page.route("**/api/chat/send",route=>{sent++;return route.abort()});
+    await page.locator("#prompt").fill("断线时不要重复提交");
+    await page.locator("#send-talk").click();
+    await page.locator("#talk-status").getByText(/未确认接收/).waitFor();
+    assert.equal(sent,1);
+  }
   await page.keyboard.press("Escape");
   await page.locator("#conversation").waitFor({state:"hidden"});
+  // The first graph read can lose its connection while switching spaces.
+  // Keep the very same object and revision during a single recovery.
+  const detailAttempts=[];
+  if(label==="desktop")await page.route("**/api/cognition",route=>{
+    const message=route.request().postDataJSON();
+    if(message?.read?.op==="details" && message.read.object.id===31) {
+      detailAttempts.push(message);
+      if(detailAttempts.length===1)return route.abort();
+    }
+    return route.continue();
+  });
   await page.locator("#overview .cross").click();
   await digital("香港 B");
+  if(label==="desktop"){
+    assert.equal(detailAttempts.length,2);
+    assert.deepEqual(detailAttempts[1],detailAttempts[0]);
+    await page.unroute("**/api/cognition");
+  }
   assert.equal(await page.locator("#digital").getAttribute("aria-pressed"),"true");
   await page.locator(".tag.machine").filter({hasText:"香港 B"}).waitFor();
   await page.locator("#real").click();
@@ -169,6 +194,22 @@ async function checkSpaces(page,label) {
     assert.equal(await page.locator("#sites button").count(),4);
     assert.equal(await page.locator("#overview .read-capacity").count(),0);
     await page.unroute("**/api/inventory");
+    for(const status of [0,403,503]){
+      let attempts=0;
+      await page.route("**/api/cognition",route=>{
+        attempts++;
+        return status?route.fulfill({status,json:{}}):route.abort();
+      });
+      await page.locator("#refresh").click();
+      await page.locator("#map-status").getByText(/重新同步/).waitFor();
+      assert.equal(attempts,status?1:2);
+      assert.equal(await page.locator("#sites button").count(),0);
+      await page.unroute("**/api/cognition");
+      await page.locator("#refresh").click();
+      await ready();
+    }
+    assert.deepEqual(reads,["B","C"]);
+    console.log("Graph read recovers once, persistent outage and HTTP errors clear the view, chat sent once");
   }
   await page.emulateMedia({reducedMotion:"no-preference"});
   await page.unroute("**/api/chat");

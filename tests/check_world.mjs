@@ -68,6 +68,13 @@ test("capacity is scoped to one target, grant, clock and valid measurements",()=
   device.row.resource_agents=[];
   assert.equal(reading(device,now),null);
 });
+test("a broken device connection never repeats a capacity request",async t=>{
+  const fake=t.mock.method(globalThis,"fetch",async()=>{throw new TypeError("disconnected")});
+  const device=make().objects.get(31);
+  assert.equal(await sample(device,new AbortController().signal),"未取得有效采样");
+  assert.equal(fake.mock.callCount(),1);
+  assert.equal(reading(device),null);
+});
 test("refuse mismatched, revoked, failed, stale and cancelled replies",async t=>{
   const device=make().objects.get(31),controller=new AbortController();
   let reply,remove=false;

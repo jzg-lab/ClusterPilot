@@ -85,12 +85,13 @@ if ORBIT:
     TIMER = "clusterpilot-protect-web16-mist"
     GRAPH = POLICY.parent / "cognition-20261222-v3"
 SPACES = Path(__file__).resolve().parent == RELEASES / "20261223-r17-spaces"
-if SPACES:
+SPACES2 = Path(__file__).resolve().parent == RELEASES / "20261223-r18-spaces2"
+if SPACES or SPACES2:
     UPGRADE = GLOBE = COGNITION = True
     PREVIOUS = RELEASES / "20261222-web16-mist"
-    STAGE = RELEASES / "20261223-r17-spaces"
-    WEB = RELEASES / "20261223-web17-spaces"
-    TIMER = "clusterpilot-protect-web17-spaces"
+    STAGE = RELEASES / ("20261223-r18-spaces2" if SPACES2 else "20261223-r17-spaces")
+    WEB = RELEASES / ("20261223-web18-spaces2" if SPACES2 else "20261223-web17-spaces")
+    TIMER = "clusterpilot-protect-web18-spaces2" if SPACES2 else "clusterpilot-protect-web17-spaces"
     GRAPH = POLICY.parent / "cognition-20261223-v4"
 CATALOG = Path("/etc/clusterpilot/exit/catalog.json")
 PROJECTION = Path("/etc/systemd/system/clusterpilot-publication.service")
@@ -267,7 +268,7 @@ def prepare():
             prior_tool = "20261222-r13-cognition1"
         if ORBIT:
             prior_tool = "20261222-r15-apricot"
-        if SPACES:
+        if SPACES or SPACES2:
             prior_tool = "20261222-r16-mist"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
@@ -277,14 +278,16 @@ def prepare():
         expected = {"index.html", "style.css", "static", "static/app.js", "static/scene.js"}
         if COGNITION:
             expected.update({"cognition.html", "static/cognition.css", "static/cognition.js"})
-            if ORBIT:
-                # This visual update must preserve the exact web15 snapshot,
-                # executables, home preview and every other page asset.
+            if ORBIT or SPACES2:
+                # web17 timed out and rolled back to web16. Only the graph
+                # script may differ from that prepared candidate. Reuse v4.
+                baseline = RELEASES / "20261223-web17-spaces" if SPACES2 else PREVIOUS
+                run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=baseline)
                 run("cmp", STAGE / "project.json", GRAPH / "project.json")
                 for name in ("clusterpilot-web", "clusterpilot-cognition"):
-                    run("cmp", STAGE / name, PREVIOUS / name)
+                    run("cmp", STAGE / name, baseline / name)
                 for rel in expected - {"static", "static/cognition.js"}:
-                    run("cmp", assets / rel, PREVIOUS / "public" / rel)
+                    run("cmp", assets / rel, baseline / "public" / rel)
             else:
                 check(not os.path.lexists(GRAPH), "project projection exists")
         check(not assets.is_symlink() and {str(p.relative_to(assets)) for p in assets.rglob("*")} == expected,
@@ -321,7 +324,7 @@ def prepare():
     if COGNITION:
         shutil.copy(STAGE / "clusterpilot-cognition", WEB)
         files.append("clusterpilot-cognition")
-    if COGNITION and not ORBIT:
+    if COGNITION and not (ORBIT or SPACES2):
         identity = POLICY.stat()
         check(identity.st_uid != 0 and identity.st_uid == identity.st_gid, "unexpected web identity")
         GRAPH.mkdir(mode=0o700)

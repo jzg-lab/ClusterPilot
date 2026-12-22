@@ -114,14 +114,26 @@ const errors=new Map(Object.entries({
   invalid_request:"请求无效。",storage_unavailable:"暂时无法访问存储。"
 }));
 export async function rpc(message){
-  let res;
   const headers={"Content-Type":"application/json"};
   const published=document.body.hasAttribute("data-published");
   if(!published&&/^#[a-f0-9]{32}$/.test(location.hash))headers["X-Workspace-Key"]=location.hash.slice(1);
-  try{
-    res=await fetch(published?"/api/cognition":"/rpc",{method:"POST",headers,redirect:"error",referrerPolicy:"no-referrer",
-      body:JSON.stringify(message),signal:AbortSignal.timeout(message?.assistant?105000:10000)});
-  }catch{throw failure("offline","连接中断，请先同步内核并核对结果。")}
+  // Only the published graph's navigation reads are safe to replay. Keep
+  // the same object/revision and deadline. An HTTP error is a final answer.
+  const navigation=published&&(message==="workspace"||!!message?.project||
+    ["details","owner"].includes(message?.read?.op));
+  const signal=AbortSignal.timeout(message?.assistant?105000:10000);
+  const options={method:"POST",headers,redirect:"error",referrerPolicy:"no-referrer",body:JSON.stringify(message),signal};
+  let res,reply;
+  for(let attempt=0;;attempt++){
+    try{
+      res=await fetch(published?"/api/cognition":"/rpc",options);
+      if(res.ok)reply=await res.json();
+      break;
+    }catch(error){
+      if(navigation&&attempt===0&&!signal.aborted&&error instanceof TypeError)continue;
+      throw failure("offline","连接中断，请先同步内核并核对结果。");
+    }
+  }
   if(published&&res.status===401){
     location.reload();
     throw failure("denied","登录已到期，请重新登录。");
@@ -129,7 +141,6 @@ export async function rpc(message){
   if(published&&!res.ok)throw failure("offline","暂时无法访问认知网络，请重新同步。");
   if(res.status===403)throw failure("denied","请使用启动终端本次提供的本机链接。");
   if(!res.ok)throw failure("offline","本机内核不可用，请检查服务。");
-  const reply=await res.json();
   if(reply.error)throw failure(reply.error);
   return reply;
 }
