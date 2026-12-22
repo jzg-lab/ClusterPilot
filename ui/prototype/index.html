@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#faf6f2">
   <link rel="icon" href="data:,">
-  <title>ClusterPilot · 世界与节点</title>
+  <title>ClusterPilot · 我的世界</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body data-layer="earth">
@@ -19,12 +19,21 @@
     </a>
     <span class="top-divider" aria-hidden="true"></span>
     <nav class="breadcrumbs" aria-label="当前位置">
+      <button id="step-back" hidden title="返回上一步" aria-label="返回上一步"><i data-icon="ArrowLeft"></i></button>
       <button id="world-crumb" type="button" aria-current="page">世界总览</button>
       <span id="crumb-separator" aria-hidden="true" hidden>／</span>
       <span id="node-crumb" hidden></span>
     </nav>
+    <nav class="perspectives" aria-label="世界视角">
+      <button data-lens="geo" aria-pressed="true"><i data-icon="Globe2"></i>地理</button>
+      <button data-lens="resources" aria-pressed="false"><i data-icon="Cpu"></i>资源</button>
+      <button data-lens="org" aria-pressed="false"><i data-icon="Building2"></i>组织</button>
+      <button data-lens="projects" aria-pressed="false"><i data-icon="PanelsTopLeft"></i>项目</button>
+      <button data-lens="agents" aria-pressed="false"><i data-icon="Bot"></i>Agent</button>
+    </nav>
     <div class="top-actions">
       <span class="demo-badge"><i aria-hidden="true"></i>模拟数据</span>
+      <button class="toolbar-button" id="search-show" title="搜索设备、项目或 Agent（/）" aria-label="搜索设备、项目或 Agent"><i data-icon="Search"></i></button>
       <label class="light-control" title="场景光照">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
         <select id="light-mode" aria-label="场景光照">
@@ -58,6 +67,13 @@
         <span class="scene-location" id="scene-location">东亚 · 资产与连接</span>
       </div>
       <div class="device-tag" id="device-tag" aria-hidden="true" hidden></div>
+      <div id="anchors" hidden></div>
+      <div id="activity" class="earth-only">
+        <button data-go="pending"><i data-icon="Clock3"></i><span>官网待确认</span></button>
+        <button data-go="projects:store"><i data-icon="TriangleAlert"></i><span>商店缺图</span></button>
+        <button data-go="running"><i data-icon="Bot"></i><span>画册渲染中</span></button>
+      </div>
+      <button id="route-back" class="earth-only" hidden><i data-icon="ArrowLeft"></i>返回工作记录</button>
       <button class="server-toggle" id="server-toggle" type="button" aria-controls="project-content" hidden>展开服务器</button>
       <button class="server-toggle" id="personal-toggle" type="button" aria-controls="project-content" hidden>查看项目</button>
 
@@ -163,6 +179,7 @@
           <div id="current-place" hidden><dt>当前位置</dt><dd id="actual-place"></dd></div>
           <div><dt>关联项目</dt><dd id="node-projects"></dd></div>
         </dl>
+        <button id="open-resource" class="cp-action secondary" data-go="resources"><i data-icon="Cpu"></i>查看设备资源<i data-icon="ChevronRight"></i></button>
       </section>
 
       <section class="panel-section node-content" id="project-content" role="tabpanel" aria-labelledby="project-tab" hidden>
@@ -181,17 +198,24 @@
         </div>
       </section>
 
+      <button class="cp-action primary" id="open-portfolio" data-go="projects" hidden>进入项目<i data-icon="ArrowRight"></i></button>
       <div class="panel-bottom">
         <span class="status-mark" aria-hidden="true"></span>
         <span id="panel-status" aria-live="polite">位置与路径使用本地模拟数据</span>
         <button id="back-to-world" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>返回地球</button>
       </div>
     </aside>
-
+    <div id="asset-picker" role="group" aria-label="选择对象" hidden></div>
+    <aside id="insight" aria-labelledby="insight-title" hidden></aside>
+    <dialog id="world-dialog" aria-labelledby="dialog-heading">
+      <header><h2 id="dialog-heading"></h2><button aria-label="关闭" id="dialog-dismiss"><i data-icon="X"></i></button></header>
+      <div id="dialog-body"></div>
+    </dialog>
+    <p class="sr-only" aria-live="polite" id="announcement"></p>
   </main>
 
   <script type="importmap">
-    {"imports":{"three":"../node_modules/three/build/three.module.js"}}
+    {"imports":{"three":"../node_modules/three/build/three.module.js","lucide":"../node_modules/lucide/dist/esm/lucide.js"}}
   </script>
   <noscript>请在允许 JavaScript 的浏览器中打开此原型。</noscript>
   <script src="../concept-entry.js" data-module="./prototype.js" data-bundle="prototype"></script>

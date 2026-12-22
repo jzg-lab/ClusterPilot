@@ -14,7 +14,8 @@ function texturePlane(parent, canvas, w, h, position, transparent = false) {
 
 // A blurred footprint leaves the matte floor continuous with the page.
 // No opaque base or enclosure underneath the model.
-export function contactShadow(parent, x, z, w, depth, y = 0) {
+let shadowMask;
+function makeShadowMask() {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 384;
   const c = canvas.getContext("2d");
@@ -30,7 +31,11 @@ export function contactShadow(parent, x, z, w, depth, y = 0) {
     c.fill();
     c.restore();
   }
-  const shadow = texturePlane(parent, canvas, w * 2, depth * 2, [x, y, z], true);
+  return canvas;
+}
+export function contactShadow(parent, x, z, w, depth, y = 0) {
+  shadowMask ??= makeShadowMask();
+  const shadow = texturePlane(parent, shadowMask, w * 2, depth * 2, [x, y, z], true);
   shadow.rotation.x = -Math.PI / 2;
   shadow.userData.shadow = true;
   return shadow;
@@ -127,7 +132,7 @@ export function notebook(scene, rounded) {
   scene.add(base);
   const silver = {roughness:.38, metalness:.28};
   const shell = 0xd9d9d7;
-  contactShadow(scene, 0, 0, 3.48, 2.3);
+  contactShadow(base, 0, 0, 3.48, 2.3);
   rounded(base, [0,.047,0], [3.48,.088,2.31], 0xbab9b8, .05, silver);
   rounded(base, [0,.095,0], [3.52,.072,2.34], shell, .04, silver);
   rounded(base, [0,.124,1.17], [.61,.021,.012], 0x979693, .01);

@@ -1,7 +1,7 @@
 // Only project observations from the selected source. A relay's identity is
 // never inferred from a neighbour snapshot.
 const ns = "http://www.w3.org/2000/svg";
-const color = {direct:"#50dfc0", relay:"#82baff", unknown:"#859ab5"};
+const color = {direct:"#438d75", relay:"#dc883e", unknown:"#a29184"};
 export const pathNames = {direct:"直连", relay:"中继", visible:"可见", absent:"未见", unknown:"未知"};
 export const isDesktop = kind => ["desktop","laptop"].includes(kind);
 const svg = (name, attrs) => {
@@ -11,32 +11,32 @@ const svg = (name, attrs) => {
 };
 function deviceArt(kind, selected, source) {
   const root = svg("svg", {viewBox:"0 0 164 140",class:"art","aria-hidden":true});
-  const tone = selected ? "#6ed6ff" : source ? "#709afa" : "#546e90";
+  const tone = selected ? "#ea7024" : source ? "#997557" : "#c4b2a2";
   const path = (d, fill, stroke="none", width=1) => root.append(svg("path", {d,fill,stroke,"stroke-width":width,"stroke-linejoin":"round"}));
-  path("M4 95 82 56 160 95 160 103 82 141 4 103Z", "#132d4a");
-  path("M4 95 82 56 160 95 82 134Z",selected?"#215373":"#1b3651",tone,1.7);
-  path("M14 95 82 61 150 95 82 129Z","#172a42",tone,.7);
+  path("M4 95 82 56 160 95 160 103 82 141 4 103Z", "#d6c5b5");
+  path("M4 95 82 56 160 95 82 134Z",selected?"#ffe0bf":"#ede6dc",tone,1.7);
+  path("M14 95 82 61 150 95 82 129Z","#fcf6ee",tone,.7);
   if (isDesktop(kind)) {
-    path("M39 98 70 83 106 101 76 116Z","#8faac0");
-    path("M62 75 75 81 75 103 62 97Z","#526e88");
-    path("M75 81 88 75 88 97 75 103Z","#a8c2d6");
-    path("M27 18 34 14 128 61 128 109 121 113 27 66Z","#a2bbd2","#d0e0ef",1);
-    path("M27 18 121 65 121 113 27 66Z","#41566f");
-    path("M31 24 117 67 117 106 31 63Z","#09243b");
-    for (let i=0;i<4;i++) path(`M40 ${36+7*i}l${[38,60,45,22][i]} ${[19,30,22.5,11][i]}`,"none",i===1?"#48decc":"#4d96da",2);
-    path("M31 103 48 94 83 111 65 120Z","#d1e2ef");
+    path("M39 98 70 83 106 101 76 116Z","#c5bdb4");
+    path("M62 75 75 81 75 103 62 97Z","#998f85");
+    path("M75 81 88 75 88 97 75 103Z","#d1cfca");
+    path("M27 18 34 14 128 61 128 109 121 113 27 66Z","#ede5dd","#c7b9aa",1);
+    path("M27 18 121 65 121 113 27 66Z","#504a45");
+    path("M31 24 117 67 117 106 31 63Z","#2f3033");
+    for (let i=0;i<4;i++) path(`M40 ${36+7*i}l${[38,60,45,22][i]} ${[19,30,22.5,11][i]}`,"none",i===1?"#7cb79b":"#ee9a54",2);
+    path("M31 103 48 94 83 111 65 120Z","#f0e5d5");
   } else {
     for(let i=0;i<(source?4:3);i++){
       const y=89-i*17;
-      path(`M26 ${y-13}l56 28v14L26 ${y+1}Z`,"#293e58","#88a4c1",.7);
-      path(`M82 ${y+15}l56 -28v14L82 ${y+29}Z`,"#425e7c","#89a5c5",.7);
-      path(`M26 ${y-13}l56 -28 56 28 -56 28Z`,"#c6daeb","#ecf7ff",.8);
-      path(`M30 ${y-9}l48 24v9L30 ${y}Z`,"#0e2033");
-      for(let j=0;j<3;j++)root.append(svg("circle",{cx:36+j*6,cy:y-2+j*3,r:1.6,fill:j===0?"#59ffd4":"#70bdf8"}));
-      for(let j=0;j<6;j++)path(`M${96+j*3} ${y+12-j*1.5}v5`,"none","#182e45",1.3);
+      path(`M26 ${y-13}l56 28v14L26 ${y+1}Z`,"#fff9f3","#cab6a5",.7);
+      path(`M82 ${y+15}l56 -28v14L82 ${y+29}Z`,"#d2ccc4","#bfb3a8",.7);
+      path(`M26 ${y-13}l56 -28 56 28 -56 28Z`,"#fffdf9","#e4d9cc",.8);
+      path(`M30 ${y-9}l48 24v9L30 ${y}Z`,"#403e3c");
+      for(let j=0;j<3;j++)root.append(svg("circle",{cx:36+j*6,cy:y-2+j*3,r:1.6,fill:j===0?"#7adabd":"#ffb462"}));
+      for(let j=0;j<6;j++)path(`M${96+j*3} ${y+12-j*1.5}v5`,"none","#8c7f72",1.3);
     }
     const y = source ? 24:41;
-    for(let i=-3;i<=3;i++)path(`M${71+i*4} ${y-5-i*2}l22 11`,"none","#88a9c5",1.6);
+    for(let i=-3;i<=3;i++)path(`M${71+i*4} ${y-5-i*2}l22 11`,"none","#b6a795",1.6);
   }
   return root;
 }

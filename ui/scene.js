@@ -10,9 +10,9 @@ export function createScene(host,select,lost){
   host.append(canvas);
   const scene=new THREE.Scene();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,5000);
-  const sun=new THREE.DirectionalLight(0xffffff,2);
+  const sun=new THREE.DirectionalLight(0xfff4e7,2);
   sun.position.set(4,9,1);
-  scene.add(new THREE.HemisphereLight(0xebf7ff,0x839bc5,1.7),sun);
+  scene.add(new THREE.HemisphereLight(0xfff7ed,0xb9a593,1.7),sun);
   const items=new THREE.Group();
   scene.add(items);
   const geometry=new Map(),materials=new Map();
@@ -27,39 +27,46 @@ export function createScene(host,select,lost){
   function model(data,active,source){
     const g=new THREE.Group();
     g.userData.device=data.id;
-    box(g,0,.025,0,1.60,.05,1.60,active?0x67d9ff:0x39536f,.024);
-    box(g,0,.078,0,1.56,.07,1.56,active?0x254d69:0x19334e,.03);
-    box(g,0,.12,0,1.42,.02,1.42,0x263d59);
+    box(g,0,.025,0,1.60,.05,1.60,active?0xef772d:0xcec0b3,.024);
+    box(g,0,.078,0,1.56,.07,1.56,active?0xf5bb83:0xe7dfd7,.03);
+    box(g,0,.12,0,1.42,.02,1.42,0xfffaf4);
     if(["desktop","laptop"].includes(data.kind)){
-      box(g,0,.17,0,.62,.08,.47,0x91abc7,.03);
-      box(g,0,.4,-.05,.21,.45,.15,0xb9d3ea,.02);
-      box(g,0,.96,0,1.55,.98,.14,0x9aafc4,.05);
-      box(g,0,.99,.08,1.47,.83,.035,0x071a2f,.01);
-      box(g,0,1.27,.11,1.35,.12,.01,0x194368);
-      for(let i=0;i<5;i++)box(g,-.38+(i%3)*.095,1.10-.094*i,.11,.43+(i%3)*.19,.028,.01,[0x4acaff,0x4ae6bd,0x92adff][i%3]);
-      box(g,0,.18,.5,1.04,.06,.28,0xd0e5f7,.02);
-      for(let i=0;i<3;i++)box(g,0,.216,.42+i*.08,.94,.01,.045,0x455e77);
+      box(g,0,.17,0,.62,.08,.47,0xb7b3ae,.03);
+      box(g,0,.4,-.05,.21,.45,.15,0xccc7be,.02);
+      box(g,0,.96,0,1.55,.98,.14,0xc7c6c2,.05);
+      box(g,0,.99,.08,1.47,.83,.035,0x25252a,.01);
+      box(g,0,1.27,.11,1.35,.12,.01,0xa36d47);
+      for(let i=0;i<5;i++)box(g,-.38+(i%3)*.095,1.10-.094*i,.11,.43+(i%3)*.19,.028,.01,[0xefad60,0x7fbaa9,0xfaebcb][i%3]);
+      box(g,0,.18,.5,1.04,.06,.28,0xddd9d3,.02);
+      for(let i=0;i<3;i++)box(g,0,.216,.42+i*.08,.94,.01,.045,0x706a63);
     }else{
       const count=source?4:3;
       for(let i=0;i<count;i++){
         const y=.33+i*.333;
-        box(g,0,y,0,1.23,.305,1.1,0x8aa3bd,.044);
-        box(g,0,y+.13,0,1.2,.05,1.08,0xbbd2e5,.02);
-        box(g,0,y,.552,1.16,.225,.034,0x15293d,.015);
-        for(let j=0;j<3;j++)box(g,-.47+j*.11,y,.577,.054,.05,.025,j?0x65bcff:0x4bffd4);
-        for(let j=0;j<9;j++)box(g,.05+j*.056,y,.577,.022,.11,.025,0x405975);
-        for(let j=0;j<5;j++)box(g,.623,y,-.31+j*.085,.019,.125,.048,0x39526d);
+        box(g,0,y,0,1.23,.305,1.1,0xf4f2ee,.044);
+        box(g,0,y+.13,0,1.2,.05,1.08,0xfffdfa,.02);
+        box(g,0,y,.552,1.16,.225,.034,0x373638,.015);
+        for(let j=0;j<3;j++)box(g,-.47+j*.11,y,.577,.054,.05,.025,j?0xffa34c:0x5bcdb1);
+        for(let j=0;j<9;j++)box(g,.05+j*.056,y,.577,.022,.11,.025,0xaea79f);
+        for(let j=0;j<5;j++)box(g,.623,y,-.31+j*.085,.019,.125,.048,0x8d8175);
       }
-      for(let j=0;j<8;j++)box(g,0,.49+(count-1)*.333,-.24+j*.068,.58,.009,.024,0x6d849f);
+      for(let j=0;j<8;j++)box(g,0,.49+(count-1)*.333,-.24+j*.068,.58,.009,.024,0xb8aa9e);
     }
     return g;
   }
   let yaw=.68,zoom=1,coords=[],project=()=>{},drag;
   const pitch=.53;
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+  let frame=0,goal;
+  function stopMotion(){
+    cancelAnimationFrame(frame);
+    frame=0;
+    goal=null;
+  }
   function draw(){
     if(document.hidden||!host.clientWidth||!host.clientHeight)return;
     const w=host.clientWidth,h=host.clientHeight;
-    renderer.setSize(w,h);
+    if(canvas.clientWidth!==w||canvas.clientHeight!==h||!canvas.style.width)renderer.setSize(w,h);
     Object.assign(camera,{left:-w/2,right:w/2,top:h/2,bottom:-h/2,zoom});
     camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(1500);
     camera.lookAt(0,0,0);
@@ -77,12 +84,24 @@ export function createScene(host,select,lost){
     project(points);
     renderer.render(scene,camera);
   }
-  function visibility(){if(!document.hidden)draw()}
+  function finishMotion() {
+    if(!goal)return;
+    ({yaw,zoom}=goal);
+    stopMotion();
+    draw();
+  }
+  function visibility(){if(document.hidden)finishMotion();else draw()}
+  reduced.addEventListener("change",finishMotion);
   const observer=new ResizeObserver(draw);
   observer.observe(host);
   document.addEventListener("visibilitychange",visibility);
   canvas.addEventListener("webglcontextlost",lost);
-  canvas.onpointerdown=e=>{drag={x:e.clientX,start:yaw};canvas.setPointerCapture(e.pointerId)};
+  canvas.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary)return;
+    stopMotion();
+    drag={x:e.clientX,start:yaw};
+    canvas.setPointerCapture(e.pointerId);
+  };
   canvas.onpointermove=e=>{
     if(!drag)return;
     yaw=drag.start+(e.clientX-drag.x)*.006;
@@ -108,13 +127,34 @@ export function createScene(host,select,lost){
       draw();
     },
     move(cmd){
-      if(cmd==="rotate")yaw+=Math.PI/6;
-      if(cmd==="reset"){zoom=1;yaw=.68}
-      if(cmd==="larger")zoom=Math.min(1.55,zoom+.1);
-      if(cmd==="smaller")zoom=Math.max(.55,zoom-.1);
-      draw();
+      // Repeated controls build on the intended pose while motion always
+      // starts at the current frame. Reset takes the shorter arc home.
+      const fromYaw=yaw, fromZoom=zoom;
+      goal??={yaw,zoom};
+      if(cmd==="rotate")goal.yaw+=Math.PI/6;
+      if(cmd==="reset"){
+        goal.zoom=1;
+        goal.yaw=.68+Math.round((yaw-.68)/(2*Math.PI))*2*Math.PI;
+      }
+      if(cmd==="larger")goal.zoom=Math.min(1.55,goal.zoom+.1);
+      if(cmd==="smaller")goal.zoom=Math.max(.55,goal.zoom-.1);
+      if(reduced.matches||document.hidden)return finishMotion();
+      cancelAnimationFrame(frame);
+      const start=performance.now();
+      function tick(now) {
+        const t=Math.min(1,Math.max(0,(now-start)/310));
+        if(t===1)return finishMotion();
+        const eased=t*t*(3-2*t);
+        yaw=fromYaw+(goal.yaw-fromYaw)*eased;
+        zoom=fromZoom+(goal.zoom-fromZoom)*eased;
+        draw();
+        frame=requestAnimationFrame(tick);
+      }
+      frame=requestAnimationFrame(tick);
     },
     dispose(){
+      stopMotion();
+      reduced.removeEventListener("change",finishMotion);
       observer.disconnect();
       document.removeEventListener("visibilitychange",visibility);
       canvas.removeEventListener("webglcontextlost",lost);

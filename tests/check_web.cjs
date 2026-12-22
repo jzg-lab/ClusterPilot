@@ -66,6 +66,23 @@ async function checkGlobe(page, label) {
   await page.locator('[data-view="project"]').click();
   assert.equal(await page.locator(".project-row:visible").count(),3);
   await capture(page,label+"-projects");
+  await page.locator("#open-portfolio").click();
+  await page.waitForFunction(()=>!document.body.dataset.flight);
+  assert.match(await page.locator("#insight .brief-actions .primary").innerText(),/核对版本/);
+  await capture(page,label+"-atelier");
+  await page.locator('#insight [data-go="preview"]').click();
+  assert.match(await page.locator("#dialog-body").innerText(),/6b037ad.*尚未发布/);
+  await page.waitForFunction(()=>{
+    const c=document.querySelector("#art-view canvas");
+    const strip=c.getContext("2d").getImageData(0,250,c.width,1).data;
+    return new Set(strip.filter((_,i)=>i%4===0)).size>40;
+  });
+  await page.keyboard.press("Escape");
+  await page.locator("#world-dialog").waitFor({state:"hidden"});
+  await page.locator('[data-lens="agents"]').click();
+  await page.waitForFunction(()=>!document.querySelector("#viewport").dataset.arranging);
+  assert.match(await page.locator("#insight").innerText(),/构建助手/);
+  await capture(page,label+"-agent");
   assert.deepEqual(reads,[],"the globe preview must not initialize the management app");
   page.off("request",observe);
   await openManagement(page);

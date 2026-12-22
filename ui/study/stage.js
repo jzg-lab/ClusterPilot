@@ -1,5 +1,5 @@
 import * as THREE from "../node_modules/three/build/three.module.js";
-import {createModel} from "../prototype/models.js";
+import {createModel,disposeScene} from "../prototype/models.js";
 import {createWorld,placeLabels} from "../prototype/world.js";
 import {places} from "../prototype/atlas.js";
 import {finishes} from "./data.js";
@@ -60,17 +60,7 @@ export function makeStage(host, onSelect, onUnavailable) {
     markers=[];
     anchorRoot.replaceChildren();
     displayKey=null;
-    scene?.traverse(obj=>{
-      obj.geometry?.dispose();
-      if(obj.material) {
-        for(const material of [obj.material].flat()){
-          material.map?.dispose();
-          material.dispose();
-        }
-      }
-      obj.shadow?.dispose();
-    });
-    scene?.clear();
+    disposeScene(scene);
     scene=camera=cover=rails=layers=null;
     renderer.renderLists.dispose();
     if(!gone)renderer.clear();

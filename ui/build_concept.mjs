@@ -14,6 +14,9 @@ for (const [folder, source] of [["prototype","prototype"], ["study","app"]]) {
   const [shell, css, bundle] = await Promise.all([
     file("index.html"), file("style.css"), build({
       entryPoints:[folder + "/" + source + ".js"], bundle:true, minify:true,
+      define:folder === "prototype" ? {
+        __VALLEY_IMAGE__: JSON.stringify("data:image/jpeg;base64," + await readFile("prototype/assets/valley.jpg","base64"))
+      } : {},
       target:"es2022", format:"iife", write:false, legalComments:"inline",
       banner:{js:"/*!\n" + credits + "\nLand data: Natural Earth (public domain).\n*/"}
     })

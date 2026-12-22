@@ -106,11 +106,19 @@ function notice(message=""){
   byId("notice").hidden=!message;
   byId("notice").textContent=message;
 }
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+function reveal(element) {
+  if(reducedMotion.matches)return;
+  element.animate([{opacity:.38,transform:"translateY(6px)"},{opacity:1,transform:"none"}],
+    {duration:230,easing:"ease-out"});
+}
 function setView(value){
+  const changed=view!==value;
   view=value;
   for(const b of document.querySelectorAll("[data-view]"))b.setAttribute("aria-pressed",String(value===b.dataset.view));
   document.querySelector(".canvas").classList.toggle("list",value==="list");
   renderGraph();
+  if(changed)reveal(byId(value==="list"?"directory":"stage"));
 }
 for(const b of document.querySelectorAll("[data-view]"))b.onclick=()=>setView(b.dataset.view);
 function select(id){
@@ -121,6 +129,7 @@ function select(id){
     return;
   }
   if(!devices.has(id))return;
+  if(selectedID!==id&&!narrow.matches)reveal(byId("detail"));
   selectedID=id;
   byId("rename-form").hidden=true;
   byId("rename-status").textContent="";
@@ -406,6 +415,13 @@ function applySnapshot(r){
     }
     return [n.id,n];
   }));
+  if(referenceTarget){
+    const {node,project}=referenceTarget;
+    const entry=devices.get(node);
+    const visible=entry&&sourceID==="A"&&agent==="management"&&
+      (project?entry.projects?.some(p=>p.project===project&&p.node===node):canQuery(entry));
+    if(!visible)clearReference();
+  }
   if(!devices.has(selectedID)){
     selectedID=r.nodes.find(n=>n.latest?.result&&n.latest.result!=="ok")?.id??r.nodes[0]?.id;
     byId("rename-form").hidden=true;
@@ -517,14 +533,52 @@ byId("rename-form").onsubmit=async event=>{
   }catch(err){if(selectedID===node)byId("rename-status").textContent=err.message}
   finally{byId("rename-save").disabled=false}
 };
-function openPanel(id,title){
+const panelStack=[];
+const panelBack=byId("drawer-back");
+function openPanel(id,title,returning=false){
+  if(!drawer.open)panelStack.length=0;
+  const previous=drawer.querySelector(":scope > section:not([hidden])");
+  if(!returning&&drawer.open&&previous&&previous.id!==id){
+    panelStack.push({id:previous.id,title:byId("dialog-title").textContent,scroll:drawer.scrollTop,focus:document.activeElement});
+  }
   for(const panel of drawer.querySelectorAll(":scope > section"))panel.hidden=panel.id!==id;
   byId("dialog-title").textContent=title;
+  panelBack.hidden=!panelStack.length;
+  if(panelStack.length)panelBack.title="返回"+panelStack.at(-1).title;
   if(!drawer.open)drawer.showModal();
-  if(id!=="chat")clearTimeout(chatTimer);
+  drawer.scrollTop=0;
+  if(id!=="chat"){
+    clearTimeout(chatTimer);
+    ++chatVersion;
+  }
+  if(id!=="chat"&&!returning)byId("close").focus({preventScroll:true});
 }
+let modelVisit=0;
+function leaveModel(){
+  ++modelVisit;
+  byId("key").value="";
+  ticket=null;
+  byId("save").disabled=true;
+}
+function previousPanel(){
+  const previous=panelStack.pop();
+  if(!previous)return;
+  if(!byId("model-panel").hidden)leaveModel();
+  openPanel(previous.id,previous.title,true);
+  if(previous.id==="chat"&&!demo)refreshChat();
+  const focus=previous.focus;
+  (focus?.isConnected && !focus.disabled ? focus : byId("close")).focus({preventScroll:true});
+  drawer.scrollTop=previous.scroll;
+}
+panelBack.onclick=previousPanel;
+drawer.oncancel=event=>{
+  if(panelStack.length) {event.preventDefault();previousPanel();}
+};
 byId("close").onclick=()=>drawer.close();
-drawer.onclose=()=>{clearTimeout(chatTimer);++chatVersion;previewVersion=null;byId("key").value="";ticket=null;byId("save").disabled=true};
+drawer.onclose=()=>{
+  if(drawer.open)return;
+  clearTimeout(chatTimer);++chatVersion;previewVersion=null;panelStack.length=0;leaveModel();
+};
 function impactKey(r){
   return JSON.stringify([r.source,r.nodes.map(n=>[n.id,n.link,n.agents,n.latest?.request_id,n.projects]).sort(),Boolean(r.observed_at)]);
 }
@@ -586,6 +640,7 @@ const form = byId("config");
 form.oninput = () => { updateKeyField(); ticket = null; byId("save").disabled = true; };
 async function submit(save) {
   if (!form.reportValidity()) return;
+  const visit=modelVisit;
   const data = {endpoint: byId("endpoint").value.trim(), model: byId("model").value.trim(), key: byId("key").value.trim()};
   for (const field of form.elements) field.disabled = true;
   byId("feedback").textContent = save ? "正在写入 A 上的 Pi 配置…" : "A 正在请求所选模型…";
@@ -597,6 +652,7 @@ async function submit(save) {
       byId("feedback").textContent = "已保存。下一次新建 Pi 会话将使用此模型。";
     } else {
       const tested = await api("test", data);
+      if(visit!==modelVisit)return;
       const unchanged = savedModel?.hasSavedKey && !data.key && data.endpoint === savedModel.endpoint && data.model === savedModel.model;
       ticket = unchanged ? null : tested;
       byId("feedback").textContent = unchanged ? "连接成功。A 使用已保存的密钥收到了模型回复。" : "连接成功，已收到模型回复。可以保存并启用。";
@@ -686,12 +742,15 @@ byId("chat-form").onsubmit = async event => {
   } finally {
     sending = chatInput.readOnly = false;
   }
-  await refreshChat();
-  chatInput.focus();
+  if(drawer.open&&!byId("chat").hidden) {
+    await refreshChat();
+    if(drawer.open&&!byId("chat").hidden)chatInput.focus();
+  }
 };
 
-let reference="";
+let reference="", referenceTarget;
 function clearReference(){
+  referenceTarget=null;
   reference="";
   byId("reference").hidden=true;
   byId("ref-text").textContent="";
@@ -708,6 +767,7 @@ byId("ask").onclick=()=>{
   const e=n?.latest;
   if(!e||e.agent!==agent||sourceID!=="A"||e.source!==sourceID||!/^([a-f0-9]{32})$/i.test(e.request_id))return;
   const state=e.result==="ok"?"成功":describeFailure(e);
+  referenceTarget={node:n.id};
   reference=`[主机名查询 · A → ${n.id} · ${state} · 请求 ${e.request_id}]`;
   byId("ref-text").textContent=reference;
   byId("reference").hidden=false;
@@ -719,6 +779,7 @@ const projects=projectPanel({demo,byId,api,nodeName,element,icon,localTime,openP
   locate:id=>{drawer.close();byId("filter").value="";select(id)},
   ask:(project,node,id,commit)=>{
     const outcome=commit?"提交 "+commit:"本次未取得版本";
+    referenceTarget={node,project};
     reference="[项目版本 · "+project+" · A → "+node+" · "+outcome+" · 请求 "+id+"]";
     byId("ref-text").textContent=reference;
     byId("reference").hidden=false;

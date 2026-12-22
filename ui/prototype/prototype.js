@@ -1,25 +1,16 @@
 import * as THREE from "../node_modules/three/build/three.module.js";
-import { createModel } from "./models.js";
+import { createModel, disposeScene } from "./models.js";
 import { createWorld, placeLabels } from "./world.js";
 import { sceneTravel } from "./transition.js";
 import { places } from "./atlas.js";
+import { nodes, projects, projectIDs, choose } from "./world-data.js";
+import { perspectives } from "./perspectives.js";
+import { inspector } from "./inspector.js";
+import { navigation } from "./navigation.js";
 
 const host = document.querySelector("#viewport");
-const serverCopies = { website: "构建 q2 · 预览就绪", folio: "最近修改 · 模拟记录", store: "角色待登记" };
-const nodes = {
-  hongkong: { name: "香港 B", city: "香港", role: "中继节点", location: "中国香港", kind: "数据中心", model: "datacenter", copies:serverCopies },
-  tokyo: { name: "东京 C", city: "东京", role: "构建节点", location: "东京 · 日本", kind: "数据中心", model: "datacenter", copies:serverCopies },
-  workspace: { name: "小银盒", role: "本地代码机", location: "我的空间", kind: "个人主机", model: "workspace",
-    copies: { website:"保存代码 · 本地副本", folio:"设计源文件", store:"角色待登记" } },
-  laptop: { name: "随行 MacBook", role: "移动工作站", location: "我的空间", kind: "个人主机", model: "laptop",
-    copies: { website:"本地预览 · 只读副本", folio:"设计草稿 · 本地副本" } }
-};
-const projects = {
-  website: { title: "甲客户 · 官网", server: "01" },
-  folio: { title: "甲客户 · 画册", server: "02" },
-  store: { title: "乙客户 · 商店", server: "03" }
-};
-
+let context = {lens:"geo", device:"tokyo", project:"website", request:"q2"};
+let collection, overlay, replay, geoReturn, rotationDrag, ignoreClick;
 let renderer, camera, scene, resizeObserver, travel, hinge;
 let activeLayer = "earth", selectedNodeId = null, selectedView = "space", selectedProjectId = "website";
 let zoom = 1, lightMode = "scene", routeTimer = null, routeFrame = null;
@@ -29,6 +20,8 @@ const pointer = new THREE.Vector2();
 const raycaster = new THREE.Raycaster();
 const $ = id => document.getElementById(id);
 $("node-count").textContent = Object.keys(nodes).length;
+const panels = inspector(navigate);
+const trail = navigation(snapshot,restore);
 const labels = places.map(place => {
   const button = host.querySelector('.map-label[data-node-id="' + place.id + '"]');
   button.querySelector(".map-coords").textContent = formatCoords(place);
@@ -40,7 +33,11 @@ const world = createWorld(host, {
   onView(hits, size, view) {
     $("world-loading").hidden = true;
     $("coordinates").textContent = formatCoords(view);
-    placeLabels(labels, hits, size);
+    const summary=[$("route-back"),...$("activity").children].filter(el=>el.getClientRects().length);
+    placeLabels(labels,hits,size,summary.map(el=>({
+      x:el.parentElement.offsetLeft+el.offsetLeft,y:el.parentElement.offsetTop+el.offsetTop,
+      w:el.offsetWidth,h:el.offsetHeight
+    })));
     if (view.hover) showPreview(view.hover);
   },
   onError(error) {
@@ -83,7 +80,7 @@ for (const {button,id} of labels) {
 function setDirectory(open) {
   const isEarth = activeLayer === "earth";
   if (!open) $("access-devices").open = false;
-  $("story-panel").hidden = isEarth && !open && !catalogMode && !worldFailed;
+  $("story-panel").hidden = activeLayer === "lens" || (isEarth && !open && !catalogMode && !worldFailed);
   $("story-panel").setAttribute("aria-label", isEarth ? "节点目录" : "节点详情");
   $("directory-toggle").setAttribute("aria-expanded", String(isEarth && !$("story-panel").hidden));
 }
@@ -106,6 +103,11 @@ function lightForScene() {
 function updatePanel() {
   const isEarth = activeLayer === "earth";
   const node = nodes[selectedNodeId];
+  const inLens = activeLayer === "lens";
+  panels.update(context);
+  $("step-back").hidden=!trail.canBack() || isEarth;
+  $("route-back").hidden=!replay;
+  $("activity").hidden=!!replay;
   const unavailable = (isEarth && worldFailed) || catalogMode;
   document.body.dataset.layer = activeLayer;
   document.body.classList.toggle("catalog-mode", unavailable);
@@ -119,24 +121,26 @@ function updatePanel() {
   const expanded = expandedServer !== null;
   const projectView = selectedView === "project";
   $("earth-content").hidden = !isEarth;
-  $("node-views").hidden = isEarth;
+  $("node-views").hidden = isEarth || inLens;
+  $("open-portfolio").hidden = activeLayer!=="node" || !projectView;
   $("space-content").hidden = isEarth || projectView;
   $("project-content").hidden = isEarth || !projectView;
   $("back-to-world").hidden = isEarth;
-  $("crumb-separator").hidden = isEarth;
-  $("node-crumb").hidden = isEarth;
+  $("crumb-separator").hidden = activeLayer!=="node";
+  $("node-crumb").hidden = activeLayer!=="node";
   $("node-crumb").textContent = node?.name ?? "";
   if (isEarth) $("world-crumb").setAttribute("aria-current", "page");
   else $("world-crumb").removeAttribute("aria-current");
   $("world-crumb").classList.toggle("current", isEarth);
   $("world-crumb").classList.toggle("ancestor", !isEarth);
-  host.dataset.scene = isEarth ? "earth" : node.model;
+  host.dataset.scene = inLens ? context.lens : isEarth ? "earth" : node.model;
   host.dataset.light = lightForScene();
   for (const {button} of labels) button.hidden = true;
   $("route-replay").hidden = !isEarth;
   $("server-toggle").hidden = !isServer;
-  $("personal-toggle").hidden = isEarth || isServer;
+  $("personal-toggle").hidden = activeLayer!=="node" || isServer;
   $("device-tag").hidden = true;
+  if (inLens) return;
   if (isEarth) {
     $("panel-title").textContent = "节点目录";
     return;
@@ -192,22 +196,22 @@ function updatePanel() {
   }
   $("panel-status").textContent = projectView ? "已选 · " + projects[selectedProjectId].title : "模拟资产";
 }
-function disposeScene(target) {
-  if (!target) return;
-  target.traverse(object => {
-    object.shadow?.dispose();
-    if (object.geometry) object.geometry.dispose();
-    if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach(material => {
-      if (material.map) material.map.dispose();
-      material.dispose();
-    });
-  });
-  target.clear();
+function stage(device) {
+  const controller=serverStacks.find(stack=>stack.id===scene.userData.project)??hinge;
+  const root=controller?.root??scene.getObjectByName("device");
+  const part=collection?collection.device(device):root&&{root,controller};
+  return {camera,scene,part,width:host.clientWidth,height:host.clientHeight,labelLayout:collection?.labelLayout};
 }
-function makeScene(previousNode) {
+function makeScene(previousNode,turn=0) {
   const interrupted = travel?.settle();
   stopRoutePlayback();
-  const entering = activeLayer === "node";
+  const entering = activeLayer !== "earth";
+  const betweenStages = entering && scene && (activeLayer==="lens")!==!!collection &&
+    !motion.matches && !catalogMode && !document.hidden;
+  const device=betweenStages&&(selectedNodeId||scene.userData.node);
+  const before=betweenStages&&stage(device);
+  collection?.dispose();
+  collection=null;
   const animated = previousNode && travel && !motion.matches && !catalogMode && !worldFailed &&
     world.canvas.dataset.ready && !document.hidden && (entering ? world.canvas.isConnected : scene);
   const start = animated && travel.begin(entering, previousNode, camera, scene, disposeScene, interrupted);
@@ -216,7 +220,7 @@ function makeScene(previousNode) {
   delete host.dataset.moving;
   clearDeviceTag();
   updatePanel();
-  if (scene && !start) disposeScene(scene);
+  if (scene && !start && !before) disposeScene(scene);
   scene = camera = null;
   serverStacks = [];
   hinge = null;
@@ -229,14 +233,25 @@ function makeScene(previousNode) {
   if (!start) world.hide();
   if (catalogMode) return;
   if (!renderer.domElement.isConnected) host.prepend(renderer.domElement);
+  if (activeLayer === "lens") {
+    collection=perspectives(host,renderer,lightForScene(),pickObject,()=>paused);
+    ({scene,camera}=collection);
+    collection.show(context,zoom,false,turn);
+    if(start)start(camera,scene,collection.labelLayout);
+    if(before)travel.exchange(before,stage(device),disposeScene);
+    return;
+  }
   ({ scene, camera, serverStacks, hinge } = createModel(currentModelView(), lightForScene(), {
     studio: true, screenOpen: selectedView === "project",
     selectedProject: selectedView === "project" ? selectedProjectId : "none",
     expandedServer
   }));
+  scene.userData.node=selectedNodeId;
+  scene.userData.project=selectedProjectId;
   updateDisplay();
   resize();
   if (start) start(camera, scene);
+  if(before)travel.exchange(before,stage(device),disposeScene);
 }
 function updateDisplay() {
   const screen = scene?.getObjectByName("display");
@@ -271,6 +286,8 @@ function switchContent(view, projectId = selectedProjectId, expand = false) {
   if (activeLayer !== "node" || !nodes[selectedNodeId].copies[projectId]) return;
   travel?.settle();
   selectedProjectId = projectId;
+  if(scene)scene.userData.project=projectId;
+  context={...choose(context,"projects",projectId),lens:"geo",device:selectedNodeId};
   selectedView = view;
   expandedServer = expand && currentModelView() === "datacenter" ? projectId : null;
   updatePanel();
@@ -301,6 +318,12 @@ function deviceFromPointer(event) {
   }
 }
 function selectFromCanvas(event) {
+  if (ignoreClick) {ignoreClick=false;return;}
+  if(collection){
+    const key=collection.objectAt(event);
+    if(key)pickObject(key);
+    return;
+  }
   const hit = deviceFromPointer(event);
   if (!hit) return;
   if (hit.projectId) return selectProject(hit.projectId);
@@ -310,6 +333,22 @@ function selectFromCanvas(event) {
 }
 let hoveredDevice = null;
 function showDeviceTag(event) {
+  if (rotationDrag && collection) {
+    const change=event.clientX-rotationDrag.x;
+    if(Math.abs(event.clientX-rotationDrag.start)>4) ignoreClick=true;
+    rotationDrag.x=event.clientX;
+    collection.rotate(change*.009);
+    return;
+  }
+  if (collection) {
+    if(document.body.dataset.flight)return;
+    if(event.pointerType!=="touch") {
+      const key=collection.objectAt(event);
+      renderer.domElement.style.cursor=key?"pointer":"grab";
+      collection.hint(key);
+    }
+    return;
+  }
   if (event.pointerType === "touch") return;
   const device = deviceFromPointer(event)?.device;
   if (hoveredDevice === device) return;
@@ -339,9 +378,170 @@ function updateDeviceTag() {
   tag.style.left = THREE.MathUtils.clamp(x, tag.offsetWidth/2 + 6, host.clientWidth - tag.offsetWidth/2 - 6) + "px";
   tag.style.top = Math.max(42, y - 24) + "px";
 }
+// The camera is only one part of a return location. Restore the selected
+// assembly and record as well, even when reached through search or Pi.
+function snapshot() {
+  return {
+    activeLayer,selectedNodeId,selectedProjectId,selectedView,expandedServer,
+    context,overlay,replay,zoom,position:world.position(),geoReturn,
+    turn:collection?.turn()??0, directory:activeLayer==="earth"&&!$("story-panel").hidden,
+    accessDevices:$("access-devices").open,
+    filters:overlay?.kind==="compare"?{ram:$("ram-limit").value,disk:$("disk-limit").value}:null
+  };
+}
+function showLens(animated=true, turn=0) {
+  travel?.settle();
+  updatePanel();
+  collection?.show(context,zoom,animated,turn);
+}
+function closeOverlay(){
+  overlay=null;
+  if ($("world-dialog").open) $("world-dialog").close();
+  $("dialog-body").replaceChildren();
+}
+function restore(frame) {
+  const from=activeLayer;
+  const old=selectedNodeId;
+  const sameScene=from===frame.activeLayer && old===frame.selectedNodeId &&
+    frame.context.lens===context.lens && frame.context.project===context.project &&
+    frame.context.device===context.device && frame.context.request===context.request &&
+    frame.zoom===zoom && frame.turn===(collection?.turn()??0);
+  const hadOverlay=!!overlay;
+  if(!frame.overlay)closeOverlay();
+  ({activeLayer,selectedNodeId,selectedProjectId,selectedView,expandedServer,
+    context,overlay,replay,zoom,geoReturn}=frame);
+  if (!sameScene || (!hadOverlay&&!overlay)) {
+    // A replay recentres the globe. Restore its saved orientation even if
+    // we are first returning to a record or a device, with the globe hidden.
+    if(!worldFailed)world.setPosition(frame.position);
+    if (activeLayer==="lens" && collection) showLens(true,frame.turn);
+    else {
+      const crossing=(from==="earth")!==(activeLayer==="earth");
+      makeScene(crossing && (selectedNodeId||old||"overview"), frame.turn);
+    }
+    if(activeLayer==="earth"&&frame.directory) {
+      setDirectory(true);
+      $("access-devices").open=frame.accessDevices;
+    }
+    if(replay)playRequestPath();
+  }
+  if (overlay) panels.open(overlay.kind,overlay.id,context,frame.filters);
+}
+function pickObject(key) {
+  const [kind,id]=key.split(":");
+  if(kind==="metric")return navigate(key);
+  if(kind==="device")return navigate((context.lens==="resources"?"node:":"resources:")+id);
+  if(kind==="project")return navigate(context.lens==="projects"?"preview":"projects:"+id);
+  if(kind==="agent")return navigate(context.lens==="agents"?"record:"+context.request:"agents:"+id);
+  if(kind==="studio")return navigate("clients");
+}
+function navigate(target) {
+  let [kind,id]=target.split(":");
+  if(kind==="back")return trail.back();
+  if(kind==="node")return enterNode(id);
+  if(kind==="geo") {
+    if (activeLayer==="lens" && geoReturn?.selectedNodeId) {
+      if(geoReturn.selectedNodeId!==context.device || geoReturn.context.project!==context.project)
+        return enterNode(context.device);
+      trail.push();
+      restore({...geoReturn, context:{...geoReturn.context,request:context.request}});
+      return;
+    }
+    return goToWorld();
+  }
+  if(kind==="pending") {
+    navigate("projects:website");
+    return navigate("review");
+  }
+  if(kind==="running") {kind="agents";id="render";}
+  if(kind==="replay") {
+    trail.push();
+    closeOverlay();
+    context={...context,lens:"geo"};
+    activeLayer="earth";selectedNodeId=null;expandedServer=null;selectedView="space";
+    replay=true;zoom=1;
+    makeScene("overview");
+    window.scrollTo(0,0);
+    $("route-back").focus({preventScroll:true});
+    playRequestPath();
+    return;
+  }
+  if(["search","preview","metric","compare","record","versions","review","ask","impact","clients"].includes(kind)) {
+    if(kind==="record") {
+      const step=projects[context.project].steps.find(item=>item.id===id);
+      if(!step)return;
+      // Record selection is part of the underlying view, not a temporary
+      // dialog state. A subsequent question must refer to this same step.
+      context={...context,request:id,device:step.device};
+      panels.selectRequest(context);
+      collection?.selectRequest(context);
+    }
+    trail.push();
+    overlay={kind,id};
+    panels.open(kind,id,context);
+    return;
+  }
+  const found=kind==="find"?id:null;
+  if(found) {
+    kind="projects";
+    id=projectIDs.find(key=>projects[key].steps.some(r=>r.id===found));
+  }
+  const next=choose(context,kind,id);
+  if(found) {
+    if(!id)return;
+    next.request=found;
+    next.device=projects[id].steps.find(step=>step.id===found).device;
+  }
+  const sameView=next.lens===context.lens && next.project===context.project && next.device===context.device;
+  if(sameView) {
+    if(!overlay)return;
+    if(overlay.kind==="clients")return trail.back();
+  }
+  // The work and its assistant share a floor plan. Keep the user's chosen
+  // framing so the three machines stay put even after a drag or zoom.
+  const sameWork=next.project===context.project &&
+    (context.lens==="projects"&&next.lens==="agents" || context.lens==="agents"&&next.lens==="projects");
+  const turn=sameWork && collection ? collection.turn() : 0;
+  trail.push();
+  if (activeLayer==="node")geoReturn={...snapshot(),overlay:null,geoReturn:null};
+  closeOverlay();
+  const from=activeLayer;
+  const focused=document.activeElement;
+  const samePicker=focused?.closest("#asset-picker");
+  context=next;
+  selectedProjectId=context.project;
+  selectedNodeId=null;
+  activeLayer="lens";
+  selectedView="space";
+  expandedServer=null;
+  if(!sameWork)zoom=1;
+  replay=false;
+  if (collection||from==="lens"&&catalogMode) showLens(true,turn);
+  else makeScene(from==="earth"&&"overview");
+  window.scrollTo(0,0);
+  if(samePicker) $("asset-picker").querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+  else if(!focused?.closest(".perspectives")) $("insight-title").focus({preventScroll:true});
+  if (found) {
+    overlay={kind:"record",id:found};
+    panels.open(overlay.kind,found,context);
+  }
+}
+$("search-show").onclick=()=>navigate("search");
+$("route-back").onclick=$("step-back").onclick=()=>trail.back();
+
 function goToWorld() {
-  const from = selectedNodeId;
-  if (from) window.scrollTo(0,0);
+  if (activeLayer === "earth" && !replay) {
+    closeMenus();
+    stopRoutePlayback();
+    resetView();
+    return;
+  }
+  trail.push();
+  const from = selectedNodeId || (activeLayer==="lens" && "overview");
+  replay=null;
+  geoReturn=null;
+  context={...context,lens:"geo"};
+  window.scrollTo(0,0);
   activeLayer = "earth"; selectedNodeId = null; selectedView = "space"; expandedServer = null; zoom = 1;
   makeScene(from);
   if (returnFocus) {
@@ -357,17 +557,22 @@ function goToWorld() {
 }
 function enterNode(id) {
   if (!nodes[id]) return;
+  trail.push();
+  replay=null;
+  geoReturn=null;
   const fromWorld = activeLayer === "earth";
   if (fromWorld) {
     const source = document.activeElement.closest("[data-node-id]");
     returnFocus = source?.dataset.nodeId === id ? source :
       labels.find(label => label.id === id)?.button ?? $("directory-toggle");
   }
-  selectedProjectId = Object.keys(nodes[id].copies)[0];
+  selectedProjectId = !fromWorld && nodes[id].copies[context.project] ? context.project : Object.keys(nodes[id].copies)[0];
+  context={...choose(context,"projects",selectedProjectId),device:id,lens:"geo"};
   activeLayer = "node"; selectedNodeId = id; selectedView = "space"; expandedServer = null; zoom = 1;
+  window.scrollTo(0,0);
   makeScene(fromWorld && id);
   $("story-panel").scrollTop = 0;
-  if (returnFocus) $("panel-title").focus({preventScroll:true});
+  $("panel-title").focus({preventScroll:true});
 }
 function setNodeView(view) {
   if (view === "space" || view === "project") switchContent(view);
@@ -384,6 +589,8 @@ function render() {
 }
 function resize() {
   if (activeLayer === "earth") { world.resize(); return; }
+  if (document.body.dataset.flight==="exchange")return;
+  if (collection) {collection.resize(zoom);return;}
   if (catalogMode || !renderer || !camera) return;
   const width = host.clientWidth, height = host.clientHeight;
   if (!width || !height) return;
@@ -395,7 +602,7 @@ function resize() {
 }
 function setLight(value) {
   lightMode = value;
-  if (activeLayer !== "earth") { makeScene(); return; }
+  if (activeLayer !== "earth") { makeScene(null,collection?.turn()); return; }
   host.dataset.light = lightForScene();
   world.setLight(lightForScene());
 }
@@ -453,16 +660,18 @@ function playRequestPath() {
       }
     }
     routeFrame = requestAnimationFrame(advance);
-  }, 770);
+  }, document.body.dataset.flight==="return"?1260:770);
 }
 function zoomBy(multiplier) {
   if (activeLayer === "earth") return world.zoomBy(multiplier);
-  zoom = THREE.MathUtils.clamp(zoom * multiplier, .78, 1.42);
+  zoom = THREE.MathUtils.clamp(zoom * multiplier, .78, collection?1.18:1.42);
+  if(collection)return collection.resize(zoom);
   render();
 }
 function resetView() {
   if (activeLayer === "earth") return world.reset();
   zoom = 1;
+  if(collection)return collection.show(context,1,false);
   render();
 }
 function setCatalogMode(enabled) {
@@ -479,9 +688,17 @@ function init() {
     renderer.shadowMap.enabled = false;
     renderer.domElement.setAttribute("aria-hidden", "true");
     travel = sceneTravel(world, renderer, host);
-    renderer.domElement.addEventListener("click", selectFromCanvas);
+    const canvas=renderer.domElement;
+    canvas.addEventListener("pointerdown",e=>{
+      ignoreClick=false;
+      if(!collection||!e.isPrimary||e.button!==0)return;
+      rotationDrag={start:e.clientX,x:e.clientX};
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("lostpointercapture",()=>{rotationDrag=null;});
+    canvas.addEventListener("click", selectFromCanvas);
     renderer.domElement.addEventListener("pointermove", showDeviceTag);
-    renderer.domElement.addEventListener("pointerleave", () => { clearDeviceTag(); updateDeviceTag(); });
+    renderer.domElement.addEventListener("pointerleave", () => { collection?.hint(); clearDeviceTag(); updateDeviceTag(); });
     renderer.domElement.addEventListener("webglcontextlost", event => {
       event.preventDefault();
       setCatalogMode(true);
@@ -499,6 +716,7 @@ for (const type of ["pointerdown", "keydown", "wheel", "resize", "pagehide", "vi
     if (!document.body.dataset.flight) return;
     // Navigation can reverse the flight from its current frame. Other
     // actions settle immediately so hit testing uses the final camera.
+    if (document.body.dataset.flight==="exchange") return travel.settle();
     if (type === "keydown" && ["Escape", "1", "2", "3"].includes(event.key)) return;
     if (type === "pointerdown" && event.target.closest("#brand-home,#world-crumb,#back-to-world,[data-node-id]")) return;
     travel.settle();
@@ -527,13 +745,24 @@ document.querySelector("#zoom-in").addEventListener("click", () => zoomBy(1.1));
 document.querySelector("#zoom-out").addEventListener("click", () => zoomBy(.9));
 document.querySelector("#reset-view").addEventListener("click", resetView);
 window.addEventListener("keydown", event => {
-  if (event.key !== "Escape" && event.target.closest("select,input,textarea,[contenteditable=true]")) return;
+  if (event.defaultPrevented || event.isComposing || $("world-dialog").open) return;
+  if (event.key!=="Escape" && event.target.closest("select,input,textarea,[contenteditable=true]")) return;
+  if(event.key==="/"||((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k")){
+    event.preventDefault(); navigate("search");return;
+  }
+  if(event.altKey||event.ctrlKey||event.metaKey)return;
+  if(collection&&["ArrowLeft","ArrowRight"].includes(event.key)){
+    event.preventDefault();
+    collection.rotate(event.key==="ArrowLeft"?-.12:.12);
+  }
   if (event.key === "1") goToWorld();
-  if (event.key === "2") { if (activeLayer === "earth") enterNode("tokyo"); else setNodeView("space"); }
-  if (event.key === "3") { if (activeLayer === "earth") enterNode("tokyo"); setNodeView("project"); }
+  if (event.key === "2") { if (activeLayer !== "node") enterNode("tokyo"); else setNodeView("space"); }
+  if (event.key === "3") { if (activeLayer !== "node") enterNode("tokyo"); setNodeView("project"); }
   if (event.key === "Escape") {
     if (!$("layers-panel").hidden) { setLayers(false); $("layers-toggle").focus(); }
-    else if (activeLayer === "node") goToWorld();
+    else if (activeLayer==="node" && expandedServer) toggleServerExpansion();
+    else if (activeLayer==="node" && selectedView==="project") setNodeView("space");
+    else if (activeLayer!=="earth"||replay) trail.back();
     else if (!$("story-panel").hidden && !catalogMode && !worldFailed) { setDirectory(false); $("directory-toggle").focus(); }
     else if (host.dataset.routeState !== "idle") stopRoutePlayback();
     else resetView();
@@ -586,6 +815,7 @@ motion.addEventListener("change", () => {
   paused = motion.matches;
   updateMotion();
   if (paused && serverFrame !== null) animateEquipment();
+  if (paused && collection) collection.resize(zoom,true);
   if (paused && ["source","relay"].includes(host.dataset.routeState)) {
     stopRoutePlayback();
     updateRouteStage("target");

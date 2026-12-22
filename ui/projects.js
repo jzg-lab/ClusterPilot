@@ -37,7 +37,9 @@ export function projectPanel({demo,byId,api,nodeName,element,icon,localTime,open
     scope=next;
     samples.clear();
     pending.clear();
-    if(!panel.hidden)render();
+    // A nested Pi conversation can return to this panel without reopening it.
+    // Replace revoked or changed rows even while the conversation is visible.
+    if(!panel.hidden||cards.children.length)render();
   }
   function impact(node){
     return rows.filter(r=>r.node===node).map(r=>{

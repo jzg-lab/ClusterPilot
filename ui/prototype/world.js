@@ -8,8 +8,9 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
 // Labels are regular buttons. Keep each beside its projected facility, then
 // try above or below before allowing a label to cover another hit target.
-export function placeLabels(labels, hits, {width, height, top, bottom}) {
+export function placeLabels(labels, hits, {width, height, top, bottom}, reserved=[]) {
   const occupied = hits.map(({ x, y, r }) => ({ x: x - r, y: y - r, w: r * 2, h: r * 1.46 }));
+  occupied.push(...reserved);
   for (const { id, button } of labels) {
     const hit = hits.find(h => h.id === id);
     button.hidden = !hit || hit.x < 0 || hit.x > width || hit.y < top || hit.y > height - bottom;
@@ -86,8 +87,9 @@ export function createWorld(host, {onSelect, onView, onError, onHover, study = f
     const width = host.clientWidth, height = host.clientHeight;
     if (!width || !height) return;
     const narrow = width <= 700;
-    const top = study ? 50 : narrow ? 100 : 72;
-    const bottom = study ? 54 : narrow ? 140 : 103 + Math.min(height * .04, 60);
+    const landscape = width>620 && height<=560;
+    const top = study ? 50 : landscape ? 60 : width<=780 ? 149 : width<=980 ? 110 : 76;
+    const bottom = study ? 54 : landscape ? 80 : width<=1000 ? 144 : 103 + Math.min(height * .04, 60);
     const maxHeight = Math.max(160, height - top - bottom);
     const base = Math.min(width * (narrow ? .94 : .88), maxHeight * 1.005);
     const ratio = Math.min(Math.max(1.45, devicePixelRatio || 1), 2, 3200 / Math.max(width, height));
@@ -235,6 +237,7 @@ export function createWorld(host, {onSelect, onView, onError, onHover, study = f
   return {
     canvas, show, hide, resize, zoomBy, rotate, reset, highlight, suspend, resume, flight,
     position: () => ({lon:view.lon, lat:view.lat, zoom:view.zoom}),
+    setPosition({lon,lat,zoom}) { move(lon,lat,zoom); },
     setLight(value) {view.light = value; request();},
     setLayer(layer, value) {view.layers[layer] = value; request();},
     setPaused(value) {paused = value; previous = null; request();},

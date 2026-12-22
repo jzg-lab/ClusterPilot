@@ -1,6 +1,22 @@
 import { contactShadow, display, notebook } from "./equipment.js";
+import { assembly } from "./circuits.js";
 import * as THREE from "../node_modules/three/build/three.module.js";
 import { RoundedBoxGeometry } from "../node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js";
+
+export function disposeScene(target) {
+  if (!target) return;
+  const resources=new Set();
+  target.traverse(object => {
+    if(object.shadow)resources.add(object.shadow);
+    if(object.geometry)resources.add(object.geometry);
+    if(object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach(material => {
+      if (material.map) resources.add(material.map);
+      resources.add(material);
+    });
+  });
+  for(const resource of resources)resource.dispose();
+  target.clear();
+}
 
 // The concept scenes use local sample data only. Each view owns its geometry
 // and materials so a scene can be replaced without keeping stale GPU objects.
@@ -18,22 +34,32 @@ export function createModel(view, lightMode = "dusk", options = {}) {
     shadow: 0x273338
   };
 
-  function rounded(parent, position, size, color, radius = .05, material = {}) {
-    const geometry = new RoundedBoxGeometry(size[0], size[1], size[2], 2, Math.min(radius, ...size.map(v => v / 3)));
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: .72, metalness: .04, ...material });
-    const mesh = new THREE.Mesh(geometry, mat);
-    mesh.position.set(...position); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
+  // One device has dozens of identical vents. Share those immutable
+  // geometries and finishes within this scene, while every mesh keeps its
+  // own transform. Dynamic display textures are made separately.
+  const shapes=new Map(), finishes=new Map();
+  function part(parent,position,key,build,finish) {
+    if(!shapes.has(key))shapes.set(key,build());
+    const paint=JSON.stringify(finish);
+    if(!finishes.has(paint))finishes.set(paint,new THREE.MeshStandardMaterial(finish));
+    const mesh=new THREE.Mesh(shapes.get(key),finishes.get(paint));
+    mesh.position.set(...position);
+    mesh.castShadow=mesh.receiveShadow=true;
+    parent.add(mesh);
     return mesh;
+  }
+  function rounded(parent, position, size, color, radius = .05, material = {}) {
+    const curve=Math.min(radius,...size.map(v=>v/3));
+    return part(parent,position,"round/"+size+"/"+curve,()=>new RoundedBoxGeometry(...size,2,curve),
+      {color,roughness:.72,metalness:.04,...material});
   }
   function box(parent, position, size, color, material = {}) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshStandardMaterial({ color, roughness: .78, ...material }));
-    mesh.position.set(...position); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
-    return mesh;
+    return part(parent,position,"box/"+size,()=>new THREE.BoxGeometry(...size),
+      {color,roughness:.78,...material});
   }
   function sphere(parent, position, radius, color, material = {}) {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 18, 14), new THREE.MeshStandardMaterial({ color, roughness: .72, ...material }));
-    mesh.position.set(...position); mesh.castShadow = true; parent.add(mesh);
-    return mesh;
+    return part(parent,position,"sphere/"+radius,()=>new THREE.SphereGeometry(radius,18,14),
+      {color,roughness:.72,...material});
   }
   function addLighting(target) {
     const daylight = lightMode === "day";
@@ -46,6 +72,27 @@ export function createModel(view, lightMode = "dusk", options = {}) {
     key.shadow.bias = -.0003; key.shadow.radius = 4; target.add(key);
     const fill = new THREE.DirectionalLight(daylight ? 0xcadffe : 0xd9e3f7, daylight ? 1.35 : 1.16);
     fill.position.set(6, 4, -5); target.add(fill);
+    if(view==="collection") {
+      // The collection uses pixels as units. Keep the sun and its shadow
+      // camera far from the miniatures as the viewport changes size.
+      key.position.set(1120,2870,890);
+      key.shadow.mapSize.set(1024,1024);
+      key.shadow.normalBias=1.4;
+      key.shadow.radius=6;
+      key.shadow.intensity=.82;
+      fill.position.set(-1410,820,730);
+      const bounce=new THREE.DirectionalLight(0xffe7cc,.86);
+      bounce.position.set(-560,1080,-1730);
+      target.add(bounce);
+      const floor=new THREE.Mesh(new THREE.PlaneGeometry(6400,6400),
+        new THREE.ShadowMaterial({opacity:.168,color:0x754625,depthWrite:false}));
+      floor.rotation.x=-Math.PI/2;
+      floor.position.y=-.25;
+      floor.receiveShadow=true;
+      floor.userData.shadow=true;
+      target.add(floor);
+      return key.shadow.camera;
+    }
   }
   function addGround(target, color = 0xe7eae6) {
     const ground = new THREE.Mesh(
@@ -68,8 +115,11 @@ export function createModel(view, lightMode = "dusk", options = {}) {
     contactShadow(parent, x, z + .065, .52, .45, y + .003);
   }
   function addMacMini(parent, x, y, z, scale = 1) {
-    rounded(parent, [x, y + .105 * scale, z], [1.05 * scale, .18 * scale, .92 * scale], options.finish ?? 0xc8c9bf, .08 * scale, { roughness: .38, metalness: .62 });
-    rounded(parent, [x, y + .196 * scale, z], [.88 * scale, .018 * scale, .77 * scale], options.finish ?? 0xe1ded2, .04 * scale, { roughness: .46, metalness: .36 });
+    rounded(parent, [x, y + .106 * scale, z], [1.05 * scale, .205 * scale, .92 * scale], options.finish ?? 0xdadad8, .096 * scale, { roughness: .34, metalness: .38 });
+    rounded(parent, [x, y + .014 * scale, z], [.925 * scale, .034 * scale, .798 * scale], 0x43413f, .02 * scale);
+    for(let i=0;i<3;i++) {
+      rounded(parent,[x,y+.21*scale,z+(i-1)*.051*scale],[(.17-Math.abs(i-1)*.056)*scale,.003*scale,.033*scale],0x9a9791,.001,{metalness:.42});
+    }
     for(const dx of [-.36,-.22]) rounded(parent, [x + dx*scale, y+.11*scale, z+.462*scale], [.093*scale,.033*scale,.011], 0x333339,.006);
     contactShadow(parent, x, z, 1.02*scale, .88*scale, y+.002);
     const led = new THREE.Mesh(new THREE.SphereGeometry(.018 * scale, 12, 10), new THREE.MeshStandardMaterial({ color: colors.coralLight, emissive: 0x67382c, emissiveIntensity: .36 }));
@@ -96,7 +146,8 @@ export function createModel(view, lightMode = "dusk", options = {}) {
     contactShadow(group, -.29, .4, .14, .22, surface + .002);
     const device = new THREE.Group(); device.name = "device";
     device.position.set(center + (options.slot === "left" ? -1.29 : 1.29), surface, -.18);
-    addMacMini(device, 0, 0, 0, .53);
+    device.scale.setScalar(.53);
+    addMacMini(device, 0, 0, 0);
     group.add(device);
   }
   function makeWorkspace() {
@@ -168,10 +219,10 @@ export function createModel(view, lightMode = "dusk", options = {}) {
     root.position.set(x, 0, z); root.name = "server-" + projectId;
     root.userData.serverId = projectId; parent.add(root);
 
-    contactShadow(parent,x,z,1.52,1.25);
+    contactShadow(root,0,0,1.52,1.25);
     const dark = 0x383537;
     const porcelain = 0xfffdfa;
-    const modules = [];
+    const modules = [], boards=[];
     const moduleNames = ["SSD", "RAM", "CPU"];
     const baseYs = [.25, .65, 1.05];
     const openOffsets = [0, .22, .47];
@@ -187,8 +238,8 @@ export function createModel(view, lightMode = "dusk", options = {}) {
       root.add(layer);
       rounded(layer, [0, .13, 0], [1.42, .28, 1.14], porcelain, .055, { roughness: .4, metalness: .22 });
       rounded(layer, [0, .13, .586], [1.33, .205, .035], dark, .018, { roughness: .52, metalness: .12 });
-      for (let vent = 0; vent < 11; vent++) {
-        rounded(layer, [-.5 + vent * .086, .14, .611], [.025, .1, .009], 0xa3aaa5, .008, { roughness: .74 });
+      for (let vent = 0; vent < 17; vent++) {
+        box(layer, [-.582 + vent * .047, .13, .61], [.018, .14, .014], 0x82847e, { roughness: .73 });
       }
       for (let vent = 0; vent < 8; vent++) {
         rounded(layer, [.725, .08 + vent * .025, -.34 + vent * .085], [.012, .012, .052], 0x9ca5a0, .004, { roughness: .78 });
@@ -196,7 +247,6 @@ export function createModel(view, lightMode = "dusk", options = {}) {
       textPlate(layer, name, [.48, .135, .614], .22, .08);
       sphere(layer, [.28, .145, .612], .018, colors.tealLight, { emissive: 0x1b463d, emissiveIntensity: .16, roughness: .3 });
       sphere(layer, [.34, .145, .612], .014, colors.coralLight, { emissive: 0x56301f, emissiveIntensity: .1, roughness: .3 });
-      rounded(layer, [-.25, .275, -.03], [.48, .018, .48], 0x9a9d96, .018, { roughness: .56, metalness: .3 });
       modules.push(layer);
     });
 
@@ -211,11 +261,14 @@ export function createModel(view, lightMode = "dusk", options = {}) {
     selectedMark.visible = projectId === selectedProject;
 
     const stack = {
-      id: projectId, root, progress: 0,
+      id: projectId, root, modules, progress: 0,
       setExpanded(progress) {
         this.progress = THREE.MathUtils.clamp(progress, 0, 1);
         modules.forEach((layer, index) => {
           layer.position.y = baseYs[index] + openOffsets[index] * this.progress;
+          const open=this.progress>.02;
+          if(open&&!boards[index])boards[index]=assembly(layer,moduleNames[index],{rounded,box});
+          if(boards[index])boards[index].visible=open;
         });
         lid.position.y = 1.44 + 1.02 * this.progress;
         lid.rotation.x = -.025 * this.progress;
@@ -241,6 +294,29 @@ export function createModel(view, lightMode = "dusk", options = {}) {
     return scene;
   }
 
+  // The world perspectives share the same units, finishes and assemblies as
+  // the geographic close-ups. Instantiate only objects that come into view.
+  if (view === "collection") {
+    const scene = new THREE.Scene();
+    const shadowCamera=addLighting(scene);
+    function device(group, id) {
+      if (id === "workspace") {
+        const root = new THREE.Group();
+        root.scale.setScalar(1.6);
+        group.add(root);
+        addMacMini(root, 0, 0, 0);
+        return {root};
+      }
+      if (id === "laptop") {
+        const controller = notebook(group, rounded);
+        controller.setExpanded(1);
+        return {root:group.getObjectByName("device"),controller};
+      }
+      const controller = addServerStack(group, 0, 0, id, null, null);
+      return {root:controller.root,controller};
+    }
+    return {scene, device, rounded, box, sphere, shadowCamera};
+  }
   const views = { laptop: makeLaptop, workspace: makeWorkspace, datacenter: makeDataCenter, project: makeStudyProjects };
   const scene = views[view]();
   return { scene, camera, serverStacks, hinge };

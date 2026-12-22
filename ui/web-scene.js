@@ -11,6 +11,7 @@ export async function openGlobe() {
   dashboard.id = "dashboard-link";
   dashboard.href = "/?view=devices";
   dashboard.textContent = "设备管理";
+  dashboard.title = "离开模拟世界，打开真实设备目录";
   header.querySelector(".brand").after(dashboard);
   const styles = document.createElement("style");
   styles.textContent = css;

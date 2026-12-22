@@ -27,6 +27,6 @@ if (!["devices", "chat", "model"].includes(view)) {
   globe.className = "globe-link";
   globe.textContent = "地球预览";
   globe.title = "打开地球预览（模拟数据）";
-  document.querySelector(".heading .switch").append(globe);
+  document.querySelector(".nav .brand").after(globe);
   await import("./app.js");
 }

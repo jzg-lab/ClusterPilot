@@ -35,5 +35,6 @@ if(process.argv.includes("--preview")||inputFile){
   await build({...common,banner,entryPoints:[web?"web-entry.js":"app.js"],outfile:dest+"static/app.js",
     define:{__PREVIEW__:"false",__DOMAIN__:String(web)},external:["./scene.js"]});
   await build({...common,banner,entryPoints:[web?"web-scene.js":"scene.js"],outfile:dest+"static/scene.js",
+    define:web ? {__VALLEY_IMAGE__:JSON.stringify("data:image/jpeg;base64," + await readFile("prototype/assets/valley.jpg","base64"))} : {},
     loader:{".html":"text",".css":"text"}});
 }

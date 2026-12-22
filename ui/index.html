@@ -9,8 +9,8 @@
 <body>
 <header class="top">
   <div class="shell nav">
-    <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#80e1fc" d="m20 1 17 9-8 4.3-9-4.7-9 4.7L3 10Z"/><path fill="#41c1f2" d="m3 14 13.5 7.3V38L3 30.6Z"/><path fill="#6393ff" d="M37 14v16.6L23.5 38V21.3Z"/><path fill="#abebff" d="m20 13 6.8 3.5L20 20l-6.8-3.5Z"/></svg>ClusterPilot</div>
-    <span class="divider"></span><span class="product">用户展示与交互页</span>
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true" fill="none"><path d="m2.5 9.3 13.5-7 13.5 7-13.5 7z" fill="#ef7021"/><path d="M2.5 15.6 16 22.7l13.5-7.1M2.5 22.1 16 29l13.5-6.9" stroke="#ef7021" stroke-width="2.65" stroke-linejoin="round" stroke-linecap="round"/></svg>ClusterPilot</div>
+    <span class="divider"></span><span class="product">设备管理</span>
     <span class="badge demo" id="demo" hidden>模拟数据</span>
     <nav>
       <button id="config-open" title="Pi 模型配置" aria-label="Pi 模型配置"><i data-icon="settings"></i><span>模型配置</span></button>
@@ -108,7 +108,7 @@
   </div>
 </main>
 <dialog id="drawer" aria-labelledby="dialog-title">
-  <header><h2 id="dialog-title"></h2><button id="close" aria-label="关闭" class="iconbtn"><i data-icon="close"></i></button></header>
+  <header><button id="drawer-back" class="iconbtn" hidden aria-label="返回上一层"><i data-icon="left"></i></button><h2 id="dialog-title"></h2><button id="close" aria-label="关闭" class="iconbtn"><i data-icon="close"></i></button></header>
   <section id="impact" hidden></section>
   <section id="projects" hidden>
     <p id="project-summary"></p>

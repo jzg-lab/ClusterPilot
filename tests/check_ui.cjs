@@ -146,8 +146,32 @@ async function liveSurface(browser) {
     await capture(page,"project-live");
     await page.locator(".revision .link").click();
     assert.match(await page.locator("#reference").textContent(),/ClusterPilot.*f{40}.*5{32}/);
+    await page.locator("#chat-input").fill("先留在草稿里");
+    await page.locator("#chat-model").click();
+    await page.locator("#drawer-back").click();
+    assert.equal(await page.locator("#chat-input").inputValue(),"先留在草稿里");
     await page.locator("#remove-ref").click();
     await page.keyboard.press("Escape");
+    await page.locator(".revision .link").waitFor();
+    assert.equal(await page.locator(".project-trail").evaluate(el=>el.open),true);
+    assert.equal(await page.locator(".revision .link").evaluate(el=>document.activeElement===el),true);
+    assert.equal(await page.locator(".past-query").count(),3);
+    // A directory change behind the chat must remove inaccessible copies
+    // and their request references before returning to the project.
+    await page.locator(".revision .link").click();
+    await page.route("**/api/inventory",route=>route.fulfill({json:{
+      source:"A",agent:"management",at:Date.now()/1000,names:{},nodes:[]
+    }}));
+    await page.locator("#refresh").evaluate(button=>button.click());
+    await page.locator("#reference").waitFor({state:"hidden"});
+    assert.equal(await page.locator("#ref-text").innerText(),"");
+    await page.keyboard.press("Escape");
+    await page.locator("#project-summary").getByText(/没有授权/).waitFor();
+    assert.equal(await page.locator(".past-query").count(),0);
+    await page.keyboard.press("Escape");
+    await page.unroute("**/api/inventory");
+    await page.locator("#refresh").click();
+    await page.locator("#node-projects").waitFor();
     await page.locator("#preview").click();
     assert.match(await page.locator("#impact").textContent(),/唯一登记/);
     await page.keyboard.press("Escape");
