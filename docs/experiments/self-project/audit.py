@@ -77,7 +77,12 @@ def verify_inventory(previous):
 
     with (folder / "web21.tsv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
+    sequence = [("seed", n) for n in "ABCD"] + [
+        (phase, n) for phase in ("manual", "schedule") for n in "ABC"]
+    check([(r["phase"], r["node"]) for r in rows] == sequence, "unexpected web21 sequence")
     check(len({r["request"] for r in rows}) == len(rows), "duplicate inventory receipt")
+    expected = {"seed": [395, 90, 4, 15, 0], "manual": [400, 92, 4, 15, 3],
+                "schedule": [394, 91, 4, 15, 10]}
     latest = {}
     for row in rows:
         phase, node = row["phase"], row["node"]
@@ -93,21 +98,24 @@ def verify_inventory(previous):
                   row["request"] == row["anchor"], "unexpected seed")
         else:
             old = latest[node]
-            check(node in ("A", "B", "C") and old["observed"] < row["observed"] < row["next"]
+            check(old["observed"] < row["observed"] < row["next"]
                   and row["outcome"] in ("changed", "unchanged"), "unexpected inventory observation")
             anchor = row["request"] if row["outcome"] == "changed" else old["anchor"]
             check(row["anchor"] == anchor, "wrong inventory anchor")
             if phase == "schedule":
-                elapsed = datetime.fromisoformat(row["observed"]) - datetime.fromisoformat(old["next"])
-                check(0 <= elapsed.total_seconds() < 60, "unexpected scheduled observation time")
+                due = datetime.fromisoformat(old["next"])
+                elapsed = datetime.fromisoformat(row["observed"]) - due
+                check(0 <= elapsed.total_seconds() < 60 and
+                      (datetime.fromisoformat(row["next"]) - due).total_seconds() == 86400 and
+                      int(row["accepted"]) == int(old["accepted"]) + 1 == 2,
+                      "unexpected schedule, catch-up or extra read")
         latest[node] = row
-    check([(r["phase"], r["node"]) for r in rows] ==
-          [("seed", n) for n in "ABCD"] + [("manual", n) for n in "ABC"], "unexpected web21 sequence")
-    check(sum(int(r["current"]) for r in rows if r["phase"] == "seed") == 395,
-          "unexpected initial inventory")
-    totals = [sum(int(r[key]) for r in latest.values()) for key in ("current", "running", "failed")]
-    check(totals == [400, 92, 4], "unexpected inventory totals")
-    print(f"OK · web21, {len(rows)} dated records, D snapshot only, latest totals {totals}")
+        if node == ("D" if phase == "seed" else "C"):
+            totals = [sum(int(r[key]) for r in latest.values())
+                      for key in ("current", "running", "failed", "running_containers", "history")]
+            check(totals == expected[phase], "unexpected inventory totals at " + phase)
+            print(f"OK · web21 {phase}, current/running/failed/containers running/history {totals}")
+    check(latest["D"]["phase"] == "seed", "D must retain the original dated observation")
 
 
 def main():
