@@ -41,7 +41,7 @@ const callbacks={
 const sceneView=stage(callbacks);
 let savedCamera;
 const world=__WORLD__?workspace({
-  fail,
+  fail,refresh,
   leaveGraph(){
     serial++;
     $("map").removeAttribute("aria-busy");
@@ -49,14 +49,14 @@ const world=__WORLD__?workspace({
     if(document.body.classList.contains("wide"))sceneView.widen();
     sceneView.dispose();
   },
-  openGraph(node,restore){
+  openGraph(node,restore,host=false,inspect=false){
     if(!state||!node)return;
-    if(restore&&node.id===state.selected.id){render(savedCamera);savedCamera=null;return}
-    if(!savedCamera&&state.plan?.members.has(node.id)){pick(state.nodes.get(node.id));return}
-    const equipment=node.class.entity==="device"||!node.layers?.includes("resources");
-    const mode=node.class==="concept"?"concept":"space";
-    load({id:node.id,mode,equipment:mode==="space"&&equipment,settings:{reset:true}},{push:true});
+    if(restore&&node.id===state.selected.id&&host===(state.mode==="host")){render(savedCamera);savedCamera=null;return}
+    if(!host&&!inspect&&!savedCamera&&state.plan?.members.has(node.id)){pick(state.nodes.get(node.id));return}
+    const equipment=!inspect&&node.class.entity==="device"&&state.nodes.has(node.id);
+    const mode=host?"host":node.class==="concept"?"concept":"space";
     savedCamera=null;
+    return load({id:node.id,mode,equipment:mode==="space"&&equipment,settings:{reset:true}},{push:true});
   }
 }):null;
 const board=taskBoard((mode,id)=>{
@@ -108,6 +108,14 @@ function snapshot(){
 }
 function render(settings){
   if(world&&!world.graph()){scheduleExpiry();return}
+  world?.beforeRender(state.mode);
+  if(world&&state.mode==="host"){
+    sceneView.dispose();
+    for(const b of $("modes").children)b.setAttribute("aria-pressed",b.dataset.mode==="host");
+    world.onGraph(state);
+    scheduleExpiry();
+    return;
+  }
   $("back").disabled=!trail.length;
   $("depth").value=state.depth;
   light(null);mark(null);
@@ -184,7 +192,7 @@ async function load(req={},opts={}){
       verbs.set("builds",sample.relay_builds===true?["登记为构建方","登记的构建方"]:
         ["构建职责待核实","构建职责待核实"]);
     }
-    document.querySelector(".source span").textContent=sample.published?"项目快照 · 只读":sample.local_checkout?"本机真实项目":sample.pilot?"本机隔离项目":sample.demo?"本机模拟数据":"本机工作区";
+    document.querySelector(".source span").textContent=sample.discovery?(sample.discovery.fixture?"隔离样本":"隔离 Linux"):sample.published?"项目快照 · 只读":sample.local_checkout?"本机真实项目":sample.pilot?"本机隔离项目":sample.demo?"本机模拟数据":"本机工作区";
     const params=opts.start?new URLSearchParams(location.search):null;
     if(params&&sample.pilot&&!params.has("view")){
       showTasks();return true;
@@ -199,9 +207,11 @@ async function load(req={},opts={}){
       return;
     }
     if(params){
+      const saved=world?.savedSelection(at);
       const view=params.get(sample.published?"mode":"view"),layout=params.get("layout");
       const example=sample.demo&&sample.info.examples.find(e=>e.kind===params.get("example"));
-      if(view==="patterns")req={mode:"patterns"};
+      if(saved?.local&&world?.graph()&&Number.isInteger(saved.object))req={mode:"host",id:saved.object};
+      else if(view==="patterns")req={mode:"patterns"};
       else if(example)req={spec:example,id:example.root,layout:layout==="flow"?"flow":"space"};
       else if((sample.demo||sample.published)&&view==="concept")req={mode:"concept"};
       else if(sample.demo&&view==="studio")req={mode:"space",id:sample.info.studio,depth:2};
@@ -229,7 +239,7 @@ async function load(req={},opts={}){
       if(!atlas.nodes.some(n=>n.id===id))id=atlas.nodes[0].id;
     }
     const folded=req.folded??state?.folded??(sample.demo?[sample.info.group]:[]);
-    const hops=mode==="patterns"&&req.scope!=="near"?0:depth;
+    const hops=mode==="host"?1:mode==="patterns"&&req.scope!=="near"?0:depth;
     const scene=spec?await queryScene(at,spec,opts.prior):
       (await rpc({project:{focus:{id:equipment?sample.focus:id,at},depth:hops,budget,folded:mode==="concept"||mode==="patterns"||atlas?[]:folded}})).scene;
     if(turn!==serial)return;
@@ -345,7 +355,7 @@ function exit(){
   const root=state.nodes.get(state.query.spec.root);
   load({id:root.id,mode:root.class==="concept"?"concept":"space"},{back:trail.length});
 }
-function refresh(){if(board.active())board.open();else load(snapshot(),{rebase:true})}
+function refresh(){if(board.active())board.open();else return load(snapshot(),{rebase:true})}
 async function submit(message){
   if(saving)return;
   saving=true;serial++;
@@ -369,14 +379,15 @@ function modeChange(mode){
   }
   if(board.active()){board.graph(mode);return}
   if(!state)return;
+  if(mode==="host"){world?.toHost();return}
   if(mode==="projection"){
     if(state.query){callbacks.layout(state.query.layout==="list"?"space":state.query.layout);return}
     run(initial(state.selected));return;
   }
   if(mode==="atlas"&&!state.query){overview();return}
   if(mode==="space"&&state.sample.published&&state.mode!=="space"&&!state.query){
-    const id=state.selected.class.entity==="device"?state.selected.id:state.sample.focus;
-    load({mode,id,equipment:true,settings:{reset:true}},{push:true});return;
+    const id=state.mode==="host"||state.selected.class.entity==="device"?state.selected.id:state.sample.focus;
+    load({mode,id,equipment:state.mode!=="host",settings:{reset:true}},{push:true});return;
   }
   if(mode==="space"&&state.atlas&&state.selected.class!=="concept"){local();return}
   if(mode==="list"&&state.query){callbacks.layout("list");return}
@@ -440,7 +451,7 @@ for(const b of $("tabs").children)b.onclick=async()=>{
 };
 document.addEventListener("keydown",event=>{
   if($("modal").open||!state||board.active())return;
-  if(world&&!world.graph()){
+  if(world&&(!world.graph()||state.mode==="host")){
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){
       event.preventDefault();$("find-object").click();
     }

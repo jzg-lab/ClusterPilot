@@ -1,10 +1,13 @@
 import {$,el,button,rpc,sameVersion} from "../view.js";
 import {browse} from "../dialogs.js";
-import {owner,inventory,catalog,allowed,sample,reading} from "./catalog.js";
+import {owner,inventory,catalog,allowed,sample,reading,localHost,attachObservations} from "./catalog.js";
 import {globe,reduced} from "./globe.js";
 import {itinerary} from "./walk.js";
 import {conversation} from "./chat.js";
 import {panels} from "./panels.js";
+import {directoryScene} from "./directory.js";
+import {connections,passage} from "./connections.js";
+import {serviceDiscovery} from "./discovery.js";
 import {bytes} from "../../capacity.js";
 
 const query=()=>new URLSearchParams(location.search);
@@ -28,75 +31,141 @@ async function deviceDetails(scene,at,selected,detail) {
 
 // This module is bundled only for the owner website. Changing space does
 // not reload the page or copy any grants into the URL.
-export function workspace({openGraph,leaveGraph,fail}) {
-  let data,at,expiry,task,graph=digital(),lastGraph;
+export function workspace({openGraph,leaveGraph,fail,refresh}) {
+  let data,at,expiry,task,graph=digital(),lastGraph,local=false,device,priorPin,lastSite,previousQuestion;
   const talk=conversation();
   const map=globe({choose,moved:talk.position,interrupt:()=>{walk.skip();talk.close()}});
-  const walk=itinerary(map);
-  const ui=panels({choose,enter:node=>change(true,node),locate:node=>change(false,node),check});
+  const walk=itinerary(map),motion=passage();
+  const service=serviceDiscovery({refresh,fail,choose});
+  const stack=connections({choose,ask:service.ask,inspect:node=>openGraph(node,false,false,true)});
+  const ui=panels({choose,enter:node=>change(true,node,true,true),locate:node=>change(false,node),check,service,
+    filtered:()=>{if(local)stack.show(device,ui.selected(),data.focus,ui.filter())}});
   const patrol=$("patrol"),step=$("step"),report=$("report");
+  const overview=$("overview"),identity=$("identity"),summary=$("summary");
   if (location.hash) history.replaceState(null,"",location.pathname+location.search);
 
   function layout() {
     ui.foldRail();
-    document.body.dataset.space=graph?"graph":"earth";
+    const advanced=graph&&!local;
+    document.body.dataset.space=advanced?"graph":graph?"host":"earth";
     $("real").setAttribute("aria-pressed",!graph);
     $("digital").setAttribute("aria-pressed",graph);
-    $("earth").hidden=$("summary").hidden=graph;
-    $("map").hidden=$("inspector").hidden=$("modes").hidden=!graph;
-    $("ask-pi").hidden=!graph && !!data?.home?.location;
-    $("find-object").hidden=graph;
+    $("earth").hidden=graph;
+    summary.hidden=advanced;
+    $("map").hidden=$("inspector").hidden=!advanced;
+    $("connections").hidden=!local;
+    $("modes").hidden=!graph;
+    $("ask-pi").hidden=!!data?.discovery||!graph&&!!data?.home?.location;
+    $("find-object").hidden=advanced;
+    if(local&&overview.parentElement!==identity) {
+      identity.replaceChildren(overview);
+      summary.append(identity);
+    }else if(!local&&overview.parentElement===identity) {
+      summary.append(overview);
+      $("inspector").prepend(identity);
+    }
     document.title=(graph?"数字空间":"现实空间")+" · ClusterPilot";
     map.show(!graph);
+    talk.position();
   }
-  function host(node) {
-    if (node?.programs) return node;
-    const hosts=data.hosts.get(node?.id);
-    return hosts?.length===1?hosts[0]:null;
+  function host(node) {return localHost(data,node,device)}
+  function remember(node) {
+    if(!node||!data)return;
+    history.replaceState({object:node.id,device:device?.id,local,workspace:at.workspace,revision:at.revision,policy:at.policy},"");
   }
-  function select(node, focus) {
+  function select(node,focus) {
     if (!node) return;
-    if (graph) ui.graph(node);
+    device=host(node);
+    if (graph&&!local)ui.graph(node);
     else {
-      ui.show(node);
-      map.select(host(node)?.id,focus);
+      ui.show(node,device);
+      if(local)stack.show(device,node,data.focus,ui.filter());
+      else {
+        map.select(device?.id,focus&&device?.id!==lastSite);
+        lastSite=device?.id;
+      }
     }
+    service.view(node,device,graph&&!local,previousQuestion);
+    previousQuestion=null;
     talk.select(node);
+    remember(node);
+    if(priorPin&&device)motion.arrive(priorPin,local?stack.base():map.label(device.id),device.name);
+    priorPin=null;
   }
-  function change(next,node=ui.selected(),push=true) {
+  function beforeRender(mode) {
+    const next=mode==="host";
+    if(next&&document.body.dataset.space==="earth")motion.departEarth();
+    if(next!==local||document.body.dataset.space==="earth") {
+      local=next;
+      layout();
+    }
+    if(!local)service.hide();
+  }
+  function change(next,node=ui.selected(),push=true,preferLocal) {
     if (!data) return;
-    if (node?.inventoryOnly && next) node=data.objects.get(data.focus);
-    if (next===graph) return;
-    talk.close();
+    if(next===graph)return;
+    if(node?.inventoryOnly&&next){
+      const notice=$("space-status");
+      notice.textContent=node.name+" 仅在设备目录中，暂时没有服务关系。";
+      notice.hidden=false;
+      setTimeout(()=>{if(notice.textContent.startsWith(node.name))notice.hidden=true},4000);
+      return;
+    }
+    if(push)remember(ui.selected());
+    const machine=host(node);
+    const restore=lastGraph?.id===node?.id;
+    const useHost=!!machine&&(preferLocal??(!restore||lastGraph.local));
+    priorPin=motion.begin(graph?(local?stack.base():null):map.label(machine?.id));
+    previousQuestion=service.position();
     walk.skip();
-    if (graph) {lastGraph=ui.selected();leaveGraph()}
+    if (graph) {
+      lastGraph={id:ui.selected()?.id,local};
+      leaveGraph();
+    }
     graph=next;
     if (push) history.pushState(null,"",graph?"/?view=cognition":"/");
-    layout();
-    if (graph) openGraph(node,node?.id===lastGraph?.id);
-    else select(node||data.home||data.projects[0],true);
-    if (innerWidth<=780) window.scrollTo({top:0,behavior:"instant"});
+    if (graph) {
+      $("digital").setAttribute("aria-pressed","true");
+      $("real").setAttribute("aria-pressed","false");
+      openGraph(node,restore,useHost);
+    }else {
+      local=false;
+      layout();
+      select(node||data.home||data.projects[0],true);
+    }
+    if (innerWidth<=780)window.scrollTo({top:0,behavior:"instant"});
   }
   $("real").onclick=()=>change(false);
   $("digital").onclick=()=>change(true);
-  window.addEventListener("popstate",()=>change(digital(),ui.selected(),false));
+  window.addEventListener("popstate",event=>{
+    if(!data)return;
+    const ref=savedSelection(at);
+    if(ref?.device!=null)device=data.objects.get(ref.device);
+    change(digital(),data.objects.get(ref?.object)||ui.selected(),false,ref?.local);
+  });
+  function toHost() {
+    if(!data||local)return;
+    const selected=ui.selected();
+    const node=host(selected)?selected:device??data.home??data.devices.find(d=>!d.inventoryOnly);
+    if(node)openGraph(node,false,true);
+  }
   function choose(id) {
     const node=data?.objects.get(id);
     if (!node) return;
-    talk.close();
     if (graph && node.inventoryOnly) change(false,node);
-    else if (graph) openGraph(node,false);
+    else if (graph)return openGraph(node,false,local&&!!host(node),local&&!host(node));
     else {
       if (task) walk.skip();
       select(node,true);
-      if (innerWidth<=780 && $("summary").getBoundingClientRect().bottom<0)
-        $("summary").scrollIntoView({block:"start",behavior:reduced.matches?"instant":"smooth"});
+      if (innerWidth<=780&&summary.getBoundingClientRect().bottom<0)
+        summary.scrollIntoView({block:"start",behavior:reduced.matches?"instant":"smooth"});
     }
   }
   $("find-object").onclick=()=>{
     ui.foldRail();
     if (at) browse(node=>{
       if (data.objects.has(node.id)) choose(node.id);
+      else if(graph)openGraph(node,false,false,true);
       else change(true,node);
     },{at});
   };
@@ -124,7 +193,7 @@ export function workspace({openGraph,leaveGraph,fail}) {
     $("summary").scrollTop=0;
   }
   async function check(stops,tour) {
-    if (task || !data || !stops.length) return;
+    if (task || !data || data.discovery || !stops.length) return;
     const run=task=new AbortController(), rows=[];
     const dancing=!graph && stops.every(n=>n.location) && !!data.home?.location;
     const cancelled=()=>run.signal.aborted || task!==run;
@@ -208,25 +277,36 @@ export function workspace({openGraph,leaveGraph,fail}) {
   // may commit the result, including device samples and their permissions.
   async function prepare(sample,scene,selected,detail,equipment,refresh) {
     if (data && !refresh) {sameVersion(sample.at,at);return}
-    const live=owner("inventory").then(inventory).catch(()=>null);
+    const live=sample.discovery?null:owner("inventory").then(inventory).catch(()=>null);
     if (!equipment) scene=(await rpc({project:{focus:{id:sample.focus,at:sample.at},
       depth:4,budget:{scans:2048,output:256},folded:[]}})).scene;
     sameVersion(sample.at,scene.view.at);
+    scene=await directoryScene(scene,async read=>{
+      const {answer}=await rpc({read});
+      sameVersion(sample.at,answer.at);
+      return answer;
+    });
     const details=await deviceDetails(scene,sample.at,selected,detail);
     const next=catalog(scene,details,await live);
     next.focus=sample.focus;
+    if(document.body.hasAttribute("data-service-lab"))attachObservations(next,sample.discovery);
     next.until=Math.min(scene.view.until,...[...details.values()].map(a=>a.until));
-    const requested=!data && next.devices.find(d=>d.key===query().get("device"));
+    const saved=!data&&savedSelection(sample.at);
+    const requested=!data&&(next.objects.get(saved?.object)||next.devices.find(d=>d.key===query().get("device"))||
+      next.devices.find(d=>d.discovery));
     return {requested,commit(){
       end();
       const prior=ui.selected();
       at=sample.at;
       data=next;
       expiry=next.until;
+      device=data.objects.get(saved?.device??device?.id);
+      service.bind(data,at);
       ui.directory(data);
       map.bind(data);
       $("digital").disabled=$("real").disabled=$("find-object").disabled=false;
-      $("ask-pi").hidden=!graph && !!data.home?.location;
+      $("ask-pi").hidden=!!data.discovery||!graph&&!!data.home?.location;
+      $("dashboard-link").hidden=$("trip").hidden=$("speech").inert=$("person").inert=!!data.discovery;
       $("map-status").textContent="正在加载地球…";
       controls();
       if (!graph) select(requested||data.objects.get(prior?.id)||data.home||data.projects[0]||data.devices[0],true);
@@ -234,7 +314,9 @@ export function workspace({openGraph,leaveGraph,fail}) {
   }
   function clear(message="请重新同步项目与设备目录。") {
     end();talk.clear();
-    expiry=at=data=lastGraph=null;
+    expiry=at=data=lastGraph=device=priorPin=lastSite=previousQuestion=null;
+    motion.cancel();stack.clear();service.clear();
+    local=false;layout();
     map.bind(null);
     ui.directory(null);
     $("map-status").textContent=message;
@@ -259,5 +341,9 @@ export function workspace({openGraph,leaveGraph,fail}) {
   document.addEventListener("visibilitychange",checkAge);
   window.addEventListener("pagehide",()=>{clear();map.show(false)});
   window.addEventListener("pageshow",e=>{if(e.persisted)layout()});
-  return {prepare,clear,onGraph,until:()=>expiry??Infinity,graph:()=>graph};
+  function savedSelection(version) {
+    const ref=history.state;
+    if(ref&&["workspace","revision","policy"].every(key=>ref[key]===version[key]))return ref;
+  }
+  return {prepare,clear,beforeRender,onGraph,toHost,savedSelection,until:()=>expiry??Infinity,graph:()=>graph};
 }

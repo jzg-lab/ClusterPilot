@@ -87,14 +87,59 @@ export function catalog(scene, details, live) {
     }
   }
   // Keep the intermediate program to explain why a project appears on a host.
-  for (const device of devices) {
-    const onHost = new Set([device.id,...device.programs.map(p=>p.id)]);
-    for (const project of projects) {
-      const via = links.filter(f=>f.source===project.id && onHost.has(f.target)).map(f=>objects.get(f.target));
-      if (via.length) device.projects.push({project,via});
+  const uses = new Map(projects.map(project=>[project.id,new Map()]));
+  for (const {source,target} of links) {
+    const indexed=uses.get(source);
+    if (!indexed) continue;
+    const item=objects.get(target);
+    for (const device of item.programs?[item]:hosts.get(target)??[]) {
+      if (!indexed.has(device)) indexed.set(device,new Set());
+      indexed.get(device).add(item);
     }
   }
-  return {objects,devices,projects,links,hosts,live,home:devices.find(d=>d.home),truncated:scene.view.truncated};
+  for (const project of projects) {
+    for (const [device,via] of uses.get(project.id)) device.projects.push({project,via:[...via]});
+  }
+  return {objects,devices,projects,links,hosts,live,home:devices.find(d=>d.home),truncated:scene.view.truncated,partial:scene.view.partial};
+}
+
+export function serviceGroups(device,filter="current") {
+  const groups=new Map();
+  for(const node of device.programs) {
+    const observation=node.observation;
+    if(filter==="history"?(!observation||observation.current):observation&&!observation.current)continue;
+    if(filter==="running"&&!observation?.running)continue;
+    if(filter==="stopped"&&(!observation||observation.running))continue;
+    const scope=observation?.scope,source=observation?.source;
+    const group=source==="compose"?scope:source==="systemd"?"系统服务":
+      node.layers.includes("resources")?"其他资源":"已登记程序";
+    const key=JSON.stringify([source,group,source==="compose"?observation?.identity:null]);
+    if(!groups.has(key))groups.set(key,{key,group,source,items:[]});
+    groups.get(key).items.push(node);
+  }
+  const order=g=>g.source==="compose"?0:g.source==="systemd"?1:g.group==="其他资源"?3:2;
+  const sorted=[...groups.values()].sort((a,b)=>order(a)-order(b));
+  for(const g of sorted)if(g.source==="systemd")g.items.sort((a,b)=>
+    Number(!!b.observation.running)-Number(!!a.observation.running)||a.name.localeCompare(b.name,"en"));
+  return sorted;
+}
+
+export function localHost(data,node,previous) {
+  if(node?.programs)return node;
+  const hosts=data.hosts.get(node?.id);
+  if(hosts)return hosts.find(d=>d.id===previous?.id)??(hosts.length===1?hosts[0]:null);
+  const related=data.devices.filter(d=>d.projects.some(({project})=>project.id===node?.id));
+  return related.find(d=>d.id===previous?.id)??(related.length===1?related[0]:null);
+}
+
+export function attachObservations(data,sample) {
+  if(!sample)return;
+  const device=data.objects.get(sample.device);
+  if(!device?.programs||device.inventoryOnly)return;
+  data.discovery=sample;
+  device.discovery=sample;
+  const items=new Map(sample.items.map(item=>[item.id,item]));
+  for(const node of device.programs)if(items.has(node.id))node.observation=items.get(node.id);
 }
 
 export function allowed(device) {

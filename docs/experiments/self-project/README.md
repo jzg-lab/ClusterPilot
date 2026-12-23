@@ -23,6 +23,56 @@ cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cogni
 python3 -B docs/experiments/self-project/discovery/check.py | diff -u docs/experiments/self-project/discovery/observed.json -
 ```
 
+## 双空间与服务发现隔离实测
+
+**2026 年 12 月 23 日，基于 `5f07726e`，开发 Mac。** 用户想从地球选中一台机器，看到上面的服务，在数字空间核对项目归属。开发 Agent 用同一套界面分别验证正式快照的本机副本、合成服务、临时 Linux 三条路径。下列实验与线上 web19 分开，未访问真实服务器、A 的管理 Pi 或生产凭据。先看[用户展示与交互页的操作](../../frontend/current-page.md#本地新版与线上版本的区别)与[自检权限](../../architecture/access.md#设备自检与服务归属)。
+
+[13 秒实录](discovery/sample-transition.mp4) · [地球与清单](discovery/sample-earth.png) · [本机关系图](discovery/sample-graph.png) · [确认两项用途后](discovery/sample-bound.png) · [窄屏](discovery/sample-mobile.png) · [浏览器回归](discovery/final-web.log)
+
+| 验收路径 | 实测结果和范围 |
+| --- | --- |
+| 同一设备跨空间 | [网页回归](../../../tests/check_web.cjs)使用临时 HTTPS 网关和只读内核，检查香港 B 和东京 C、断线恢复、浏览器前进后退、快速反转、相机放大、草稿、容量撤权、巡查及原有全景和查询视图。独立工作区另测 320、390、768、1024、1440 像素宽度，确认服务、刷新并重新自检。390 像素下从第二页选中第一页的项目，又把一个服务关联到三个项目，从折叠列表选择项目后核对图上的高亮。ego lite 实际点过分开选、两个项目共用、取消其中一个、跳过和再自检 |
+| 目录 | [目录测试](../../../tests/check_world.mjs)把新增的 1,000 项服务和一台独立主机放进同一份临时快照。从东京 C 查到 1,001 项，独立主机的服务和项目也能读到。此处验证目录读取，未用 1,001 个运行容器压测采集 |
+| 合成工作区 | [复验脚本](discovery/service_check.py)把东京 C 的 web 两个实例、worker、Redis 和原东京节点服务归为 4 项。一次选择只给 web 和 worker 写入客户相册。变换顺序、扩容、独立同名服务、暂停来源、过期请求、混入未选对象、拒绝越权确认、独立进程重开和两份日志均有断言。选择由脚本模拟。浏览器测试另行真实点击 |
+| Linux 实采 | 仅新建一台无宿主挂载、无端口转发的 Colima aarch64 虚拟机。三个测试容器运行等待程序，标记为一套 Compose 的 web × 2 和 worker。首次采得 98 个已加载的系统服务，其中 13 个运行、22 个已退出、62 个未运行、1 个失败。另有 2 个 Compose 服务，合计 100 项、101 实例。初版拒绝含合法 `\xNN` 转义的单元名导致系统来源整组不可用，修复后复测通过 |
+| 归属与更换实例 | 在浏览器将该虚拟机两个服务一起关联到合成项目「客户相册」，重建 web，另加第二套同名 web。没有新登记时，旧记录保留，新实例归属未知。由开发 Agent 依据本次实验部署清单补齐容器映射后，原部署的 web、worker 都恢复原项目，第二套 web 仍待确认。筛选显示 16 项运行、85 项未运行，另有 2 项历史记录。虚拟机、容器和数据盘已删除。后续收紧了系统服务的持久关联，缺少独立单元登记时只展示观察，已用离线样本复测 |
+| 复核 | [脱敏请求和复核摘要](discovery/isolated.json)的 `f78389f7…` 对应页面选择。两项关系和两项选择记录共 4 项均与受信页面输入一致，附 2 条轨迹。首次入库的 403 项中 301 项有设备摘要依据，102 项图层和放置缺独立证据，仍为 `missing_evidence`。核对由程序执行，未调用后台治理模型。新的只读身份在库副本上沿图查回 2 个有效用途，不把历史记录视作在线 |
+
+**换助手对照。** [脚本](discovery/successor.py)从重开工作区的只读工具拿卡片，用与[资源试点](../pilot/README.md)相同的本机 Qwen2.5 1.5B、温度 0。4 个中文问题分别问已登记的 web、项目未知的同名 web、worker 和未登记的部署。每题正反两次选项顺序。评分在模型输出后进行。只测模型从真实返回的记录中选择一张交付，未测自由工具规划或跨主机执行。精确筛选使用问题中已经给出的部署和角色。无匹配题筛选后只有一个选项。各轮保留在[结果文件](discovery/choices.json)，下表为末轮。
+
+| 模型可见条件 | 选对 | 合计 Token | 合计请求耗时 |
+| --- | ---: | ---: | ---: |
+| 三条 Compose 记录和「无对应登记」 | 6 / 8 | 1,915 | 4,287 ms |
+| 只保留相符记录和「无对应登记」 | 2 / 8 | 1,524 | 2,552 ms |
+| 再给是否命中和「服务存在和项目已确认是两个独立事实」 | 6 / 8 | 1,743 | 3,022 ms |
+
+同一题改变排列会改变选择。第二组的三项已存在服务均被错选为无登记。第三组仍有两次误报无登记。本版直接显示内核返回的对象、状态和依据，保留未知，模型不参与决定服务是否存在或替用户确认。下一轮可增加未覆盖来源和同名部署的独立任务，用更强模型对照。该小样本无法确定通用排序和最优上下文长度。
+
+**复验。** 在仓库根执行。下列脚本不读取生产环境。最后一项需要已安装的本机模型。库测试、浏览器回归和样本都各自建临时目录。浏览器脚本使用项目原有 Chrome 和 Playwright。
+
+```sh
+cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cognition --example service_spaces
+node ui/build.mjs --web --cognition
+node ui/cognition/build.mjs --service-lab
+node --test tests/check_world.mjs
+python3 -B docs/experiments/self-project/discovery/service_check.py
+(cd deploy/web && CP_WEB_BROWSER=1 CP_COGNITION_BROWSER=1 CP_SERVICE_LAB_BROWSER=1 go test -count=1 -run '^TestBrowserLogin$' .)
+python3 -B docs/experiments/self-project/discovery/successor.py
+```
+
+**录制交互。** 需要保留录像时，给上述浏览器回归命令另加环境变量 `CP_SERVICE_LAB_FRAMES`，指定一个尚不存在的仓库外目录绝对路径。回归会在该目录保存合成样本的 JPEG 帧和以毫秒计的 `timing.json`，可据相邻时间差合成视频。范围限地球、服务联动、确认和返回，不含登录或真实会话。
+
+**复用同一工作区。** 终端指定独立空目录。下面的 Agent 入口只接收逐行 JSON，只有首个进程有一次自检授权。所有者在第二步输出的本机地址确认，关掉页面服务后再执行最后一行。也可在页面开着时另起一次获准读取，然后点「同步内核」，旧版确认不能跨版本提交。API 不向工具公开审计、用户写入、任意目标、任意命令或凭据。手动保留的临时目录由操作者管理。
+
+```sh
+sample_dir="$(mktemp -d)"
+printf '%s\n' '{"op":"inspect"}' '{"op":"list","source":"compose"}' | python3 -B scripts/service_spaces.py --agent --allow-inspect --workspace "$sample_dir"
+python3 -B scripts/service_spaces.py --workspace "$sample_dir" --open
+printf '%s\n' '{"op":"list","source":"compose","scope":"studio-1","role":"web"}' | python3 -B scripts/service_spaces.py --agent --workspace "$sample_dir"
+```
+
+**复核 Linux 路径。** 只由本机实验操作者另建无挂载、无端口转发的专用 Colima 虚拟机，确认其上有 Python 3、systemd 和 Docker。向启动器传入 `--grant` 指向仓库外的临时 JSON，`profile` 为本次以 cpd 开头的独立实例名，`source` 为同名加连字符和 12 位随机十六进制后缀，`until` 为一小时以内的 Unix 秒，`sources` 按序为 `compose`、`systemd`。`registered` 以独立发布登记的容器完整编号为键，值为 `scope`、`role`、`deployment`。可选 `registered_units` 用已核实单元名指向部署身份。缺映射持有观察，不允许持久归属。不要在仓库或模型输入中保存授权文件、命令、环境变量或原始容器列表。现行上限为一次 512 项，保留历史最多 2,048 项，Linux 当前状态有效 15 分钟。新实验使用新来源和新工作区。结束时只清理自己创建的虚拟机及其数据盘。
+
 ## 线上批次
 
 **web17 和 web18 现实空间与数字空间。** 所有者希望从一台服务器一直看到它支撑的项目，在同一处问管理员。开发 Agent 用本机 `main` 的 `6ed62e5` 构建[首轮交付包](spaces/SHA256SUMS)和[项目快照](spaces/project.json)。以 web16 为对照，仍为 17 个对象、24 条关系、6 个登记层，新增五台设备的编号和职责、四处示意位置。管理机 A 的区域码 `cn-bj2` 按 [UCloud 地域表](https://docs.ucloud.cn/api/summary/regionlist)定位到北京。香港 B、东京 C 标城市，土耳其 D 标国家。没有从公网地址推断 Mac 位置。

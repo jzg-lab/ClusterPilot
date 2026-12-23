@@ -113,15 +113,21 @@ const errors=new Map(Object.entries({
   "level still occupied":"层内还有对象，请先移出它们。","level":"层级信息不合法。",
   invalid_request:"请求无效。",storage_unavailable:"暂时无法访问存储。"
 }));
+// Only the separately launched loopback lab receives a temporary viewer
+// key. It never travels to the owner website or to a management endpoint.
+const serviceLab=document.body.hasAttribute("data-service-lab")&&location.hostname==="127.0.0.1"&&location.protocol==="http:";
+if(serviceLab&&/^#[a-f0-9]{32}$/.test(location.hash))sessionStorage.setItem("lab-entry",location.hash.slice(1));
+const serviceKey=serviceLab?sessionStorage.getItem("lab-entry"):null;
 export async function rpc(message){
   const headers={"Content-Type":"application/json"};
   const published=document.body.hasAttribute("data-published");
+  if(serviceKey)headers["X-Workspace-Key"]=serviceKey;
   if(!published&&/^#[a-f0-9]{32}$/.test(location.hash))headers["X-Workspace-Key"]=location.hash.slice(1);
   // Only the published graph's navigation reads are safe to replay. Keep
   // the same object/revision and deadline. An HTTP error is a final answer.
   const navigation=published&&(message==="workspace"||!!message?.project||
-    ["details","owner"].includes(message?.read?.op));
-  const signal=AbortSignal.timeout(message?.assistant?105000:10000);
+    ["details","owner","plane"].includes(message?.read?.op));
+  const signal=AbortSignal.timeout(message?.assistant?105000:message?.service?20000:10000);
   const options={method:"POST",headers,redirect:"error",referrerPolicy:"no-referrer",body:JSON.stringify(message),signal};
   let res,reply;
   for(let attempt=0;;attempt++){

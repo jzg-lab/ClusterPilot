@@ -30,7 +30,9 @@ export function conversation() {
     position();
   }
   function select(node) {
-    const next=node ? node.name+(node.key && !node.name.endsWith(" "+node.key)?" · "+node.key:"") : "";
+    const deployment=node?.observation?.scope;
+    const next=node ? node.name+(node.key && !node.name.endsWith(" "+node.key)?" · "+node.key:"")+
+      (deployment?" · "+deployment:"") : "";
     if (next!==reference) {reference=next;attached=true;attach()}
   }
   context.onclick=()=>{attached=!attached;attach()};
@@ -78,6 +80,7 @@ export function conversation() {
     if (restore && previous?.isConnected) previous.focus({preventScroll:true});
   }
   function open(trigger) {
+    if(document.body.hasAttribute("data-service-lab"))return;
     if (!box.hidden) {close(true);return}
     previous=trigger;
     box.hidden=false;
@@ -116,7 +119,8 @@ export function conversation() {
     await refresh();
   };
   document.addEventListener("pointerdown",e=>{
-    if (!box.hidden && !box.contains(e.target) && !triggers.some(item=>item.contains(e.target))) close();
+    if (!box.hidden && !box.contains(e.target) && !e.target.closest("#spaces,.cross,.to-earth") &&
+        !triggers.some(item=>item.contains(e.target))) close();
   });
   document.addEventListener("keydown",e=>{
     if (e.key==="Escape" && !box.hidden) {e.stopImmediatePropagation();close(true)}

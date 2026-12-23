@@ -1,7 +1,9 @@
-import {$,el,button,icon,type,verb} from "../view.js";
+import {$,el,button,icon,type,verb,pageRows} from "../view.js";
 import {bytes,processor,reasons} from "../../capacity.js";
 import {pathNames} from "../../topology.js";
-import {allowed,reading} from "./catalog.js";
+import {allowed,reading,serviceGroups} from "./catalog.js";
+import {artwork,observationText} from "./art.js";
+import {reduced} from "./globe.js";
 
 const glyph=node=>node.computer?"Monitor":node.class.entity==="project"?"FolderOpen":type(node)[0];
 const time=value=>new Date(typeof value==="number"?value*1000:value).toLocaleTimeString("zh-CN",{hour12:false});
@@ -9,14 +11,15 @@ const name=node=>node.home && node.location ? node.location.place+" "+node.key :
 const note=text=>el("p","fine",text);
 const short=node=>node.role || (node.inventoryOnly?"仅目录":type(node)[1]);
 
-function group(title,items,count,className="") {
+function group(title,items,count,className="",open=true) {
   const panel=el("div","fold",el("div","",...items));
   const toggle=button(title,"ChevronDown",()=>{
     panel.inert=!panel.inert;
     panel.classList.toggle("arrive",!panel.inert);
     toggle.setAttribute("aria-expanded",!panel.inert);
   },"fold-button");
-  toggle.setAttribute("aria-expanded","true");
+  panel.inert=!open;
+  toggle.setAttribute("aria-expanded",open);
   if (count!=null) toggle.append(el("small","",String(count)));
   if (className!=="category") toggle.append(toggle.firstChild);
   return el("section","group "+className,toggle,panel);
@@ -33,7 +36,7 @@ function preview(node,data) {
   tip.replaceChildren(...lines);
 }
 
-export function panels({choose,enter,locate,check}) {
+export function panels({choose,enter,locate,check,service,filtered}) {
   const list=$("directory"),tip=$("peek"),overview=$("overview");
   const rail=$("resources"),trigger=$("catalog-toggle");
   function foldRail(open=false) {
@@ -52,7 +55,7 @@ export function panels({choose,enter,locate,check}) {
     }
   },true);
   window.addEventListener("resize",()=>foldRail());
-  let items=new Map(),data,timer,selected,capacityTarget,run;
+  let items=new Map(),data,timer,selected,capacityTarget,run,sheet,filterDevice,filter="current";
   function hide() {clearTimeout(timer);tip.hidden=true}
   function peek(target,node) {
     hide();
@@ -75,7 +78,8 @@ export function panels({choose,enter,locate,check}) {
     items.clear();
     list.replaceChildren();
     data=catalog;
-    selected=capacityTarget=null;
+    sheet=selected=capacityTarget=null;
+    if(!data){filterDevice=null;filter="current"}
     overview.replaceChildren();
     $("report").hidden=true;
     $("report").replaceChildren();
@@ -102,8 +106,8 @@ export function panels({choose,enter,locate,check}) {
     for (const [label,rows] of [["服务器",devices.filter(d=>!d.computer)],["个人设备",devices.filter(d=>d.computer)],["项目",projects]]) {
       if (rows.length) list.append(group(label,rows.map(entry),rows.length,"category"));
     }
-    $("directory-note").textContent=[!data.live?"设备目录暂不可用，仅显示项目登记。":"",
-      data.truncated?"项目图仅返回部分对象。":""].filter(Boolean).join(" ");
+    $("directory-note").textContent=[data.discovery?"仅限隔离工作区":!data.live?"设备目录暂不可用，仅显示项目登记。":"",
+      data.partial?"设备与项目目录仅取回一部分。":data.truncated?"其他关系仅显示项目图的一部分。":""].filter(Boolean).join(" ");
   }
   function mark(node) {
     hide();
@@ -118,6 +122,7 @@ export function panels({choose,enter,locate,check}) {
     const title=el("span","",el("b","",node.name));
     if (detail) title.append(el("small","",detail));
     const b=button(title,glyph(node),()=>choose(node.id),"object-link");
+    b.dataset.ref=node.id;
     b.append(icon("ChevronRight"));
     return b;
   }
@@ -166,68 +171,135 @@ export function panels({choose,enter,locate,check}) {
     anchor.href="/?view=devices"+(device?.row?"&node="+encodeURIComponent(device.key):"");
     return anchor;
   }
-  function show(node) {
+  function programList(device,{group:label,source,items}) {
+    const row=node=>{
+      const obs=node.observation;
+      const related=device.projects.filter(({via})=>via.includes(node));
+      const pending=device.discovery?.asking.includes(node.id);
+      const amount=obs?.instances>1?el("small","multiplicity","× "+obs.instances):null;
+      const caption=related.length?related.map(({project})=>project.name).join("、"):pending?"待确认":obs?"暂未关联":"";
+      const state=obs&&(!obs.current||!obs.running||obs.running!==obs.instances)?
+        el("small","program-status",observationText(obs)):null;
+      const title=el("span","program-name",el("span","",el("b","",node.name),state),amount);
+      const b=button(title,null,()=>choose(node.id),"object-link app-link");
+      b.dataset.ref=node.id;
+      b.classList.toggle("awaiting",!!pending);
+      b.prepend(artwork(node));
+      if(caption)b.append(el("span","assignment",related.length?icon("Folder"):pending?icon("MessageCircle"):null,el("span","",caption)));
+      b.append(icon("ChevronRight"));
+      b.title=[label,node.name,obs?observationText(obs):"",caption].filter(Boolean).join(" · ");
+      return b;
+    };
+    const section=group(label,[pageRows(items,row,"服务")],items.length,"program-list");
+    if(source)section.querySelector("small").textContent=source==="compose"?"Docker Compose":"systemd";
+    return section;
+  }
+  function chooseFilter(node,holder) {
+    const scan=node.discovery;
+    const bar=el("div","filter-services");
+    const filters=[["current","本次",scan.items.filter(n=>n.current).length],
+      ["running","运行中",scan.items.filter(n=>n.current&&n.running).length],
+      ["stopped","未运行",scan.items.filter(n=>n.current&&!n.running).length],
+      ["history","历史",scan.items.filter(n=>!n.current).length]];
+    for (const [key,label,count] of filters) {
+      if(!count&&key!=="current")continue;
+      const toggle=button(label+" "+count,null,()=>{
+        filter=key;
+        const lists=serviceGroups(node,filter);
+        holder.replaceChildren(...lists.map(list=>programList(node,list)));
+        if(!lists.length)holder.append(note("没有匹配的服务。"));
+        for(const child of bar.children)child.setAttribute("aria-pressed",child===toggle);
+        filtered();
+      });
+      toggle.setAttribute("aria-pressed",filter===key);
+      bar.append(toggle);
+    }
+    return bar;
+  }
+  function show(node,host) {
     mark(node);
+    if(filterDevice!==host?.id)filter="current";
+    filterDevice=host?.id;
+    const scan=host?.discovery;
+    if(!scan)filter="current";
+    else if(node.observation&&!node.observation.current)filter="history";
+    else if(node.observation&&!serviceGroups(host,filter).some(g=>g.items.includes(node)))filter="current";
+    else if(!serviceGroups(host,filter).length)filter="current";
+    if(sheet===node)return;
+    const changed=sheet&&sheet.id!==node.id;
+    sheet=node;
     capacityTarget=null;
     const device=!!node.programs,isProject=node.class.entity==="project";
     const place=node.location;
-    const caption=device?[short(node),place?place.place+" · "+place.area+"级位置":"未登记位置"].join(" · "):
-      isProject?"项目 · 只读快照":type(node)[1];
-    const head=el("div","object-head",el("span","object-icon",icon(glyph(node))),
+    const obs=node.observation;
+    const current=node.discovery?.items.filter(item=>item.current);
+    const caption=current&&scan.request?[current.length?"本次 "+current.length+" 项服务，"+current.reduce((sum,n)=>sum+n.instances,0)+" 个实例":"暂无有效样本",
+      scan.items.length>current.length?"另有 "+(scan.items.length-current.length)+" 项历史记录":""].filter(Boolean).join(" · "):
+      device?[short(node),place?place.place+" · "+place.area+"级位置":"未登记位置"].join(" · "):
+      obs?[obs.source==="compose"?obs.scope:"系统服务",obs.source==="compose"?"Docker Compose":"systemd",observationText(obs)].filter(Boolean).join(" · "):
+      isProject?(data.discovery?"项目":"项目 · 只读快照"):type(node)[1];
+    const head=el("div","object-head",el("span","object-icon",artwork(node)),
       el("div","",el("h1","",node.name),note(caption)));
+    if(current?.length)head.append(el("span","running",current.filter(n=>n.running>0).length+" 项运行中"));
     const parts=[head];
     if (device) {
       if (node.row && data.live.observed) {
         const path=pathNames[node.row.link] || pathNames.unknown;
         parts.push(note("A 观察到的路径 · "+path+" · "+time(data.live.observed)));
       }
-      parts.push(capacity(node));
+      if(!data.discovery)parts.push(capacity(node));
       if (node.inventoryOnly) parts.push(note("仅在设备目录中，暂未关联项目图。"));
       else {
-        const programs=node.programs.filter(n=>!n.layers.includes("resources"));
-        const other=node.programs.filter(n=>!programs.includes(n));
-        parts.push(group("已登记程序",programs.length?programs.map(n=>link(n)):[note("未登记程序")],programs.length));
-        if (other.length) parts.push(group("其他资源",other.map(n=>link(n)),other.length));
+        const lists=serviceGroups(node,filter);
+        const holder=el("div","programs-on-host",...lists.map(list=>programList(node,list)));
+        if(scan?.request&&(current.length>8||current.length<scan.items.length))parts.push(chooseFilter(node,holder));
+        if(!lists.length)holder.append(group("已登记程序",[note("未登记程序")],0));
+        parts.push(holder);
         if (node.projects.length) parts.push(group("关联项目",node.projects.map(({project,via})=>
-          link(project,"经 "+via.map(n=>n.name).join("、"))),node.projects.length));
+          link(project,"经 "+via.map(n=>n.name).join("、"))),node.projects.length,"",!scan));
         const installed=new Set(node.programs.map(n=>n.id));
         const between=data.links.filter(f=>f.kind!=="hosted_on" &&
           installed.has(f.source)!==installed.has(f.target) && data.hosts.has(f.source) && data.hosts.has(f.target));
         if (between.length) parts.push(group("跨设备关系",between.map(f=>{
           const a=data.objects.get(f.source),b=data.objects.get(f.target);
           return link(installed.has(f.source)?b:a,a.name+" "+verb(f.kind)+" "+b.name);
-        }),between.length));
+        }),between.length,"",!scan));
       }
     } else {
       const rows=data.links.filter(f=>f.source===node.id || f.target===node.id);
       if (isProject) {
         const devices=data.devices.filter(d=>d.projects.some(r=>r.project.id===node.id));
-        parts.push(group("关联设备",devices.map(d=>link(d,d.programs.map(p=>p.name).join("、"))),devices.length));
+        parts.push(group("关联设备",devices.map(d=>link(d,d.projects.find(r=>r.project.id===node.id).via.map(p=>p.name).join("、"))),devices.length));
       }
       if (rows.length) parts.push(group("直接关系",rows.map(f=>{
         const reverse=f.target===node.id;
         return link(data.objects.get(reverse?f.source:f.target),reverse && f.kind.related?"来自对方 · "+verb(f.kind):verb(f.kind,reverse));
       }),rows.length));
       else parts.push(note("当前项目范围未返回直接关系。"));
+      if(obs)parts.push(service.edit(node));
     }
     if (!node.inventoryOnly) {
-      const open=button(device?"查看设备上的程序":"在数字空间查看","Waypoints",()=>enter(node),"cross");
+      const open=button(device?"查看服务关系":"在数字空间查看","Waypoints",()=>enter(node),"cross");
       open.append(icon("ArrowRight"));
-      parts.push(open);
+      parts.push(open,button(node.location?"在地球上定位":"回到现实空间","Globe",()=>locate(node),"to-earth"));
     }
-    if (device && (node.row || node.home)) parts.push(manage(node));
+    if(node.discovery)parts.push(service.receipt(scan));
+    if (!data.discovery&&device && (node.row || node.home)) parts.push(manage(node));
     const detail=el("div","detail-sheet",...parts);
     overview.replaceChildren(detail);
+    if(changed&&!reduced.matches)detail.animate([{opacity:.6,translate:"0 4px"},{opacity:1,translate:"0 0"}],
+      {duration:220,easing:"ease-out"});
     $("summary").scrollTop=0;
   }
   function graph(node) {
+    sheet=null;
     mark(node);
     capacityTarget=null;
     const extra=el("div","graph-actions");
-    if (node.programs) extra.append(capacity(node));
+    if (node.programs&&!data.discovery) extra.append(capacity(node));
     extra.append(button(node.location?"在地球上定位":"回到现实空间","Globe",()=>locate(node),"to-earth"));
     if (node.row) extra.append(manage(node));
     $("identity").append(extra);
   }
-  return {directory,show,graph,update,foldRail,selected:()=>selected};
+  return {directory,show,graph,update,foldRail,selected:()=>selected,filter:()=>filter};
 }

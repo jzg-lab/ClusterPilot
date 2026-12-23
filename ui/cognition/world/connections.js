@@ -1,0 +1,246 @@
+import {$,el,button,icon,type,show as dialog,close} from "../view.js";
+import {serviceGroups} from "./catalog.js";
+import {artwork,ns,observationText,person} from "./art.js";
+import {reduced} from "./globe.js";
+
+// Keep the user on the same device. The top row is a projection of actual
+// project → resource edges, never an inference from names or co-location.
+export function connections({choose,ask,inspect}) {
+  const panel=$("connections"),canvas=$("stack"),pages=$("stack-pages"),trail=$("stack-trail");
+  let host,selected,focusId,filter,offset=0,size=0,visible,source,paths,edges;
+  const perPage=()=>Math.max(2,Math.min(6,Math.floor((canvas.clientWidth-37)/127)));
+  function label(text) {return el("span","tier-name",text)}
+  function node(item,cls,...parts) {
+    const b=button(null,null,()=>choose(item.id),cls);
+    b.append(...parts);
+    b.dataset.ref=item.id;
+    b.setAttribute("aria-pressed",item.id===selected.id);
+    b.title=item.name;
+    return b;
+  }
+  function focus(id) {
+    if(!host||panel.hidden)return;
+    const refs=new Set([id]);
+    for(const edge of edges) {
+      const match=[edge.from,edge.to].some(b=>b.dataset.ref===id);
+      edge.path.classList.toggle("lit",match);
+      if(match){refs.add(edge.from.dataset.ref);refs.add(edge.to.dataset.ref)}
+    }
+    for(const b of canvas.querySelectorAll("[data-ref]"))b.classList.toggle("lit",!!id&&refs.has(b.dataset.ref));
+    for(const row of $("overview").querySelectorAll("[data-ref]"))row.classList.toggle("lit",!!id&&row.dataset.ref===id);
+  }
+  function connect(from,to,pending=false) {
+    const path=document.createElementNS(ns,"path");
+    if(from!==source)path.classList.add("to-project");
+    if(pending)path.classList.add("pending");
+    else path.setAttribute("pathLength","1");
+    if([from,to].some(b=>b.dataset.ref===String(selected.id)))path.classList.add("active");
+    paths.append(path);
+    edges.push({from,to,path});
+  }
+  function align() {
+    if(!host||panel.hidden||!canvas.clientWidth)return;
+    if(size!==perPage()){draw(true);return}
+    // Measure layout, not the current translation of a tier sliding in.
+    // All cards have a positioned ancestor chain ending at #stack.
+    const point=b=>{
+      let x=b.offsetWidth/2,y=0;
+      for(let node=b;node&&node!==canvas;node=node.offsetParent){x+=node.offsetLeft;y+=node.offsetTop}
+      return [Math.round(x),y];
+    };
+    for(const {from,to,path} of edges) {
+      const [x,y]=point(from),[u,bottom]=point(to),v=bottom+to.offsetHeight;
+      const mid=Math.round((y+v)/2)+(from===source?9:0),sign=Math.sign(u-x);
+      const r=Math.max(0,Math.min(12,Math.abs(u-x)/2,y-mid,mid-v));
+      path.setAttribute("d","M"+x+" "+y+" V"+(mid+r)+" Q"+x+" "+mid+" "+(x+r*sign)+" "+mid+
+        " H"+(u-r*sign)+" Q"+u+" "+mid+" "+u+" "+(mid-r)+" V"+v);
+    }
+  }
+  function draw(follow=false) {
+    const groups=serviceGroups(host,filter),all=groups.flatMap(g=>g.items);
+    size=perPage();
+    if(follow){
+      const related=host.projects.find(({project})=>project.id===selected.id)?.via;
+      // Stay on this page when it already supports the selected project.
+      // Otherwise follow it to its first visible service on this machine.
+      const picked=related?all.findIndex(n=>related.includes(n)):all.indexOf(selected);
+      const start=Math.floor(offset/size)*size;
+      if(picked>=0&&(!related||!all.slice(start,start+size).some(n=>related.includes(n))))offset=picked;
+    }
+    offset=Math.floor(Math.min(offset,Math.max(0,all.length-1))/size)*size;
+    visible=all.slice(offset,offset+size);
+    pages.replaceChildren();
+    if(all.length>size) {
+      const turn=delta=>{
+        offset+=size*delta;draw();
+        const choices=pages.querySelectorAll("button");
+        (choices[delta>0?1:0].disabled?choices[delta>0?0:1]:choices[delta>0?1:0]).focus({preventScroll:true});
+      };
+      const prev=button(null,"ChevronLeft",()=>turn(-1)),next=button(null,"ChevronRight",()=>turn(1));
+      prev.disabled=!offset;next.disabled=offset+size>=all.length;
+      prev.setAttribute("aria-label","上一组服务");next.setAttribute("aria-label","下一组服务");
+      pages.append(prev,el("span","",(offset+1)+"–"+(offset+visible.length)+" / "+all.length),next);
+    }
+    const root=button(host.name,host.computer?"Monitor":"Server",()=>choose(host.id));
+    const full=button("完整关系","ArrowUpRight",()=>inspect(selected));
+    full.title="在实体网中查看 "+selected.name;
+    trail.replaceChildren(root,icon("ChevronRight"),full);
+    const total=all.length;
+    const count=all.reduce((sum,n)=>sum+(n.observation?.instances??0),0);
+    const descriptor=filter==="history"?total+" 项历史记录":host.discovery&&all.every(n=>n.observation?.current)
+      ?total+" 项服务，"+count+" 个实例":total+" 项登记";
+    source=node(host,"tag machine base-card",artwork(host),el("span","",el("b","",host.name),el("small","",descriptor)));
+    if(host.home)source.prepend(person());
+    const base=el("div","tier tier-device",label("设备"),source);
+    const columns=el("div","tier tier-services",label("服务"));
+    const top=el("div","tier tier-projects",label("项目"));
+    paths=document.createElementNS(ns,"svg");
+    paths.setAttribute("aria-hidden","true");paths.classList.add("wires");
+    edges=[];
+    const program=new Map(),destinations=[];
+    for(const group of groups) {
+      const items=group.items.filter(n=>visible.includes(n));
+      if(!items.length)continue;
+      const frame=el("div","cluster");
+      frame.style.flexGrow=items.length;
+      if(group.source==="compose") {
+        frame.classList.add("compose");
+        frame.append(el("small","deployment",icon("Boxes"),el("span","",group.group)));
+        const pending=items.filter(n=>host.discovery?.asking.includes(n.id));
+        if(pending.length)destinations.push({pending:true,via:pending});
+      }
+      for(const item of items) {
+        const obs=item.observation;
+        const sub=el("small",obs?.current&&obs.running?"online":"",obs?observationText(obs):type(item)[1]);
+        const card=node(item,"service-card",artwork(item),el("b","",item.name),sub);
+        if(obs?.scope)card.title=obs.scope+" / "+item.name;
+        if(host.discovery?.asking.includes(item.id))card.classList.add("asking");
+        frame.append(card);program.set(item,card);connect(source,card);
+      }
+      columns.append(frame);
+    }
+    if(!visible.length)columns.append(el("p","quiet-tier",filter==="current"?"暂无本次服务登记":"当前筛选没有结果"));
+    for(const {project,via} of host.projects) {
+      const links=via.filter(n=>program.has(n));
+      if(links.length)destinations.push({project,via:links});
+    }
+    const center=entry=>entry.via.reduce((v,n)=>v+visible.indexOf(n),0)/entry.via.length;
+    destinations.sort((a,b)=>center(a)-center(b));
+    const limit=Math.max(2,Math.floor((canvas.clientWidth-56)/134));
+    const overflow=destinations.length>limit;
+    const priority=d=>(d.project?.id===selected.id?4:0)+(d.pending?2:0)+Number(d.via.includes(selected));
+    const shown=overflow?[...destinations].sort((a,b)=>priority(b)-priority(a)).slice(0,limit-1)
+      .sort((a,b)=>center(a)-center(b)):destinations;
+    top.classList.toggle("many",destinations.length>=4);
+    for(const {project,via,pending} of shown) {
+      const block=pending?button("待确认项目","MessageCircle",()=>ask(via[0]),"pending-project"):
+        node(project,"project-card",artwork(project),el("b","",project.name));
+      if(project?.id===focusId)block.classList.add("device-home");
+      top.append(block);
+      for(const item of via)connect(program.get(item),block,pending);
+    }
+    if(overflow)top.append(button("另 "+(destinations.length-shown.length)+" 项","Plus",()=>{
+      const links=destinations.map(({project,via,pending})=>{
+        const title=el("span","",el("b","",pending?"待确认项目":project.name),el("small","",via.map(n=>n.name).join("、")));
+        return button(title,pending?"MessageCircle":"FolderOpen",()=>{close();pending?ask(via[0]):choose(project.id)},"object-link");
+      });
+      dialog("本组服务关联的项目",...links);
+    },"more-projects"));
+    if(!destinations.length)top.append(el("p","quiet-tier","本组尚无项目关联"));
+    const key=$("stack-key");
+    key.replaceChildren(el("span","",filter==="history"?"历史登记，不代表仍在运行":"已登记的关系"));
+    if(shown.some(x=>x.pending))key.append(el("span","pending","待确认的归属"));
+    if(visible.length<total)key.append(el("span","scope-note","仅显示本组关系"));
+    canvas.replaceChildren(paths,top,columns,base);
+    align();
+    focus(null);
+  }
+  function show(device,item,rootId,nextFilter) {
+    const changed=host!==device||filter!==nextFilter;
+    filter=nextFilter;
+    if(changed)offset=0;
+    host=device;selected=item;
+    focusId=rootId;
+    const offPage=item.class.entity==="project"
+      ?!Array.from(canvas.querySelectorAll(".project-card")).some(b=>b.dataset.ref===String(item.id))
+      :!visible?.includes(item)&&item!==host;
+    if(changed||offPage||canvas.querySelector(".more-projects"))draw(true);
+    else {
+      for(const b of canvas.querySelectorAll("[data-ref]"))b.setAttribute("aria-pressed",b.dataset.ref===String(item.id));
+      for(const {from,to,path} of edges)path.classList.toggle("active",[from,to].some(b=>b.dataset.ref===String(item.id)));
+      trail.lastChild.onclick=()=>inspect(item);
+      trail.lastChild.title="在实体网中查看 "+item.name;
+      focus(null);
+      align();
+    }
+  }
+  for(const area of [canvas,$("overview")]) {
+    const sync=e=>focus(e.target.closest("[data-ref]")?.dataset.ref??null);
+    area.addEventListener("pointerover",sync);
+    area.addEventListener("focusin",sync);
+    area.addEventListener("pointerleave",()=>focus(null));
+    area.addEventListener("focusout",()=>focus(null));
+  }
+  new ResizeObserver(align).observe(canvas);
+  function clear(){
+    host=visible=selected=source=paths=edges=null;
+    for(const element of [canvas,pages,trail,$("stack-key")])element.replaceChildren();
+  }
+  return {show,clear,base:()=>source?.querySelector("span")};
+}
+
+// Animate just the same machine between two coordinate systems. Both views
+// stay independently navigable. A quick reversal cancels the previous flight.
+export function passage() {
+  let ghost,reveal,globe;
+  function cancel(){
+    ghost?.remove();ghost=null;
+    reveal?.cancel();reveal=null;
+    if(globe){
+      globe.cancel();
+      globe=null;
+      $("earth").inert=false;
+      $("earth").classList.remove("leaving-earth");
+    }
+  }
+  function begin(anchor) {
+    const box=(ghost??anchor)?.getBoundingClientRect();
+    cancel();
+    return box?.width&&box.bottom>0&&box.top<innerHeight&&!reduced.matches?box:null;
+  }
+  function departEarth() {
+    const earth=$("earth"),view=$("viewport");
+    if(reduced.matches||document.hidden||!view.querySelector("canvas").dataset.ready)return;
+    const {left,top,width,height}=view.getBoundingClientRect();
+    if(!width||!height||top+height<=0||top>=innerHeight)return;
+    // Let the browser fade the existing canvas in place without copying
+    // its pixels, running the map or leaving any live controls over the graph.
+    for(const [key,value] of Object.entries({left,top,width,height}))earth.style.setProperty("--exit-"+key,value+"px");
+    earth.classList.add("leaving-earth");
+    earth.inert=true;
+    const fade=globe=earth.animate([{opacity:1},{opacity:0}],{duration:205,easing:"ease-out"});
+    fade.onfinish=()=>{
+      if(globe!==fade)return;
+      earth.classList.remove("leaving-earth");earth.inert=false;
+      globe=null;
+    };
+  }
+  function arrive(before,anchor,name) {
+    if(!before||!anchor||reduced.matches||document.hidden)return;
+    const now=anchor.getBoundingClientRect();
+    if(!now.width||!now.height||now.top>=innerHeight||now.bottom<=0)return;
+    const pin=ghost=el("span","moving-place",name);
+    pin.setAttribute("aria-hidden","true");
+    document.body.append(pin);
+    const frame=({left,top,width,height},opacity,scale)=>({
+      transform:"translate("+(left+width/2)+"px,"+(top+height/2)+"px) translate(-50%,-50%) scale("+scale+")",opacity
+    });
+    // Give the moving name to the destination once. Showing both at the
+    // same time produces two overlapping labels for the last few frames.
+    const anim=pin.animate([{...frame(before,1,1),easing:"cubic-bezier(.26,.65,.26,1)"},
+      {...frame(now,1,1),offset:.76},frame(now,0,.96)],390);
+    reveal=anchor.animate([{opacity:0},{opacity:1}],{delay:370,duration:105,fill:"backwards"});
+    anim.onfinish=()=>{pin.remove();if(ghost===pin)ghost=null};
+  }
+  return {begin,arrive,cancel,departEarth};
+}

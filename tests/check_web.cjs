@@ -13,7 +13,7 @@ const capture = async (page, view) => {
   if (shots) await page.screenshot({path:resolve(shots, view + ".png"), fullPage:true, animations:"disabled"});
 };
 
-async function testPage(browser, mobile) {
+async function testPage(browser, mobile, origin=site) {
   const context = await browser.newContext({
     ignoreHTTPSErrors:true, viewport:mobile ? {width:375,height:812} : {width:1280,height:890}
   });
@@ -23,7 +23,7 @@ async function testPage(browser, mobile) {
   page.on("dialog", dialog => dialog.accept());
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
-    if (url.origin === site) return route.continue();
+    if (url.origin === origin) return route.continue();
     if (url.origin === "https://example.invalid")
       return route.fulfill({contentType:"text/html",body:'<a href="' + site + '/">open</a>'});
     faults.push("external request");
@@ -69,6 +69,7 @@ async function checkSpaces(page,label) {
   assert.equal(await page.locator("#sites button:visible").count(),4);
   assert.equal(await page.locator("#sites [data-id='21']").count(),0);
   assert.equal(await page.locator("#overview .read-capacity").count(),0);
+  assert.equal(await page.locator(".inspect-services:visible,#intent:visible").count(),0);
   await capture(page,label+"-earth");
   assert.deepEqual(reads,[]);
   assert.deepEqual(prompts,[]);
@@ -124,6 +125,27 @@ async function checkSpaces(page,label) {
   }
   assert.equal(await page.locator("#digital").getAttribute("aria-pressed"),"true");
   await page.locator(".tag.machine").filter({hasText:"香港 B"}).waitFor();
+  await page.locator("#connections").waitFor();
+  assert.deepEqual(await page.locator("#stack .service-card b").allTextContents(),["香港节点服务","观察端"]);
+  assert.equal(await page.locator("#stack .pending-project").count(),0);
+  assert.equal(await page.locator("#stack path").count(),4);
+  assert.equal(await page.locator("#summary #identity .cross:visible").count(),0);
+  await capture(page,label+"-host");
+  if(label==="desktop"){
+    const app=page.locator("#stack .service-card").filter({hasText:"观察端"});
+    await app.hover();
+    assert.equal(await page.locator("#overview .app-link.lit").count(),1);
+    await page.locator("#ask-pi").click();
+    await page.locator("#prompt").fill("对照这台设备的关系");
+    await page.locator("#real").click();
+    await detail("香港 B");
+    await page.locator("#conversation:visible").waitFor();
+    await page.locator("#digital").click();
+    await digital("香港 B");
+    assert.equal(await page.locator("#prompt").inputValue(),"对照这台设备的关系");
+    assert.deepEqual(prompts.map(p=>p.prompt),["查看这台机器\n所选资源：香港 B"]);
+    await page.keyboard.press("Escape");
+  }
   await page.locator("#real").click();
   await detail("香港 B");
   await ready();
@@ -163,15 +185,28 @@ async function checkSpaces(page,label) {
   await page.locator("#overview .object-link").filter({hasText:"东京节点服务"}).first().click();
   await detail("东京节点服务");
   assert.equal(await siteButton(32).getAttribute("aria-pressed"),"true");
+  await page.locator("#enlarge").click();
+  await page.locator('#enlarge[aria-pressed="true"]').waitFor();
   await page.locator("#digital").click();
   await digital("东京节点服务");
+  assert.equal(await page.locator('#stack .service-card[aria-pressed="true"] b').innerText(),"东京节点服务");
+  assert.equal(await page.locator("#stack .base-card b").innerText(),"东京 C");
   await page.goBack();
   await detail("东京节点服务");
+  assert.equal(await page.locator("#enlarge").getAttribute("aria-pressed"),"true");
   await page.goForward();
   await digital("东京节点服务");
   await page.locator("#real").click();
   await ready();
+  await page.locator("#enlarge").click();
+  await page.locator('#enlarge[aria-pressed="false"]').waitFor();
   if(label==="desktop"){
+    // A rapid reversal invalidates the outstanding graph request and
+    // preserves the most recent request instead of reopening the canvas.
+    await page.evaluate(()=>{for(const id of ["digital","real","digital","real"])document.getElementById(id).click()});
+    await detail("东京节点服务");
+    assert.equal(await page.locator("#real").getAttribute("aria-pressed"),"true");
+    assert.equal(await page.locator("#connections:visible").count(),0);
     // Permission may change while this tab is open. An old sample or an
     // old grant must not survive the next preflight.
     await pick(31);
@@ -327,6 +362,158 @@ async function checkGlobe(page, label) {
   console.log("Globe landing, isolated preview and management return passed",label);
 }
 
+// Same UI, isolated kernel and synthetic registry only. No release cookie,
+// service grant or agent prompt is shared with the HTTPS test fixtures.
+async function checkSample(browser){
+  const {spawn}=require("node:child_process"),{once}=require("node:events");
+  const movie=process.env.CP_SERVICE_LAB_FRAMES;
+  let recording,frames;
+  // Only the opt-in screencast pauses for the viewer to read each frame.
+  const hold=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const child=spawn("python3",["-B",resolve(__dirname,"../scripts/service_spaces.py")],
+    {stdio:["ignore","pipe","inherit"],timeout:movie?55000:30000});
+  const ended=once(child,"close");
+  try{
+    const line=await Promise.race([once(child.stdout,"data").then(([s])=>s.toString().trim()),ended.then(()=>"")]);
+    assert(/^http:\/\/127\.0\.0\.1:\d+\/#\w{32}$/.test(line),"missing temporary service page");
+    const page=await testPage(browser,false,new URL(line).origin),writes=[];
+    page.on("request",r=>{
+      const path=new URL(r.url()).pathname;
+      if(!path.startsWith("/api/"))return;
+      assert.equal(path,"/api/cognition");
+      const message=r.postDataJSON();
+      if(message.service)writes.push(message.service);
+    });
+    await page.setViewportSize({width:1200,height:915});
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await page.goto(line);
+    await page.locator("#earth #intent:visible").waitFor();
+    await page.locator("#viewport canvas[data-ready=true]").waitFor();
+    assert.equal(new URL(page.url()).hash,"");
+    assert.match(await page.locator("#overview").innerText(),/4 项服务，5 个实例/);
+    assert.equal(await page.locator(".app-link").count(),4);
+    assert.equal(await page.locator(".app-link.awaiting").count(),2);
+    await capture(page,"sample-earth");
+    await page.locator("#digital").click();
+    await page.locator("#identity #intent:visible").waitFor();
+    assert.equal(await page.locator("#stack path.pending").count(),2);
+    assert.equal(await page.locator("#stack .project-card").count(),1);
+    assert.equal(await page.locator("#stack .service-card").count(),4);
+    await capture(page,"sample-graph");
+    await page.locator(".service-card").filter({hasText:"Redis"}).click();
+    await page.locator("#identity h1").filter({hasText:"Redis"}).waitFor();
+    await page.locator(".pending-project").click();
+    await page.locator("#identity h1").filter({hasText:"web"}).waitFor();
+    await page.reload();
+    await page.locator("#identity h1").filter({hasText:"web"}).waitFor();
+    for(const width of [320,390,768,1024,1440]){
+      await page.setViewportSize({width,height:850});
+      await page.waitForFunction(w=>document.querySelectorAll("#stack .service-card").length===(w<400?2:4),width);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(width===320){
+        await page.locator('[aria-label="下一组服务"]').click();
+        await page.locator(".service-card").filter({hasText:"Redis"}).waitFor();
+        await page.locator('[aria-label="上一组服务"]').click();
+      }
+      if(width===390)await capture(page,"sample-mobile");
+    }
+    await page.locator("#stack .base-card").click();
+    await page.locator("#identity h1").filter({hasText:"东京 C"}).waitFor();
+    assert.deepEqual(writes,[]);
+    if(movie){
+      const size={width:1440,height:924};
+      await page.setViewportSize(size);
+      await page.locator("#real").click();
+      await page.locator("#sites button[aria-pressed=true]").filter({hasText:"东京 C"}).waitFor();
+      await page.emulateMedia({reducedMotion:"no-preference"});
+      fs.mkdirSync(movie);
+      frames=[];
+      recording=(async()=>{
+        while(frames){
+          const start=performance.now();
+          const file="img-"+String(frames.length).padStart(4,"0")+".jpg";
+          const data=await page.screenshot({type:"jpeg",quality:97});
+          if(!frames)break;
+          frames.push({file,ms:(performance.now()+start)/2});
+          fs.writeFileSync(resolve(movie,file),data);
+        }
+      })().catch(error=>faults.push(error.name));
+      await hold(1600);
+      await page.locator("#overview .cross").hover();
+      await hold(520);
+      await page.locator("#overview .cross").click();
+      await page.locator("#stack .service-card").first().waitFor();
+      await hold(1400);
+      for(const title of ["web","worker"]){
+        await page.locator(".app-link").filter({hasText:title}).hover();
+        await page.locator(".service-card.lit").filter({hasText:title}).waitFor();
+        await hold(860);
+      }
+      await page.locator("#intent .choose-project").filter({hasText:"客户相册"}).hover();
+      await hold(720);
+    }
+    await page.locator("#intent .choose-project").filter({hasText:"客户相册"}).click();
+    await page.locator(".project-card").filter({hasText:"客户相册"}).waitFor();
+    assert.equal(writes.length,1);
+    assert.equal(writes[0].op,"assign");
+    assert.equal(writes[0].services.length,2);
+    assert.equal(await page.locator("#stack path.pending").count(),0);
+    if(movie){
+      await hold(1100);
+      await page.locator("#stack .project-card").filter({hasText:"客户相册"}).hover();
+      await hold(1100);
+      await page.locator("#overview .to-earth").hover();
+      await hold(510);
+      await page.locator("#overview .to-earth").click();
+      await page.locator("#earth #sites button[aria-pressed=true]").filter({hasText:"东京 C"}).waitFor();
+      await page.locator("#space-status").waitFor({state:"hidden"});
+      await hold(1350);
+      fs.writeFileSync(resolve(movie,"timing.json"),JSON.stringify(frames));
+      frames=null;
+      await recording;
+      await page.emulateMedia({reducedMotion:"reduce"});
+      await page.setViewportSize({width:1440,height:850});
+      await page.locator("#digital").click();
+      await page.locator("#identity h1").filter({hasText:"东京 C"}).waitFor();
+    }
+    await page.locator(".inspect-services").click();
+    await page.locator("#space-status").filter({hasText:"自检完成"}).waitFor();
+    assert.deepEqual(writes.map(w=>w.op),["assign","inspect"]);
+    assert.equal(await page.locator(".app-link").filter({hasText:"客户相册"}).count(),2);
+    assert.equal(await page.locator("#intent:visible").count(),0);
+    await page.locator("#space-status").waitFor({state:"hidden"});
+    await capture(page,"sample-bound");
+    // A narrow screen only shows two services. Following a project brings
+    // its service back into view, even from an overflow group.
+    await page.setViewportSize({width:390,height:850});
+    await page.locator('[aria-label="下一组服务"]').click();
+    await page.locator("#stack .service-card").filter({hasText:"Redis"}).waitFor();
+    await page.locator('#directory .asset').filter({hasText:"客户相册"}).click();
+    await page.locator('#stack .project-card[aria-pressed="true"]').filter({hasText:"客户相册"}).waitFor();
+    await page.locator("#stack .service-card").filter({hasText:"web"}).click();
+    await page.locator("#identity .ownership button").click();
+    for(const option of ["工作室官网","ClusterPilot"])
+      await page.locator("#modal .project-choice label").filter({hasText:option}).click();
+    await page.locator("#modal .confirm-uses").click();
+    await page.locator("#stack .more-projects").click();
+    const hidden=await page.locator("#modal .object-link b").allTextContents();
+    assert.equal(hidden.length,3);
+    const target=hidden.find(name=>name!=="客户相册"&&name!=="ClusterPilot");
+    assert.equal(target,"工作室官网");
+    await page.locator("#modal .object-link").filter({hasText:target}).click();
+    await page.locator('#stack .project-card[aria-pressed="true"]').filter({hasText:target}).waitFor();
+    assert.deepEqual(writes.map(w=>w.op),["assign","inspect","assign"]);
+    assert.equal(writes[2].services.length,1);
+    assert.equal(writes[2].projects.length,3);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.context().close();
+    console.log("Isolated shared selection, responsive services, explicit confirmation and refresh passed");
+  }finally{
+    frames=null;
+    child.kill("SIGINT");await ended;
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({channel:"chrome"});
   try {
@@ -438,6 +625,7 @@ async function main() {
     await owner.click("#keys .action");
     await owner.locator("#passkey").waitFor();
     assert.equal(await post(owner, "/api/inventory"), 401);
+    if(process.env.CP_SERVICE_LAB_BROWSER==="1")await checkSample(browser);
     assert.deepEqual(faults, []);
     console.log("Passkey sign-in, explicit logout and passkey removal passed");
   } finally {
@@ -445,6 +633,6 @@ async function main() {
   }
 }
 main().catch(error => {
-  console.error(String(error).replace(/#connect=[^\s]+/g,"#connect=[redacted]"));
+  console.error(String(error).replace(/#connect=[^\s]+/g,"#connect=[redacted]").replace(/#[a-f0-9]{32}/g,"#[redacted]"));
   process.exitCode=1;
 });
