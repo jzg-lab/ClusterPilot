@@ -577,6 +577,47 @@ async function checkSchedule(owner,phone){
   console.log("Schedule settings passed across management, desktop and 320px phone, including concurrent saves");
 }
 
+async function checkFleet(owner,phone){
+  await owner.goto(site+"/?device=B");
+  const check=page=>page.locator("#overview .live-check");
+  await check(owner).filter({hasText:"每天一次"}).waitFor();
+  await owner.locator("#overview .filter-services").getByText("容器 2",{exact:true}).click();
+  assert.equal(await owner.locator("#overview .program-list .app-link").count(),2);
+  await capture(owner,"inventory-b");
+  await owner.locator("#overview .failed-filter").click();
+  await owner.locator("#overview .program-list").getByText("old-job",{exact:true}).waitFor();
+  await owner.locator("#overview .filter-services").getByText("容器 2",{exact:true}).click();
+  await owner.locator("#intent").getByText("选择或新建项目").click();
+  await owner.getByLabel("新项目名称").fill("共享相册");
+  await owner.getByRole("button",{name:"创建项目并关联"}).click();
+  await owner.locator("#overview .assignment").getByText("共享相册").waitFor();
+  await owner.locator('#directory [data-id="32"]').click();
+  await owner.locator("#overview h1").getByText("东京 C").waitFor();
+  await owner.locator("#intent").getByText("共享相册").click();
+  await owner.locator("#overview .assignment").getByText("共享相册").waitFor();
+  await owner.locator("#overview .cross").click();
+  await owner.locator("#connections:visible").waitFor();
+  await capture(owner,"inventory-service-stack");
+  await phone.goto(site+"/?device=C&settings=services");
+  await phone.locator(".service-plan").waitFor();
+  assert.equal(await phone.locator('select[name="frequency"] option[value="720"]').count(),0);
+  await phone.locator('select[name="frequency"]').selectOption("0");
+  await phone.locator(".service-plan button.primary").click();
+  await check(phone).filter({hasText:"仅手动"}).waitFor();
+  await capture(phone,"inventory-c-phone");
+  await phone.goto(site+"/?device=D");
+  await check(phone).filter({hasText:"一次性清单"}).waitFor();
+  assert.equal(await phone.locator(".check-settings,.inspect-live").count(),0);
+  await phone.locator("#overview .assignment").getByText("新发现").first().waitFor();
+  await capture(phone,"inventory-d-phone");
+  await owner.goto(site+"/?device=A");
+  await check(owner).filter({hasText:"每天一次"}).waitFor();
+  await owner.locator('#directory [data-id="32"]').click();
+  await check(owner).filter({hasText:"仅手动"}).waitFor();
+  await owner.locator("#overview .assignment").getByText("共享相册").waitFor();
+  console.log("Four devices, failed units, dated snapshot, shared projects and independent schedules passed");
+}
+
 async function main() {
   const browser = await chromium.launch({channel:"chrome"});
   try {
@@ -654,6 +695,7 @@ async function main() {
     await capture(owner, "access");
     assert.equal(await owner.locator("#browsers li").count(), 2);
     assert.equal(await post(owner, "/fixture-restart"), 204);
+    if(process.env.CP_FLEET_BROWSER==="1")await checkFleet(owner,second);
     if(process.env.CP_INVENTORY_BROWSER==="1"){
       await checkSchedule(owner,second);
       await owner.getByRole("button",{name:"立即自检"}).click();

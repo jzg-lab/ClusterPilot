@@ -90,7 +90,9 @@ func (g *gateway) serveCognition(w http.ResponseWriter, r *http.Request, login s
 	}
 	compact.WriteByte('\n')
 	var data []byte
-	if s := g.services; s != nil && s.active() {
+	if g.fleet != nil {
+		data = g.fleet.owner(g, compact.Bytes(), login)
+	} else if s := g.services; s != nil && s.active() {
 		data = s.owner(g, compact.Bytes(), login)
 		if !s.active() {
 			data = nil

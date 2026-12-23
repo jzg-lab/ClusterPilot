@@ -31,6 +31,7 @@ body[data-space=host] #summary{grid-row:1/-1}
 .program-status{font-size:11px;color:#966231}
 .filter-services{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .filter-services button{min-height:31px;padding:4px 8px;color:var(--muted);font-size:11.5px;border-radius:8px;white-space:nowrap}
+.filter-services .failed-filter{color:#a63f26;background:#fff3ed}
 .filter-services button[aria-pressed=true]{color:var(--accent);background:var(--wash);font-weight:620}
 .programs-on-host{display:flow-root}
 .app-link.awaiting{background:#fff5e7}

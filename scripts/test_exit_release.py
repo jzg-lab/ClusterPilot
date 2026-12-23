@@ -65,10 +65,13 @@ class GatewayProtectionTest(unittest.TestCase):
             ("20261223-r18-spaces2", "web18-spaces2", ["12m"]),
             ("20261223-r19-spaces3", "web19-spaces3", ["35m", "12m"]),
             ("20261223-r20-services", "web20-services", ["12m"]),
+            ("20261223-r21-inventory", "web21-inventory", ["12m"]),
         ]:
             g = self.load(folder)
             self.assertEqual(g.TIMER, "clusterpilot-protect-" + version)
             previous = "20261223-web19-spaces3" if version == "web20-services" else "20261222-web16-mist"
+            if version=="web21-inventory":
+                previous = "20261223-web20-services"
             self.assertEqual(g.PREVIOUS.name, previous)
             self.assertEqual(g.WEB.name, "20261223-" + version)
             self.assertEqual(g.GRAPH.name, "cognition-20261223-v4")

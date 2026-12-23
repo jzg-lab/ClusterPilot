@@ -1,0 +1,28 @@
+[Unit]
+Description=Read approved local @NAME@ fields once
+
+[Service]
+Type=exec
+@IDENTITY@
+LoadCredential=scope:@BASE@/private/scope.json
+ExecStart=/usr/bin/python3 -IB @BASE@/service_summary.py @ACTION@
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=7s
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+MemoryMax=96M
+TasksMax=32
+@HIDE@

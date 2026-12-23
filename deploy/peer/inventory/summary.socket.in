@@ -1,0 +1,12 @@
+[Unit]
+Description=Local ClusterPilot @NAME@ summary
+StopWhenUnneeded=yes
+PartOf=clusterpilot-inventory.service
+
+[Socket]
+ListenStream=/run/clusterpilot-@NAME@.sock
+SocketGroup=@GROUP@
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes

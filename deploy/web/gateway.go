@@ -19,6 +19,7 @@ var loginFiles embed.FS
 type gateway struct {
 	cognition       cognitionReader
 	services        *serviceInventory
+	fleet           *serviceFleet
 	roster          *rosterControl
 	network         *network
 	sessions        *sessions
@@ -100,6 +101,10 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	login := readCookie(r, sessionName)
 	path := r.URL.Path
+	if strings.HasPrefix(path, "/inventory/v1/") {
+		g.serveCollector(w, r)
+		return
+	}
 	if strings.HasPrefix(path, "/links/") {
 		g.exchangeLinks(w, r)
 		return
@@ -219,6 +224,19 @@ func (g *gateway) forward(w http.ResponseWriter, r *http.Request) {
 		var inventory map[string]json.RawMessage
 		if json.Unmarshal(data, &inventory) == nil && inventory != nil {
 			inventory["service_check"], _ = json.Marshal(s.node)
+			data, _ = json.Marshal(inventory)
+		}
+	}
+	if g.fleet != nil && r.URL.Path == "/api/inventory" && res.StatusCode == 200 {
+		var inventory map[string]json.RawMessage
+		if json.Unmarshal(data, &inventory) == nil && inventory != nil {
+			var nodes []string
+			for _, s := range g.fleet.members {
+				if s.active() {
+					nodes = append(nodes, s.node)
+				}
+			}
+			inventory["service_checks"], _ = json.Marshal(nodes)
 			data, _ = json.Marshal(inventory)
 		}
 	}

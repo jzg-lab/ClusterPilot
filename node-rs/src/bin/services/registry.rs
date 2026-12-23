@@ -55,6 +55,12 @@ pub struct Snapshot {
     #[serde(skip)]
     pub projects: BTreeMap<Id, String>,
     device: Id,
+    // Per-source allocation ranges are assigned during enrollment. IDs in
+    // the release projection (including u32::MAX) stay outside these ranges.
+    #[serde(skip)]
+    first: Id,
+    #[serde(skip)]
+    project_index: Id,
     pub observed: i64,
     pub request: Option<String>,
     // The graph request stays stable when the latest check only confirmed
@@ -182,7 +188,21 @@ impl Snapshot {
         } else {
             "隔离 Linux".into()
         };
+        let first = fields
+            .get("服务起点")
+            .map(parse::<Id>)
+            .transpose()?
+            .unwrap_or(FIRST);
+        let shared = fields.contains_key("服务起点");
+        let project_index = if shared { 1 } else { device };
         let projects = if live {
+            let shared_fields;
+            let fields = if shared {
+                shared_fields = details(k, project_index)?;
+                &shared_fields
+            } else {
+                &fields
+            };
             match fields.get("自检项目") {
                 Some(value) => parse(value)?,
                 None => BTreeMap::from([(1, "ClusterPilot".to_owned())]),
@@ -198,6 +218,8 @@ impl Snapshot {
             fixture,
             live,
             label,
+            first,
+            project_index,
             added: vec![],
             known: if let Some(v) = fields.get("自检映射") {
                 parse::<Vec<((String, String), (Id, String))>>(v)?
@@ -239,10 +261,12 @@ impl Snapshot {
                 .as_ref()
                 .map_or(last == request, |ids| ids.contains(&id))
                 && (live || state.fixture || now() < observed + TTL);
-            let editable = reading.identity.is_some() && id >= FIRST;
+            let allocated = (first..first + LIMIT as Id * 10).contains(&id);
+            let editable = reading.identity.is_some() && allocated;
             let (projects, receipt, skipped, answered): (Vec<Id>, Option<String>, bool, i64) =
                 match values.get(CHOICE) {
                     Some(v) => parse(v)?,
+                    None if shared && !allocated => (vec![1], None, false, 0),
                     None => (vec![], None, false, 0),
                 };
             state.items.push(Item {
@@ -277,6 +301,9 @@ impl Snapshot {
             state.asking = first.into_iter().take(6).collect()
         }
         Ok(state)
+    }
+    pub fn shared(&self) -> bool {
+        self.live && self.project_index != self.device
     }
     pub fn complete(&self) -> bool {
         !self.coverage.is_empty() && self.coverage.iter().all(|c| c.ok)
@@ -356,7 +383,7 @@ impl Snapshot {
                 layer: "projects".into(),
             }));
             edits.push(Edit::Put(attribute(
-                self.device,
+                self.project_index,
                 "自检项目",
                 json!(projects),
             )));
@@ -429,6 +456,7 @@ impl Snapshot {
         c: &Context<'_>,
         profile: &str,
         report: Report,
+        initial_archive: bool,
     ) -> Outcome<(String, Vec<Edit>)> {
         let Report {
             profile: origin,
@@ -439,7 +467,15 @@ impl Snapshot {
         if origin != profile
             || items.len() > 512
             || observed > c.now
-            || observed < c.now - if self.live { 75 } else { 30 }
+            || observed
+                < c.now
+                    - if initial_archive {
+                        86400
+                    } else if self.live {
+                        75
+                    } else {
+                        30
+                    }
             || observed <= self.observed
             || (!self.live && coverage.len() != 2)
         {
@@ -471,8 +507,9 @@ impl Snapshot {
         let mut next = index
             .values()
             .copied()
+            .filter(|id| (self.first..self.first + LIMIT as Id * 10).contains(id))
             .max()
-            .map_or(FIRST, |id| (id + 10).max(FIRST));
+            .map_or(self.first, |id| id + 10);
         let mut assets = vec![];
         let mut links = vec![];
         let mut evidence = vec![];

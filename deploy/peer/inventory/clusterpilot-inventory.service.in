@@ -1,0 +1,32 @@
+[Unit]
+Description=ClusterPilot authorized service checks
+After=network-online.target @SOCKETS@
+Requires=@SOCKETS@
+Wants=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+User=cp-inventory
+SupplementaryGroups=cp-inventory21
+LoadCredential=enrollment:@BASE@/private/agent.json
+ExecStart=@BASE@/clusterpilot-inventory
+Restart=on-failure
+RestartSec=15s
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=yes
+MemoryMax=64M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

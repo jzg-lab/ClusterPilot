@@ -5,6 +5,8 @@ Only the selected rows and coverage leave this process.
 """
 import hashlib
 import json
+import os
+import socket
 from pathlib import Path
 import re
 import subprocess
@@ -36,7 +38,7 @@ def units(registered):
     for row in rows:
         name = row["unit"]
         # Each socket activation has a new transient instance name.
-        if row["load"] != "loaded" or name.startswith("clusterpilot-services@"):
+        if row["load"] != "loaded" or name.startswith(("clusterpilot-services@", "clusterpilot-containers@")):
             continue
         if not UNIT.fullmatch(name) or len(name) > 96 or name in seen:
             raise ValueError("unsupported service identity")
@@ -119,7 +121,17 @@ def collect(grant, live=False):
     readers = {"compose": lambda: compose(grant.get("registered", {}), live),
                "systemd": lambda: (live_units if live else units)(grant.get("registered_units", {})),
                "docker": lambda: compose({}, True, True)}
+    groups = None
     for key in sources:
+        if grant.get("container_socket") and live and key in {"compose","docker"}:
+            # Only after collecting the independent system source. A slow
+            # Docker daemon must not invalidate the machine's systemd list.
+            if groups is None:
+                try:
+                    groups = container_summary()
+                except (OSError, ValueError, TypeError):
+                    groups = {}
+            readers[key] = lambda: groups[key]
         get = readers[key]
         try:
             rows = list(get())
@@ -135,11 +147,41 @@ def collect(grant, live=False):
     return dict(profile=grant["source"], observed=observed, items=items, coverage=coverage)
 
 
-def serve_once():
+def container_summary():
+    with socket.socket(socket.AF_UNIX) as caller:
+        caller.settimeout(4.5)
+        caller.connect("/run/clusterpilot-containers.sock")
+        with caller.makefile("rb") as stream:
+            raw = stream.read(262145)
+    if len(raw) > 262144:
+        raise ValueError("oversized container list")
+    result = json.loads(raw)
+    if not isinstance(result, dict):
+        raise ValueError("invalid container list")
+    return result
+
+
+def serve_once(containers=False):
     global _deadline
-    _deadline = time.monotonic() + 5.5
-    grant = json.loads(Path("/etc/clusterpilot/service-inventory.json").read_text())
-    data = json.dumps(collect(dict(grant, source=grant["profile"]), live=True)).encode()
+    _deadline = time.monotonic() + (4 if containers else 5.5)
+    folder = os.environ.get("CREDENTIALS_DIRECTORY")
+    path = Path(folder) / "scope" if folder else Path("/etc/clusterpilot/service-inventory.json")
+    grant = json.loads(path.read_text())
+    if not int(time.time()) < grant["until"] <= int(time.time()) + 7 * 86400:
+        raise ValueError("expired or invalid grant")
+    if containers:
+        if not folder or not grant.get("container_socket"):
+            raise ValueError("container lists disabled")
+        # No input is read from the socket. Only the two approved fixed
+        # docker list formats run here. Never forward a raw container ID.
+        filtered = {key: value for key, value in grant.items() if key != "container_socket"}
+        filtered["sources"] = [s for s in grant["sources"] if s in {"compose", "docker"}]
+        report = collect(dict(filtered, source=grant["profile"]), live=True)
+        result = {c["source"]: [r for r in report["items"] if r["source"] == c["source"]]
+                  for c in report["coverage"] if c["ok"]}
+        data = json.dumps(result).encode()
+    else:
+        data = json.dumps(collect(dict(grant, source=grant["profile"]), live=True)).encode()
     if len(data) > 262144 or int(time.time()) >= grant["until"]:
         raise ValueError("expired or oversized summary")
     sys.stdout.buffer.write(data)
@@ -147,6 +189,8 @@ def serve_once():
 
 if __name__ == "__main__" and sys.argv[1:] == ["--collect"] and "GRANT" not in globals():
     serve_once()
+elif __name__ == "__main__" and sys.argv[1:] == ["--containers"] and "GRANT" not in globals():
+    serve_once(containers=True)
 elif __name__ == "__main__":
     grant = globals().get("GRANT") or json.load(sys.stdin)
     print(json.dumps(collect(grant)))

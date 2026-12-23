@@ -177,9 +177,14 @@ impl Workspace {
         }
     }
     fn call(&mut self, input: Value) -> Outcome<Value> {
-        self.run(input, None)
+        self.run(input, None, false)
     }
-    fn run(&mut self, input: Value, receipt: Option<String>) -> Outcome<Value> {
+    fn run(
+        &mut self,
+        input: Value,
+        receipt: Option<String>,
+        initial_archive: bool,
+    ) -> Outcome<Value> {
         let at = self.live()?;
         if input == "workspace" {
             let scan = self.snapshot()?;
@@ -242,8 +247,8 @@ impl Workspace {
                     self.kernel.trace_tool(&c,"service_summary",json!({"device":self.device,
                        "source":self.profile,"request":task,"observed":observed,"changed":false,"anchor":state.request}))?;
                     self.checks.as_ref().ok_or(Fault::Denied)?.execute(
-                        "INSERT OR REPLACE INTO service_check(slot,anchor,observed,request) VALUES (1,?1,?2,?3)",
-                        rusqlite::params![state.request,observed,task])?;
+                        "INSERT OR REPLACE INTO service_check(slot,anchor,observed,request) VALUES (?4,?1,?2,?3)",
+                        rusqlite::params![state.request,observed,task, if state.shared() {self.device} else {1}])?;
                     self.cached = None;
                     Ok(())
                 })();
@@ -267,9 +272,9 @@ impl Workspace {
             }
             let result = if is_read {
                 let report = serde_json::from_value::<Report>(input["report"].clone());
-                report
-                    .map_err(Fault::from)
-                    .and_then(|report| state.ingest(&mut self.kernel, &c, &self.profile, report))
+                report.map_err(Fault::from).and_then(|report| {
+                    state.ingest(&mut self.kernel, &c, &self.profile, report, initial_archive)
+                })
             } else {
                 state.answer(&mut self.kernel, &c, &a)
             };

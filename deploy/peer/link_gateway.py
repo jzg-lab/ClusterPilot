@@ -89,15 +89,19 @@ SPACE_BUILDS = {
     "20261223-r18-spaces2": "20261223-web18-spaces2",
     "20261223-r19-spaces3": "20261223-web19-spaces3",
     "20261223-r20-services": "20261223-web20-services",
+    "20261223-r21-inventory": "20261223-web21-inventory",
 }
 HERE = Path(__file__).resolve().parent
 SPACES = HERE.parent == RELEASES and HERE.name in SPACE_BUILDS
 SPACES2 = HERE == RELEASES / "20261223-r18-spaces2"
 REPORT_WAIT = HERE == RELEASES / "20261223-r19-spaces3"
 SERVICES = HERE == RELEASES / "20261223-r20-services"
+INVENTORY = HERE == RELEASES / "20261223-r21-inventory"
 if SPACES:
     UPGRADE = GLOBE = COGNITION = True
     PREVIOUS = RELEASES / ("20261223-web19-spaces3" if SERVICES else "20261222-web16-mist")
+    if INVENTORY:
+        PREVIOUS = RELEASES / "20261223-web20-services"
     STAGE = HERE
     WEB = RELEASES / SPACE_BUILDS[HERE.name]
     TIMER = "clusterpilot-protect-" + WEB.name.split("-", 1)[1]
@@ -280,6 +284,8 @@ def prepare():
             prior_tool = "20261222-r15-apricot"
         if SPACES:
             prior_tool = "20261223-r19-spaces3" if SERVICES else "20261222-r16-mist"
+        if INVENTORY:
+            prior_tool = "20261223-r20-services"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)
@@ -288,7 +294,11 @@ def prepare():
         expected = {"index.html", "style.css", "static", "static/app.js", "static/scene.js"}
         if COGNITION:
             expected.update({"cognition.html", "static/cognition.css", "static/cognition.js"})
-            if SERVICES:
+            if INVENTORY:
+                run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=PREVIOUS)
+                run("cmp", STAGE / "project.json", GRAPH / "project.json")
+                check(not os.path.lexists(POLICY.parent / "inventory-21"), "review private inventory")
+            elif SERVICES:
                 # Rebuild the read-only kernel. Retain the existing gateway,
                 # v4 snapshot, management page and all device permissions.
                 run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=PREVIOUS)
@@ -347,7 +357,15 @@ def prepare():
     if COGNITION:
         shutil.copy(STAGE / "clusterpilot-cognition", WEB)
         files.append("clusterpilot-cognition")
-    if COGNITION and not (ORBIT or SPACES2 or REPORT_WAIT or SERVICES):
+    if INVENTORY:
+        shutil.copy(STAGE / "clusterpilot-services", WEB)
+        files.extend(["clusterpilot-services", "enrollment.json"])
+        # The private administrative input is never in a release, shell
+        # argument, browser API or log. Only non-secret verifiers reach WEB.
+        sys.path.insert(0, str(STAGE))
+        from inventory_release import seed
+        seed(STAGE, WEB, GRAPH, POLICY, sys.stdin.buffer)
+    if COGNITION and not (ORBIT or SPACES2 or REPORT_WAIT or SERVICES or INVENTORY):
         identity = POLICY.stat()
         check(identity.st_uid != 0 and identity.st_uid == identity.st_gid, "unexpected web identity")
         GRAPH.mkdir(mode=0o700)
@@ -445,6 +463,13 @@ def main(action):
               and path.stat().st_nlink == 1 and path.stat().st_uid == GRAPH.stat().st_uid == POLICY.stat().st_uid
               and not (GRAPH.stat().st_mode | path.stat().st_mode) & 0o077, "unexpected projection")
         run("cmp", STAGE / "project.json", path)
+    if INVENTORY:
+        run("cmp", STAGE / "clusterpilot-services", WEB / "clusterpilot-services")
+        folder = POLICY.parent / "inventory-21"
+        db = folder / "services.sqlite"
+        check(folder.is_dir() and not folder.is_symlink() and db.is_file() and not db.is_symlink()
+              and db.stat().st_nlink == 1 and folder.stat().st_uid == db.stat().st_uid == POLICY.stat().st_uid
+              and not (folder.stat().st_mode | db.stat().st_mode) & 0o077, "private inventory")
     if action == "activate":
         protect()
         try:

@@ -30,9 +30,17 @@ export function serviceDiscovery({fail,refresh,choose}) {
   }
   function bind(data,version) {
     clear();
-    const source=data.serviceInventory??data.discovery;
+    catalog=data;at=version;
+    if(!data.inventories)activate(null);
+  }
+  function activate(device) {
+    if(!catalog)return;
+    const source=catalog.inventories?device?.discovery:catalog.serviceInventory??catalog.discovery;
+    if(scan===source)return;
+    clearTimeout(poll);
+    hide();scan=active=seenDevice=null;deferred=false;
     if(!source||(!source.live&&!document.body.hasAttribute("data-service-lab")))return;
-    catalog=data;at=version;scan=source;
+    scan=source;
     if(!scan.live)document.body.dataset.discovery=scan.fixture?"sample":"linux";
     else if(scan.schedule) {
       lastSync=Date.now();expectCheck();
@@ -51,7 +59,7 @@ export function serviceDiscovery({fail,refresh,choose}) {
     clearTimeout(poll);
     const s=scan?.schedule;
     if(!s)return;
-    const due=s.last?.outcome==="started"?Date.now()+4000:s.next?s.next*1000+10000:0;
+    const due=Math.min(s.until*1000+500,s.last?.outcome==="started"?Date.now()+4000:s.next?s.next*1000+10000:Infinity);
     if(due)poll=setTimeout(syncSchedule,Math.max(4000,due-Date.now()));
   }
   function editing(){
@@ -72,7 +80,8 @@ export function serviceDiscovery({fail,refresh,choose}) {
     if(editing()){postpone();return}
     checking=true;deferred=false;
     try{
-      const next=await owner("services/schedule");
+      if(Date.now()>=batch.schedule.until*1000){await refresh();return}
+      const next=await owner("services/schedule",batch.node?{node:batch.node}:{});
       if(scan!==batch)return;
       if(editing()){postpone();return}
       lastSync=Date.now();
@@ -95,7 +104,7 @@ export function serviceDiscovery({fail,refresh,choose}) {
     if(!sample?.schedule||sample!==scan||busy)return;
     busy=true;
     try{
-      const current=await owner("services/schedule");
+      const current=await owner("services/schedule",sample.node?{node:sample.node}:{});
       if(scan!==sample||$("modal").open)return;
       if(current.node!==sample.schedule.node){message("设备授权已变化，请重新同步。");return}
       scheduleDialog(current,catalog.objects.get(sample.device).name,async text=>{
@@ -140,6 +149,9 @@ export function serviceDiscovery({fail,refresh,choose}) {
     bubble.hidden=false;
   }
   function controls(sample){
+    if(!sample.schedule)return el("section","live-check",
+      el("div","check-heading",el("b","",sample.until?"服务自检已到期":"一次性清单")),
+      el("p","fine",checkDate(sample.observed)+" 采集 · 北京时间。仅保留当时的记录。"));
     const action=button("立即自检","RefreshCw",async()=>{
       action.disabled=true;action.lastChild.textContent="核对中…";
       try{await write("inspect")}finally{action.disabled=false;action.lastChild.textContent="立即自检"}
@@ -191,7 +203,7 @@ export function serviceDiscovery({fail,refresh,choose}) {
     const description=el("details","range-detail",el("summary","",times,el("span","","自检范围",icon("ChevronDown"))));
     for(const scope of sample.coverage)description.append(el("p","fine",sources[scope.source]+" · "+(scope.ok?scope.count+" 项":"未取得本次记录")));
     description.append(el("p","fine","仅含已授权的服务摘要。不含个人服务、定时任务或执行命令。"),
-      el("p","fine",sample.live?"立即自检会现场读取一次。清单中的状态仅代表采集时刻，时间均为北京时间。":sample.fixture?"隔离样本，未连接真实设备。":"本次仅连接一台隔离 Linux。"));
+      el("p","fine",sample.live?(sample.schedule?"立即自检会现场读取一次。":"")+"清单中的状态仅代表采集时刻，时间均为北京时间。":sample.fixture?"隔离样本，未连接真实设备。":"本次仅连接一台隔离 Linux。"));
     if(sample.request)description.append(el("code","",sample.last_request??sample.request));
     return description;
   }
@@ -255,5 +267,5 @@ export function serviceDiscovery({fail,refresh,choose}) {
     const {x,width}=bubble.getBoundingClientRect();
     return {x,width,list:$("overview").querySelector(".programs-on-host")?.getBoundingClientRect()};
   }
-  return {bind,view,clear,hide,edit,receipt,ask,position,controls};
+  return {bind,activate,view,clear,hide,edit,receipt,ask,position,controls};
 }

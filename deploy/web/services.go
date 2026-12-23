@@ -13,25 +13,32 @@ import (
 	"time"
 )
 
-// One owner-selected device per durable workspace. Neither browser requests
-// nor graph facts choose a backend, device, path or collector report.
+// An owner-selected grant. Only enrollment determines transport, collector
+// and sources. The shared schedule is also used by single-device trials.
+type scheduleState struct {
+	state   sync.Mutex
+	path    string
+	book    scheduleBook
+	members []*serviceInventory
+}
 type serviceInventory struct {
 	node       string
 	until      int64
 	auto       bool
 	reader     cognitionReader
 	collecting sync.Mutex
-	state      sync.Mutex
-	path, key  string
-	book       scheduleBook
-	wake       chan struct{}
-	events     bool
+	*scheduleState
+	key    string
+	fleet  *serviceFleet
+	peer   *servicePeer
+	wake   chan struct{}
+	events bool
 }
 
 func (g *gateway) enableServices() error {
 	node := os.Getenv("CP_SERVICE_NODE")
 	if node == "" {
-		return nil
+		return g.enableFleet("/opt/clusterpilot-web", "/var/lib/clusterpilot-web/inventory-21")
 	}
 	profile := os.Getenv("CP_SERVICE_PROFILE")
 	until, err := strconv.ParseInt(os.Getenv("CP_SERVICE_UNTIL"), 10, 64)
@@ -69,7 +76,11 @@ func (s *serviceInventory) exchange(kind string, body json.RawMessage) []byte {
 	if err != nil || !s.active() {
 		return nil
 	}
-	return s.reader.read(append(line, '\n'))
+	reader := &s.reader
+	if s.fleet != nil {
+		reader = &s.fleet.reader
+	}
+	return reader.read(append(line, '\n'))
 }
 
 func (s *serviceInventory) owner(g *gateway, body []byte, login string) []byte {
@@ -126,6 +137,24 @@ func (s *serviceInventory) readSummary(g *gateway, login, reason string) (out []
 	}
 	if !allowed() {
 		return unavailable
+	}
+	if s.peer != nil {
+		receipt := s.peer.fetch(s.until, allowed)
+		if receipt == nil || !allowed() {
+			return unavailable
+		}
+		reply := s.exchange("receipt", receipt)
+		if reply == nil || !s.active() {
+			return unavailable
+		}
+		var res struct {
+			Task  string
+			Error string
+		}
+		if json.Unmarshal(reply, &res) != nil || res.Error != "" || !eventID.MatchString(res.Task) {
+			return unavailable
+		}
+		return reply
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

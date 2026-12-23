@@ -1,0 +1,6 @@
+[
+  {"node":"A","profile":"ownerA","sources":["systemd"],"units":{"clusterpilot-web.service":4294967294}},
+  {"node":"B","profile":"ownerB","sources":["systemd","compose","docker"],"units":{"clusterpilot-node.service":41,"clusterpilot-peer.service":44}},
+  {"node":"C","profile":"ownerC","sources":["systemd","compose","docker"],"units":{"clusterpilot-member-node.service":42}},
+  {"node":"D","profile":"ownerD","sources":["systemd","compose","docker"],"units":{"clusterpilot-relay.service":43}}
+]

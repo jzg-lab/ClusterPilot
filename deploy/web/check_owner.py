@@ -69,18 +69,35 @@ def check_cognition(request):
     sample = rpc("workspace")
     check(sample.get("published") and sample["focus"] == 1 and not sample["demo"], "wrong workspace")
     at = sample["at"]
+    fleet = sample.get("inventories")
+    if fleet is not None:
+        check({(s["node"], s["device"]) for s in fleet} ==
+              {("A", 4294967295), ("B", 31), ("C", 32), ("D", 33)} and len(fleet) == 4, "wrong inventory")
+        check(all(s["live"] and s["request"] and s["observed"] and s["coverage"] for s in fleet),
+              "missing inventory")
+        check(all(not s.get("schedule") for s in fleet if s["node"]=="D"), "unexpected relay grant")
     counts = []
     for depth in (1, 4):
         scene = rpc({"project": {"focus": {"at": at, "id": 1}, "depth": depth, "folded": [],
-                                  "budget": {"scans": 2048, "output": 256}}})["scene"]
+                                  "budget": {"scans": 4096, "output": 512}}})["scene"]
         nodes = {n["name"] for n in scene["view"]["nodes"]}
         check(not scene["view"]["truncated"] and "认知引擎" in nodes, "partial project")
         check(("SQLite" in nodes) == (depth == 4), "expected an indirect dependency")
-        counts.append(len(nodes))
-    check(counts == [9, 17] and len(scene["levels"]) == 6, "unexpected project projection")
+        counts.append(len(scene["view"]["nodes"]))
+    if fleet is None:
+        check(counts == [9, 17] and len(scene["levels"]) == 6, "unexpected project projection")
+    else:
+        check(counts[0] >= 9 and counts[1] >= 17 and len(scene["levels"]) >= 6, "missing original facts")
+        services = [(r["id"],s["device"]) for s in fleet for r in s["items"]]
+        check(len({ref for ref,_ in services})==len(services), "duplicate service identities")
+        deployed = {(f["source"],f["target"]) for item in scene["view"]["facts"]
+                    if (f:=item["fact"]).get("kind")=="hosted_on"}
+        check(set(services) <= deployed, "missing device-to-service facts")
+        check(all(pair in services for pair in deployed if 10000<=pair[0]<500000), "unverified service")
+        print("verified owner service lists", {s["node"]:sum(r["current"] for r in s["items"]) for s in fleet})
     names = {node["id"]: node["name"] for node in scene["view"]["nodes"]}
     placements = {(names[f["source"]], names[f["target"]]) for item in scene["view"]["facts"]
-                  if (f := item["fact"]).get("kind") == "hosted_on"}
+                  if (f := item["fact"]).get("kind") == "hosted_on" and (not fleet or not 10000 <= f["source"] < 500000)}
     check(placements == {
         ("认知引擎", "管理机 A"), ("管理网页", "管理机 A"),
         ("香港节点服务", "香港 B"), ("观察端", "香港 B"),

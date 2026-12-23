@@ -341,7 +341,7 @@ function detail(){
   projects.detail(n.id);
   if(__DOMAIN__){
     const settings=byId("service-settings");
-    settings.hidden=historical||!inventoryFresh||snapshot.service_check!==n.id;
+    settings.hidden=historical||!inventoryFresh||snapshot.service_check!==n.id&&!snapshot.service_checks?.includes(n.id);
     settings.onclick=()=>location.assign("/?device="+encodeURIComponent(n.id)+"&settings=services");
   }
   drawWindows(byId("read-windows"),n,{element,localTime,nodeName,demo,

@@ -1,11 +1,13 @@
-//! Owner-only durable workspace for one explicitly enrolled inventory source.
-//! The gateway wraps ALL browser input as "owner". Only its own read from the
-//! local controller can arrive as "receipt". No general graph mutation API.
+//! Owner-only service inventory. Live observations have their own trusted
+//! transport. Only an offline, create-once import may provide older readings.
 use std::{
     io::{self, BufRead, Write},
     path::Path,
 };
 include!("services/mod.rs");
+#[path = "services/fleet.rs"]
+mod fleet;
+use fleet::Member;
 
 impl Workspace {
     fn open_live(
@@ -15,45 +17,53 @@ impl Workspace {
         until: i64,
         base: Vec<Fact>,
     ) -> Outcome<Self> {
-        if !valid_id(&node)
-            || !valid_id(&profile)
-            || profile == "sample"
-            || until <= now()
-            || until > now() + 7 * 86400
-        {
+        if until <= now() || until > now() + 7 * 86400 {
             return Err(Fault::Denied);
         }
-        let ids = base
-            .iter()
-            .filter_map(|f| match f {
-                Fact::Attribute {
-                    object,
-                    field,
-                    value,
-                    ..
-                } if field == "设备编号" && value == &node => Some(*object),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        let [device] = ids.as_slice() else {
-            return Err(Fault::Denied);
-        };
-        let device = *device;
-        let label = base
-            .iter()
-            .find_map(|f| match f {
-                Fact::Object {
-                    id,
-                    class: Class::Entity(kind),
-                    name,
-                    ..
-                } if *id == device && kind == "device" => Some(name.clone()),
-                _ => None,
-            })
-            .ok_or(Fault::Denied)?;
+        let single = Member::single(node, profile, until);
+        Self::open_members(path, &[single], base, false)
+    }
+
+    fn open_members(
+        path: &Path,
+        members: &[Member],
+        mut base: Vec<Fact>,
+        shared: bool,
+    ) -> Outcome<Self> {
         let new = !path.exists();
         let mut kernel = Kernel::open(path)?;
-        let binding = json!([profile, node, device]);
+        let first = members.first().ok_or(Fault::Denied)?;
+        let mut bindings = Vec::new();
+        for (i, member) in members.iter().enumerate() {
+            let (device, label) = member.lookup(&base)?;
+            let slot = if shared {
+                Some(10_000 + i as Id * 30_000)
+            } else {
+                None
+            };
+            let binding = if shared {
+                json!([
+                    member.profile,
+                    member.node,
+                    device,
+                    slot,
+                    member.units,
+                    member.sources
+                ])
+            } else {
+                json!([member.profile, member.node, device])
+            };
+            if new {
+                let known = member.known(&base, device)?;
+                base.push(attribute(device, "自检映射", json!(known)));
+                base.push(attribute(device, "自检设备", json!(label)));
+                base.push(attribute(device, "绑定来源", binding.clone()));
+                if let Some(start) = slot {
+                    base.push(attribute(device, "服务起点", json!(start)));
+                }
+            }
+            bindings.push((device, binding));
+        }
         if new {
             for grant in [
                 policy("viewer", false, false),
@@ -63,44 +73,31 @@ impl Workspace {
             ] {
                 kernel.install(&grant)?;
             }
-            // A device cannot choose a graph ID. Only an independent
-            // registration in the owner's release can match an existing unit.
-            let mut known = BTreeMap::new();
-            for f in &base {
-                if let Fact::Attribute{object,field,value,..}=f && field=="自检登记" && *object<1000 && base.iter().any(|e|matches!(e,Fact::Link{source,target,kind:Kind::HostedOn,until:None,..} if source==object&&*target==device)){
-                    let key:(String,String)=serde_json::from_value(value.clone())?;
-                    let name=base.iter().find_map(|row|match row {
-                        Fact::Object{id,class:Class::Entity(kind),name,..} if id==object&&kind=="service"=>Some(name.clone()),
-                        _=>None
-                    }).ok_or(Fault::Denied)?;
-                    if known.insert(key,(*object,name)).is_some(){return Err(Fault::Conflict)}
-                }
-            }
-            let mut facts = base;
-            facts.push(attribute(
-                device,
-                "自检映射",
-                json!(known.into_iter().collect::<Vec<_>>()),
-            ));
-            facts.push(attribute(device, "自检设备", json!(label)));
-            facts.push(attribute(device, "绑定来源", binding.clone()));
             let c = ctx("owner", "bootstrap");
             kernel.apply(
                 &c,
                 &Batch {
                     at: kernel.stamp(&c)?,
                     evidence: "所有者指定的设备与项目快照".into(),
-                    changes: facts.into_iter().map(Edit::Put).collect(),
+                    changes: base.into_iter().map(Edit::Put).collect(),
                 },
             )?;
         }
-        if details(&mut kernel, device)?.get("绑定来源") != Some(&binding) {
-            return Err(Fault::Denied);
+        for (id, binding) in &bindings {
+            if details(&mut kernel, *id)?.get("绑定来源") != Some(binding) {
+                return Err(Fault::Denied);
+            }
         }
+        let device = bindings[0].0;
+        let node = first.node.clone();
+        let profile = first.profile.clone();
+        // The dated owner catalog remains readable after collection expires.
+        // All new reads are independently gated by each member's deadline.
+        let until = if shared { i64::MAX } else { first.until };
         let checks = rusqlite::Connection::open(path)?;
         checks.execute_batch(
             "CREATE TABLE IF NOT EXISTS service_check(
-            slot INTEGER PRIMARY KEY CHECK(slot=1), anchor TEXT NOT NULL,
+            slot INTEGER PRIMARY KEY, anchor TEXT NOT NULL,
             observed INTEGER NOT NULL, request TEXT NOT NULL)",
         )?;
         Ok(Self {
@@ -121,7 +118,9 @@ impl Workspace {
             }
             return self.call(owner.clone());
         }
-        let receipt = &input["receipt"];
+        self.accept(&input["receipt"], false)
+    }
+    fn accept(&mut self, receipt: &Value, initial_archive: bool) -> Outcome<Value> {
         let id = receipt["request_id"].as_str().ok_or(Fault::Denied)?;
         if id.len() != 32
             || !id.bytes().all(|c| c.is_ascii_hexdigit())
@@ -131,7 +130,12 @@ impl Workspace {
         }
         let report: clusterpilot_node::service_inventory::Report =
             serde_json::from_value(receipt["services"].clone())?;
-        if !report.valid(now()) || report.profile != self.profile {
+        if !report.valid(if initial_archive {
+            report.observed
+        } else {
+            now()
+        }) || report.profile != self.profile
+        {
             return Err(Fault::Denied);
         }
         let current = self.snapshot()?;
@@ -139,11 +143,17 @@ impl Workspace {
             json!({"service":{"op":"inspect","at":self.live()?,"device":self.device,
         "request":current.request,"services":[],"projects":[]},"report":report}),
             Some(id.into()),
+            initial_archive,
         )
     }
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [mode, enrollment, dir] = args.as_slice()
+        && matches!(mode.as_str(), "--fleet" | "--seed")
+    {
+        return fleet::serve(mode == "--seed", enrollment, dir);
+    }
     let [node, profile, until, dir] = args.as_slice() else {
         return Err("expected enrolled inventory".into());
     };

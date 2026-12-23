@@ -108,17 +108,21 @@ export function serviceGroups(device,filter="current") {
   for(const node of device.programs) {
     const observation=node.observation;
     if(filter==="history"?(!observation||observation.current):observation&&!observation.current)continue;
+    if(filter==="containers"&&!["compose","docker"].includes(observation?.source))continue;
+    if(filter==="failed"&&observation?.state!=="failed")continue;
     if(filter==="unknown"&&(!observation?.current||observation.projects.length))continue;
     if(filter==="running"&&!observation?.running)continue;
     if(filter==="stopped"&&(!observation||observation.running))continue;
     const scope=observation?.scope,source=observation?.source;
     const group=source==="compose"?scope:source==="docker"?"Docker 容器":source==="systemd"?"系统服务":
       node.layers.includes("resources")?"其他资源":"已登记程序";
-    const key=JSON.stringify([source,group,source==="compose"?observation?.identity:null]);
+    // Display a deployment together even when its individual roles use
+    // different instance identities. No service IDs or confirmations merge.
+    const key=JSON.stringify([source,group,source==="compose"&&!device.discovery?.node?observation?.identity:null]);
     if(!groups.has(key))groups.set(key,{key,group,source,items:[]});
     groups.get(key).items.push(node);
   }
-  const order=g=>g.source==="compose"?0:g.source==="systemd"?1:g.group==="其他资源"?3:2;
+  const order=g=>g.source==="compose"?0:g.source==="docker"?1:g.source==="systemd"?2:g.group==="其他资源"?4:3;
   const sorted=[...groups.values()].sort((a,b)=>order(a)-order(b));
   for(const g of sorted)if(g.source==="systemd")g.items.sort((a,b)=>
     Number(!!b.observation.running)-Number(!!a.observation.running)||a.name.localeCompare(b.name,"en"));
@@ -137,8 +141,9 @@ export function attachObservations(data,sample) {
   if(!sample)return;
   const device=data.objects.get(sample.device);
   if(!device?.programs||device.inventoryOnly)return;
-  if(sample.live)data.serviceInventory=sample;
-  else data.discovery=sample;
+  if(sample.node&&sample.node!==device.key)throw Error("清单与设备登记不一致");
+  if(!sample.live)data.discovery=sample;
+  else if(!sample.node)data.serviceInventory=sample;
   device.discovery=sample;
   const items=new Map(sample.items.map(item=>[item.id,item]));
   for(const node of device.programs)if(items.has(node.id)) {

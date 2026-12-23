@@ -60,15 +60,16 @@ export function scheduleDialog(s,device,saved) {
     const help=!s.automatic?"此设备仅获准手动自检。":own?
       (s.override?"已为此设备单独设置。":"正在使用全局默认，修改后只影响此设备。"):
       (s.override?"此设备有单独设置，恢复默认后才会跟随。":"适用于所有跟随默认且获准自动自检的设备。");
-    const interval=select("frequency",labels);
+    const minimum=s.minimum??1;
+    const interval=select("frequency",[...labels].filter(([v])=>v<=0||v>=minimum));
     interval.value=labels.has(p.minutes)?p.minutes:-1;
     const at=field("at","time");at.value=p.at;at.required=true;
     const minutes=field("minutes","number");
-    minutes.min=1;minutes.max=10080;minutes.step=1;minutes.required=true;
-    minutes.value=interval.value==="-1"?p.minutes:90;
+    minutes.min=minimum;minutes.max=10080;minutes.step=1;minutes.required=true;
+    minutes.value=interval.value==="-1"?p.minutes:Math.max(90,minimum);
     const day=select("weekday",weekdays.map((name,i)=>[i+1,name]));day.value=p.weekday;
     const dateLabel=el("label","","每周",day);
-    const custom=el("label","","间隔分钟数（1–10080）",minutes);
+    const custom=el("label","","间隔分钟数（"+minimum+"–10080）",minutes);
     const start=el("label","","执行时间",at);
     const when=el("div","plan-when",el("label","","自检频率",interval),start);
     const before=el("div","plan-when",custom,dateLabel);
@@ -89,7 +90,7 @@ export function scheduleDialog(s,device,saved) {
       before.hidden=!other&&!weekly;
       start.firstChild.textContent=value===1440||weekly?"执行时间":"起算时间";
       events.disabled=manual||!s.events;
-      onChange.hidden=manual;
+      onChange.hidden=manual||!s.events;
       when.hidden=!s.automatic;
       p.minutes=value;
       if(!manual)p.at=at.value;
@@ -106,6 +107,7 @@ export function scheduleDialog(s,device,saved) {
   async function save(mode) {
     if(pending)return;
     const payload={version:s.version,scope:mode};
+    if(s.minimum)payload.node=s.node;
     if(mode!=="inherit")payload.plan=drafts[mode];
     pending=true;form.inert=true;
     try{

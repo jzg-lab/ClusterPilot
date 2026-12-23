@@ -101,7 +101,9 @@ func TestBrowserLogin(t *testing.T) {
 			g.cognition.binary = binary
 			g.cognition.directory = "workspace"
 			t.Cleanup(g.cognition.stop)
-			if active.Load() != nil && os.Getenv("CP_INVENTORY_BROWSER") == "1" {
+			if active.Load() != nil && os.Getenv("CP_FLEET_BROWSER") == "1" {
+				testFleet(t, g)
+			} else if active.Load() != nil && os.Getenv("CP_INVENTORY_BROWSER") == "1" {
 				until := time.Now().Unix() + 3*86400
 				s := &serviceInventory{node: "C", auto: true, events: true, until: until, reader: cognitionReader{
 					binary: filepath.Join(filepath.Dir(binary), "clusterpilot-services"), directory: "workspace",

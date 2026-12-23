@@ -99,6 +99,7 @@ type scheduleBook struct {
 	Devices  map[string]scheduledDevice `json:"devices"`
 }
 type scheduleView struct {
+	Minimum   int             `json:"minimum,omitempty"`
 	Node      string          `json:"node"`
 	Version   string          `json:"version"`
 	Until     int64           `json:"until"`
@@ -125,6 +126,9 @@ func (s *serviceInventory) plan(b scheduleBook) servicePlan {
 }
 
 func (s *serviceInventory) openSchedule(path, profile string, now int64) error {
+	if s.scheduleState == nil {
+		s.scheduleState = &scheduleState{}
+	}
 	s.path, s.key, s.wake = path, s.node+"/"+profile, make(chan struct{}, 1)
 	book := scheduleBook{Revision: 1, Defaults: defaultPlan, Devices: map[string]scheduledDevice{}}
 	raw, err := os.ReadFile(path)
@@ -144,6 +148,17 @@ func (s *serviceInventory) openSchedule(path, profile string, now int64) error {
 	d := book.Devices[s.key]
 	if d.Last != nil && d.Last.Outcome == "started" {
 		d.Last.Outcome = "interrupted"
+	}
+	if s.fleet != nil {
+		// This enrollment covers manual or at most daily checks.
+		if err != nil {
+			book.Defaults.AfterChange = false
+		}
+		for _, plan := range []servicePlan{book.Defaults, book.plan(s.key)} {
+			if plan.Minutes > 0 && plan.Minutes < 1440 || plan.AfterChange {
+				return errors.New("inventory plan exceeds enrollment")
+			}
+		}
 	}
 	p := s.plan(book)
 	if p.Minutes == 0 {
@@ -180,7 +195,11 @@ func (s *serviceInventory) viewLocked() scheduleView {
 	if next >= s.until {
 		next = 0
 	}
-	return scheduleView{Node: s.node, Version: s.key + "/" + strconv.FormatUint(b.Revision, 10), Until: s.until,
+	minimum := 0
+	if s.fleet != nil {
+		minimum = 1440
+	}
+	return scheduleView{Minimum: minimum, Node: s.node, Version: s.key + "/" + strconv.FormatUint(b.Revision, 10), Until: s.until,
 		Automatic: s.auto, Events: s.events, Defaults: b.Defaults, Override: d.Override, Next: next, Last: d.Last}
 }
 func (s *serviceInventory) view() scheduleView {
@@ -210,6 +229,9 @@ func (s *serviceInventory) change(u scheduleUpdate, now int64) (scheduleView, in
 	if u.Scope == "inherit" && u.Plan != nil || u.Scope != "inherit" && (u.Plan == nil || !u.Plan.valid()) {
 		return scheduleView{}, 400
 	}
+	if s.fleet != nil && u.Plan != nil && (u.Plan.Minutes > 0 && u.Plan.Minutes < 1440 || u.Plan.AfterChange) {
+		return scheduleView{}, 403
+	}
 	if !s.auto && u.Scope != "inherit" && (u.Scope != "device" || u.Plan.Minutes != 0) {
 		return scheduleView{}, 403
 	}
@@ -221,7 +243,13 @@ func (s *serviceInventory) change(u scheduleUpdate, now int64) (scheduleView, in
 		b.Devices = maps.Clone(b.Devices)
 		for id, other := range b.Devices {
 			if id != s.key && other.Override == nil {
-				other.Next = 0
+				if s.fleet != nil {
+					if s.book.Defaults.Minutes != b.Defaults.Minutes || s.book.Defaults.At != b.Defaults.At || s.book.Defaults.Weekday != b.Defaults.Weekday {
+						other.Next = b.Defaults.first(now)
+					}
+				} else {
+					other.Next = 0
+				}
 				other.Pending = 0
 				b.Devices[id] = other
 			}
@@ -252,6 +280,11 @@ func (s *serviceInventory) change(u scheduleUpdate, now int64) (scheduleView, in
 		return scheduleView{}, 503
 	}
 	s.signal()
+	if u.Scope == "default" {
+		for _, member := range s.members {
+			member.signal()
+		}
+	}
 	return s.viewLocked(), 200
 }
 func (g *gateway) serveSchedule(w http.ResponseWriter, r *http.Request, login string) {
@@ -260,11 +293,10 @@ func (g *gateway) serveSchedule(w http.ResponseWriter, r *http.Request, login st
 		return
 	}
 	s := g.services
-	if s == nil || !s.active() {
-		reply(w, 404, "没有已授权的服务自检设备。")
-		return
+	var u struct {
+		scheduleUpdate
+		Node string `json:"node,omitempty"`
 	}
-	var u scheduleUpdate
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 2048))
 	raw = bytes.TrimSpace(raw)
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -277,20 +309,32 @@ func (g *gateway) serveSchedule(w http.ResponseWriter, r *http.Request, login st
 		reply(w, 401, "请重新登录。")
 		return
 	}
-	if !s.active() {
-		reply(w, 404, "设备自检授权已到期。")
+	if g.fleet != nil {
+		s = g.fleet.byNode[u.Node]
+	} else if u.Node != "" {
+		reply(w, 400, "请使用当前设备的设置。")
+		return
+	}
+	if s == nil || !s.active() {
+		reply(w, 404, "没有已授权的服务自检设备。")
 		return
 	}
 	view := s.view()
-	if len(bytes.TrimSpace(raw[1:len(raw)-1])) != 0 {
+	var keys map[string]json.RawMessage
+	if json.Unmarshal(raw, &keys) != nil {
+		reply(w, 400, "自检设置格式无效。")
+		return
+	}
+	delete(keys, "node")
+	if len(keys) != 0 {
 		if u.Version == "" || u.Scope == "" {
 			reply(w, 400, "自检设置缺少版本或范围。")
 			return
 		}
 		var code int
-		view, code = s.change(u, time.Now().Unix())
+		view, code = s.change(u.scheduleUpdate, time.Now().Unix())
 		if code != 200 {
-			reply(w, code, map[int]string{400: "请核对自检间隔和时间。", 403: "此设备仅获准手动自检。", 409: "设置已变更或授权已到期，请重新打开。", 503: "设置未保存，请检查存储状态。"}[code])
+			reply(w, code, map[int]string{400: "请核对自检间隔和时间。", 403: "所选间隔或触发方式不在这台设备的自检授权内。", 409: "设置已变更或授权已到期，请重新打开。", 503: "设置未保存，请检查存储状态。"}[code])
 			return
 		}
 	}
@@ -354,6 +398,9 @@ func (s *serviceInventory) finish(reason string, result []byte, now int64) {
 
 func (s *serviceInventory) loop(g *gateway) {
 	defer func() {
+		if s.fleet != nil {
+			return
+		}
 		s.reader.mu.Lock()
 		defer s.reader.mu.Unlock()
 		s.reader.stop()

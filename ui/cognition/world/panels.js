@@ -178,8 +178,9 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       const related=device.projects.filter(({via})=>via.includes(node));
       const pending=device.discovery?.asking.includes(node.id);
       const amount=obs?.instances>1?el("small","multiplicity","× "+obs.instances):null;
-      const fresh=device.discovery?.live&&device.discovery.added.includes(node.id)&&obs?.current;
-      const caption=related.length?related.map(({project})=>project.name).join("、"):pending?"待确认":fresh?"新发现":obs?"暂未关联":"";
+      const fresh=device.discovery?.live&&device.discovery.added.includes(node.id)&&obs?.current&&
+        (!device.discovery.node||obs.source!=="systemd");
+      const caption=related.length?related.map(({project})=>project.name).join("、"):pending?"待确认":fresh?"新发现":obs&&(!device.discovery?.node||obs.source!=="systemd")?"暂未关联":"";
       const state=obs&&(!obs.current||!obs.running||obs.running!==obs.instances)?
         el("small","program-status",observationText(obs)):null;
       const title=el("span","program-name",el("span","",el("b","",node.name),state),amount);
@@ -204,6 +205,9 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       ["stopped",scan.live?"当时未运行":"未运行",scan.items.filter(n=>n.current&&!n.running).length],
       ["history","历史",scan.items.filter(n=>!n.current).length]];
     if(scan.live)filters.splice(1,0,["unknown","未归属",scan.items.filter(n=>n.current&&!n.projects.length).length]);
+    if(scan.node)filters.splice(1,0,
+      ["containers","容器",scan.items.filter(n=>n.current&&n.source!=="systemd").length],
+      ["failed","失败",scan.items.filter(n=>n.current&&n.state==="failed").length]);
     for (const [key,label,count] of filters) {
       if(!count&&key!=="current")continue;
       const toggle=button(label+" "+count,null,()=>{
@@ -215,6 +219,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
         filtered();
       });
       toggle.setAttribute("aria-pressed",filter===key);
+      if(key==="failed")toggle.classList.add("failed-filter");
       bar.append(toggle);
     }
     return bar;
@@ -236,11 +241,14 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     const place=node.location;
     const obs=node.observation;
     const current=node.discovery?.items.filter(item=>item.current);
-    const caption=current&&scan.request?[current.length?(scan.live?"上次自检 ":"本次 ")+current.length+" 项服务，"+current.reduce((sum,n)=>sum+n.instances,0)+" 个实例":"暂无有效样本",
+    const caption=scan?.node&&device&&scan.request?
+      "清单 "+current.length+" 项 · 采集时运行 "+current.filter(n=>n.running).length+" 项"+
+      (current.some(n=>n.state==="failed")?" · 失败 "+current.filter(n=>n.state==="failed").length+" 项":""):
+      current&&scan.request?[current.length?(scan.live?"上次自检 ":"本次 ")+current.length+" 项服务，"+current.reduce((sum,n)=>sum+n.instances,0)+" 个实例":"暂无有效样本",
       scan.items.length>current.length?"另有 "+(scan.items.length-current.length)+" 项历史记录":""].filter(Boolean).join(" · "):
       device?[short(node),place?place.place+" · "+place.area+"级位置":"未登记位置"].join(" · "):
       obs?[obs.source==="systemd"?"系统服务":obs.scope,obs.source==="compose"?"Docker Compose":obs.source==="docker"?"Docker":"systemd",observationText(obs)].filter(Boolean).join(" · "):
-      isProject?(data.discovery?"项目":"项目 · 只读快照"):type(node)[1];
+      isProject?(data.discovery||data.inventories?"项目":"项目 · 只读快照"):type(node)[1];
     const head=el("div","object-head",el("span","object-icon",artwork(node)),
       el("div","",el("h1","",node.name),note(caption)));
     if(current?.length&&!scan.live)head.append(el("span","running",current.filter(n=>n.running>0).length+" 项运行中"));
@@ -288,7 +296,9 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     if (!node.inventoryOnly) {
       const open=button(device?"查看服务关系":"在数字空间查看","Waypoints",()=>enter(node),"cross");
       open.append(icon("ArrowRight"));
-      parts.push(open,button(node.location?"在地球上定位":"回到现实空间","Globe",()=>locate(node),"to-earth"));
+      if(device&&scan?.node)parts.splice(parts.findIndex(p=>p.classList.contains("live-check"))+1,0,open);
+      else parts.push(open);
+      parts.push(button(node.location?"在地球上定位":"回到现实空间","Globe",()=>locate(node),"to-earth"));
     }
     if(node.discovery)parts.push(service.receipt(scan));
     if (!data.discovery&&device && (node.row || node.home)) parts.push(manage(node));

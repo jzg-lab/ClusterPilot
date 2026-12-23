@@ -13,13 +13,15 @@ done
 for name in current_receipts.py link_gateway.py exit-catalog.json; do
   install -m 644 "deploy/peer/$name" "$stage/$name"
 done
+install -m 644 deploy/peer/inventory/members.json "$stage/members.json"
+install -m 644 deploy/peer/inventory_release.py "$stage/inventory_release.py"
 install -m 600 deploy/web/workspace/project.json "$stage/project.json"
 (cd deploy/web && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o "$stage/clusterpilot-web" .)
 source deploy/peer/rust-build.sh
-cp_build_binaries node-rs linux "$stage" clusterpilot-cognition
+cp_build_binaries node-rs linux "$stage" clusterpilot-cognition clusterpilot-services
 (
   cd "$stage"
-  shasum -a 256 clusterpilot-web clusterpilot-cognition project.json link_gateway.py current_receipts.py exit-catalog.json \
+  shasum -a 256 clusterpilot-web clusterpilot-cognition clusterpilot-services members.json inventory_release.py project.json link_gateway.py current_receipts.py exit-catalog.json \
     public/index.html public/style.css public/static/app.js public/static/scene.js \
     public/cognition.html public/static/cognition.css public/static/cognition.js > SHA256SUMS
 )

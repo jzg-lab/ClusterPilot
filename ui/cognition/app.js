@@ -192,7 +192,7 @@ async function load(req={},opts={}){
       verbs.set("builds",sample.relay_builds===true?["登记为构建方","登记的构建方"]:
         ["构建职责待核实","构建职责待核实"]);
     }
-    document.querySelector(".source span").textContent=sample.discovery?.live?"设备自检":sample.discovery?(sample.discovery.fixture?"隔离样本":"隔离 Linux"):sample.published?"项目快照 · 只读":sample.local_checkout?"本机真实项目":sample.pilot?"本机隔离项目":sample.demo?"本机模拟数据":"本机工作区";
+    document.querySelector(".source span").textContent=sample.inventories?"设备与服务":sample.discovery?.live?"设备自检":sample.discovery?(sample.discovery.fixture?"隔离样本":"隔离 Linux"):sample.published?"项目快照 · 只读":sample.local_checkout?"本机真实项目":sample.pilot?"本机隔离项目":sample.demo?"本机模拟数据":"本机工作区";
     const params=opts.start?new URLSearchParams(location.search):null;
     if(params&&sample.pilot&&!params.has("view")){
       showTasks();return true;
@@ -241,7 +241,7 @@ async function load(req={},opts={}){
     const folded=req.folded??state?.folded??(sample.demo?[sample.info.group]:[]);
     const hops=mode==="host"?1:mode==="patterns"&&req.scope!=="near"?0:depth;
     const scene=spec?await queryScene(at,spec,opts.prior):
-      (await rpc({project:{focus:{id:equipment?sample.focus:id,at},depth:hops,budget,folded:mode==="concept"||mode==="patterns"||atlas?[]:folded}})).scene;
+      (await rpc({project:{focus:{id:equipment?sample.focus:id,at},depth:hops,budget:sample.inventories?{scans:4096,output:512}:budget,folded:mode==="concept"||mode==="patterns"||atlas?[]:folded}})).scene;
     if(turn!==serial)return;
     sameVersion(scene.view.at,at);
     const nodes=new Map(scene.view.nodes.map(n=>[n.id,n]));
