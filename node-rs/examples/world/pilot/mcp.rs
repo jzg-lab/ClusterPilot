@@ -233,7 +233,7 @@ fn menu(scope: &Scope, local: bool) -> Vec<Value> {
         Scope::Maintain => add(
             "assign_self",
             &["device"],
-            "按已获授权的用户指示，把指定设备的日常维护改给授权人本人。立即生效，旧引用失效。",
+            "用户已明确委托时，核对点名设备与 overview 的 maintainable_device 相同，才可把该设备的日常维护改给本人。立即生效，旧引用失效。",
         ),
         Scope::Builder => add(
             "record_builder",

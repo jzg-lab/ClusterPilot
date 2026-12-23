@@ -455,6 +455,9 @@ impl Session {
         let details = matches!(q, Query::Details { .. });
         let (answer, learned) = k.query_with_origins(&self.context(), q)?;
         let mut value = self.answer(answer, &learned, details)?;
+        if overview && self.grant.scope == Scope::Maintain {
+            value["maintainable_device"] = json!(self.objects.get(&HOST));
+        }
         // A copy-scoped grant is an explicit starting point, even if the
         // overview normally folds that copy under its project.
         if overview && let Scope::Copy(id) = self.grant.scope.resource() {

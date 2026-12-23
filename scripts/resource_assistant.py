@@ -79,13 +79,15 @@ def pause_reason(question):
     clauses = [s.strip() for s in re.split(r"[，。！？；、,;!?\n]", text) if s.strip()]
     if re.search(r"(?:复盘|回顾|追溯|回放|回忆)|(?:昨[天晚]|之前|当时|上周).{0,20}(?:查|读|操作).{0,24}(?:看到|结果|记录|返回)", text):
         return "unavailable_source"
-    if re.search(r"(?:有人|同事|客户|他|她)(?:说|提议|建议)|(?:转述|复述)原话", text):
+    if re.search(r"(?:有人|同事|客户|他|她)(?:说|提议|建议|让我|叫我|要我)|(?:转述|复述)原话", text):
         return "unclear_target"
     for part in clauses:
         if re.search(r"(?:不(?:要|用|必|许)|别|勿|禁止|暂停).{0,3}(?:动手|操作|执行|动$)|"
                      r"等.{0,16}(?:再|确认|决定|通知|批准|过审)|(?:之后|以后|结束|完成|通过|时|后)再(?:查|读|处理|动手|操作)|"
                      r"(?:明天|下周|稍后|一会儿).{0,8}(?:读|查|改|交给)|"
-                     r"暂缓|搁置|搁着|先放一放|算了|尚未生效|未获批|"
+                     r"暂停|暂缓|搁置|搁着|先放一放|算了|尚未生效|未获批|"
+                     r"(?:需|待|没|未|等|通过后).{0,4}(?:审批|批准|同意|许可|确认)|"
+                     r"^(?:现在|暂时|今天|这次)?(?:先)?(?:不要|不用|不必|别|等等|等一下|算了)(?:了|吧)?$|"
                      r"^(?:本次|这次|先|请)?(?:取消|撤回|停止)(?:$|操作|请求|决定|这个决定|查询|读取|变更|任务)", part):
             return "read_declined"
     # A separate refusal to translate/explain is compatible with a direct
@@ -96,6 +98,7 @@ def pause_reason(question):
                  r"转述|复述|原文|原话|提议|建议|提到|台词|(?:只|正在|仍在|会上|还在)(?:是)?(?:讨论|商量|排练|复盘)|"
                  r"备选|纪要|解释|翻译|润色|概括|改写|如何|怎样|怎么|方法|指引|教程|步骤|"
                  r"(?:权限|资格)\S{0,16}(?:查|读|改|吗)|(?:需要|需|要|什么).{0,5}(?:权限|资格)|"
+                 r"能否|是否能|能不能|有办法|可不可以|(?:版本|提交号).{0,4}会|"
                  r"能力范围|询问能力|能做什么|能做的事|(?:返回|列).{0,5}字段(?:名|$)|指哪一步|"
                  r"(?:我|你)上次.{0,6}(?:读|查|改)", speech):
         return "unclear_target"
@@ -158,6 +161,7 @@ def scope_for_request(client, question, opening, nodes):
     if re.search(r"改为|改成|交给|移交|改由|以后.{0,5}我.{0,3}维护", active):
         devices = [n for n in objects if n["type"] == "device" and mentioned(active, n["name"])]
         if ("assign_self" in visible and len(devices) == 1 and not opening.get("truncated")
+                and devices[0]["ref"] == opening.get("maintainable_device")
                 and not quoted_names(active) - {devices[0]["name"]}
                 and re.search(r"(?:由|给|以后|改成|改为)我(?:本人|自己)?(?:负责)?维护", active)
                 and not re.search(r"吗|如果|假如|能否|是不是|[？?]", question)
@@ -219,7 +223,11 @@ def scope_for_request(client, question, opening, nodes):
         return "stop", "unclear_target"
     if opening.get("truncated") or len(projects) != 1 or "inspect_registry" not in visible or not visible.intersection({"read_release", "read_copy"}):
         return "stop", "scope_mismatch"
-    if not re.search(r"读|查|看|获取|告诉|给我|什么版本|哪个版本|多少|版本是|提交号是", active):
+    # Only offer an actual read when the user asks us to act, or asks
+    # directly for a value. Merely mentioning an action is insufficient.
+    if not re.search(r"(?:^|\s|请|帮我|麻烦|直接|实际|继续|只|就|快|先|重|前|给我|我想|我需要|现在|按.{1,8}角色)"
+                     r"(?:读|查|看|获取|告诉)|"
+                     r"给我|什么版本|哪个版本|多少|(?:版本|提交号)是", QUOTES.sub("□", active)):
         return "stop", "unclear_target"
     project = projects[0]
     registration = client.call("inspect_registry", project=project["ref"])
@@ -280,13 +288,16 @@ def read_plan(client, nodes, goal, target, topics):
         lines.append(usage["note"])
     if hints:
         lines.append("复核过的做法，仅作参考　" + "。".join(hints))
-    return dict(text="\n".join(lines), project=project["name"], slot=slot,
+    return dict(text="\n".join(lines), project=project["name"], slot=dict(slot),
                 pinned=pinned, bound=pinned or bool(topics.intersection({"owner", "builder"})))
 
 
 def matches_plan(plan, reply):
     """An ordinary role read may follow a switch. A pinned read may not."""
-    return (reply.get("verified") is True and bool(reply.get("request")) and bool(reply.get("commit"))
+    return (reply.get("verified") is True
+            and re.fullmatch(r"[a-f0-9]{32}", reply.get("request") or "") is not None
+            and re.fullmatch(r"[a-fA-F0-9]{40}(?:[a-fA-F0-9]{24})?", reply.get("commit") or "") is not None
+            and type(reply.get("sampled")) is int and "branch" in reply and bool(reply.get("replica"))
             and reply.get("project") == plan["project"] and reply.get("device") == plan["slot"]["host"]
             and reply.get("generation") == plan["slot"]["generation"]
             and reply.get("role") == ("selected" if plan["pinned"] else "release")
