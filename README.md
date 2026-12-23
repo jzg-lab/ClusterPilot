@@ -181,6 +181,7 @@
 | 选择事实日志的记法、追溯核验依据或复算公开数据库试验 | [六组逐题对照](docs/experiments/benchmark/grounding/comparison.html) · [日志实验与复算](docs/experiments/benchmark/grounding/README.md) · [执行结果和取舍](docs/delivery/results.md#事实日志与局部核验) |
 | 改动认知网络前，核对同一模型接入 CL-Bench 官方框架的效果 | [逐题对照](docs/experiments/benchmark/official/comparison.html) · [执行与复算](docs/experiments/benchmark/official/README.md) · [阶段决策](docs/delivery/cognition-handoff.md#改动认知网络前的对照) · [五组结果](docs/delivery/results.md#官方框架下的数据库迁移) |
 | 核对数据库探索单项与公开榜首的差距，复查换模型、重做和同名误判 | [逐题对比](docs/experiments/benchmark/ascent/comparison.html) · [实验方法与复跑](docs/experiments/benchmark/ascent/README.md) · [分数与压力测试](docs/delivery/results.md#数据库探索单项与公开榜首复核) |
+| 检查新助手怎样复用查法，核对换版、换人和失效条件 | [本机接入与复测](docs/experiments/benchmark/verified_use/README.md) · [用法的生成边界](docs/architecture/resource-model.md#新助手怎样复用查法) · [版本对照](docs/delivery/results.md#核验用法接入本机认知网络) |
 | 判断环境变化后应由前台主动查证还是由程序提前核验 | [三组逐题对照](docs/experiments/benchmark/refresh/comparison.html) · [隔离实验与缺边复现](docs/experiments/benchmark/refresh/README.md) · [执行效果和建议](docs/delivery/results.md#环境变化后的三组交接) |
 | 判断换助手后哪些记忆帮助了执行，哪些导致错读，复查 Anthropic 和 OpenAI 的公开方法 | [跨会话记忆研究与 24 道配对题](docs/experiments/benchmark/continuity.md) · [实际动作和依据](docs/delivery/results.md#跨会话记忆实验) |
 | 复查为什么看到了正确的资料仍会读错、漏读或忽视例外 | [24 题条件判断逐轮对照](docs/experiments/growth/comparison.md) · [独立实验的运行方法](docs/experiments/README.md#自主组织和条件读取) |
