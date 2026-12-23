@@ -87,9 +87,9 @@ python3 -IB current_receipts.py verify
 
 ## 地球首页的静态更新
 
-用户要求登录后进入[地球预览](https://cluster.aglearn.ai/)，点「设备管理」进入[真实目录](https://cluster.aglearn.ai/?view=devices)。开发 Agent 在管理 Mac 构建域名前端，在 A 切换静态资源。沿用已核验的 web11 网关程序和服务定义。除网页入口重新启动外，不变更 Pi、调用端、项目目录、入网授权、签名投影或其他节点。网关重启后临时会话可能需要重新登录，四端观察需要重新收齐。历史章节中原 r11 和 web11 的命令只适用于回退后的基线。
+**历史批次 web11-globe1。** 当前首页按[真实项目认知网络发布](#真实项目认知网络发布)核对。以下仅复现登录后进入地球预览、点「设备管理」进入真实目录的旧版。开发 Agent 在管理 Mac 构建域名前端，在 A 切换静态资源。沿用已核验的 web11 网关程序和服务定义。除网页入口重新启动外，不变更 Pi、调用端、项目目录、入网授权、签名投影或其他节点。网关重启后临时会话可能需要重新登录，四端观察需要重新收齐。历史章节中原 r11 和 web11 的命令只适用于回退后的基线。
 
-**上一版基线。** [发布验收](../delivery/results.md#地球首页正式发布)记录了源提交和摘要。在 A 上用 `readlink /opt/clusterpilot-web` 核对站点目录 `/opt/clusterpilot-releases/20261214-web11-globe1`。匹配后在 `/opt/clusterpilot-releases/20261214-r11-globe1` 执行 `sha256sum --strict --quiet -c SHA256SUMS`、`python3 -B link_gateway.py verify` 和 `python3 -IB current_receipts.py verify`。
+**历史版本核对。** [发布验收](../delivery/results.md#地球首页正式发布)记录了源提交和摘要。在 A 上用 `readlink /opt/clusterpilot-web` 核对站点目录 `/opt/clusterpilot-releases/20261214-web11-globe1`。匹配后在 `/opt/clusterpilot-releases/20261214-r11-globe1` 执行 `sha256sum --strict --quiet -c SHA256SUMS`、`python3 -B link_gateway.py verify` 和 `python3 -IB current_receipts.py verify`。
 
 **首次切换。** 以下三步仅用于从原 web11 复现此次发布。开始前，确认 A 的 `/opt/clusterpilot-web` 指向 `/opt/clusterpilot-releases/20261214-web11`。在 `20261214-r11` 下核验摘要、网关与回执。已有目标目录时不要覆盖。后续发版需要新版本目录与相应的校验规则。
 
@@ -134,7 +134,7 @@ python3 -IB current_receipts.py verify
 
 ### 域名入口的构建与复查
 
-域名服务是独立的 Go 1.26 以上模块。根目录的 Go 调用端仍用自己的依赖。开发 Agent 在仓库根目录、已安装 UI 依赖的环境执行以下命令。
+域名服务是独立的 Go 1.26 以上模块。根目录的 Go 调用端仍用自己的依赖。以下命令复查通用网关和普通网页。正式站双空间另按[本机复核](#真实项目认知网络发布)构建带认知入口的网页，避免误用普通版。开发 Agent 在已安装 UI 依赖的仓库根目录执行。
 
 ```sh
 npm run build:web --prefix ui
@@ -156,7 +156,7 @@ A 的 `/opt/clusterpilot-web` 是域名服务的发布链接。更新前对照[�
 
 | 对象 | 在对应机器上复查 |
 | --- | --- |
-| A 的用户展示与交互页 | [地球首页的静态更新](#地球首页的静态更新)沿用 web11 网关。按站点链接选择匹配的发布包，核对网关、资源和回执 |
+| A 的用户展示与交互页 | 按[站点链接和工具目录](#真实项目认知网络发布)选择匹配的发布包，核对网关、资源和回执 |
 | D 的转发程序 | 在 `/opt/clusterpilot-relay` 运行 `sha256sum --strict -c SHA256SUMS`、`python3 -B standby_relay.py verify`。用 `systemctl is-enabled clusterpilot-relay` 核实开机启动。只核对运行状态、连接计数与摘要，避免输出完整配置 |
 | A、B、C 的连接 | 在 `/opt/clusterpilot-standby` 运行 `python3 -B standby_peer.py A verify`，将角色替换为本机。核对 `transport_up`、`relay_seen` 和 `original_up`。B 自身是原入口，原主动连接数为零。检查 `systemctl is-active clusterpilot-standby`。该单元在组网服务启动后补上备用连接 |
 | Mac 的连接 | 在 `~/Library/Application Support/ClusterPilotNode/standby` 运行 `python3 -B standby_peer.py Mac verify`。用户级 `org.clusterpilot.standby` 登录时和每 120 秒核对一次。两条物理路径由 `org.clusterpilot.links` 维护。按[独立出口](#mac-独立出口)区分新旧连接。未登录、睡眠和换网时可能暂时不可用 |
@@ -233,7 +233,7 @@ Rust 监听更新器候选版本固定为 `/opt/clusterpilot-releases/20261216-r
 
 ## 七天只读授权与版本历史
 
-本节记录 r4 的基础配置，当前调用端和目标见 [r7](#设备互验与续签)，Go 调用端和附加中继见[上一节](#常驻中继和调用端恢复)。2026-12-13，Linux 在各机的 `/opt/clusterpilot-releases/20261213-r4`，当时域名入口 `20261213-web4`（现为 [web11](#退网预演目录与签名报告)），Mac 运行 rust-v3。首次安装、旧发布包仅用于复查演进过程。执行身份、网络和引导流程没有跟着页面升级。证据见 [r4 验收](../delivery/results.md#七天只读授权与项目历史上线)。
+本节记录 r4 的基础配置，当前调用端和目标见 [r7](#设备互验与续签)，Go 调用端和附加中继见[上一节](#常驻中继和调用端恢复)。2026-12-13，Linux 在各机的 `/opt/clusterpilot-releases/20261213-r4`，当时域名入口 `20261213-web4`（现行入口见[站点版本表](#真实项目认知网络发布)），Mac 运行 rust-v3。首次安装、旧发布包仅用于复查演进过程。执行身份、网络和引导流程没有跟着页面升级。证据见 [r4 验收](../delivery/results.md#七天只读授权与项目历史上线)。
 
 | 位置 | 当前职责及自检 |
 | --- | --- |
@@ -489,12 +489,12 @@ sudo node-rs/target/release/clusterpilot-prepare \
 
 **日常验证。** `check_links.py` 当前检查 web7 及以后的资源预演响应。复查 web5 或 web6 时用对应版本的检查工具，不要将新字段缺失误判为组网中断。管理 Mac 从根目录运行 `python3 -B deploy/web/check_links.py`。它用已有 SSH 引导临时所有者登录，仅核对脱敏状态和四台普通节点的预演，最后退出本次登录。`--wait 55` 要求四端都确认本版。仅当用户允许在健康网络短暂更改顺序时使用 `--round-trip`，会在 D/B 和 B/D 间切换一次并验证重复提交。失败时先读现行版本，不覆盖另一项新决定。
 
-- 在 A 上按[地球首页的静态更新](#地球首页的静态更新)核对站点链接，在对应发布包目录运行 `python3 -B link_gateway.py verify`。服务器按 `/etc/clusterpilot/links-registry.json` 的四把设备回报公钥核对签名，策略记录位于 `/var/lib/clusterpilot-web/links-policy.json`。状态缺失、权限不对或格式异常时停用网络接口，登录和查询仍独立运行。
+- 在 A 上按[现行站点](#真实项目认知网络发布)核对链接，在对应工具目录运行 `python3 -IB link_gateway.py verify`。服务器按 `/etc/clusterpilot/links-registry.json` 的四把设备回报公钥核对签名，策略记录位于 `/var/lib/clusterpilot-web/links-policy.json`。状态缺失、权限不对或格式异常时停用网络接口，登录和查询仍独立运行。
 - A、B、C 上进入 `/opt/clusterpilot-links`，分别执行 `python3 -B link_release.py A verify`，替换为本机角色。核对 `systemctl is-active clusterpilot-links clusterpilot-link-local` 和 `systemctl is-enabled clusterpilot-links`。前者以动态用户向固定域名发送签名回报，后者只在本机回环访问 EasyTier。两个进程均未实现变更原网身份的操作。启动时从原 standby 读取已核对的地址清单副本。地址变化后只重启 `clusterpilot-links` 并重新核对回报。
 - Mac 在 `~/Library/Application Support/ClusterPilotNode/links` 运行 `python3 -B link_mac.py verify`。用户登录时由 `org.clusterpilot.links` 运行，睡眠或登出会导致观察过期。原 `org.clusterpilot.standby` 继续工作。
 - 三台 Linux 的 `/var/lib/clusterpilot-links` 和 Mac 上述私有目录均含 `report.seed` 与 `order.json`。任何设备退役时先在 A 移除回报公钥，重新加载网关后另查应用权限和网络资格。重装时单独生成新身份，不复制种子、原网设置或其他设备的签名材料。
 
-**复建。** 仅用于上述 web4、原四端及本轮新增服务不存在的初始环境。管理 Mac 运行 `bash deploy/peer/build_links_legacy.sh /绝对路径/全新目录`。用原受信管理路径分别交付 linux、mac、web 三个子目录的内容。Linux 为 `/opt/clusterpilot-links`，属主 root、0755，Mac 为上述用户私有目录、0700，web 为 A 的 `/opt/clusterpilot-releases/20261213-links1`、属主 root。核实每个 SHA256SUMS 和原有 standby。以下是历史部署顺序。当前正式入口为 [web11](#退网预演目录与签名报告)。分别执行[Linux 安装工具](../../deploy/peer/link_release.py) `角色 prepare` 和 [Mac 安装工具](../../deploy/peer/link_mac.py) `prepare`。在受信管理连接中使用 `public` 返回各自回报公钥，按稳定 ID 组织成四键 JSON 经标准输入交给 A 的[网关切换程序](../../deploy/peer/link_gateway.py) `prepare`。不打印设备现场设置。逐台执行 `activate` 并检查启动状态。A 最后切换 web5，执行 `activate` 后有 12 分钟本机回退保护。依次核对 `check_owner.py --handoff`、`check_links.py --wait 55`、两端观察和系统日志，再在网关运行 `confirm`。
+**复建。** 仅用于上述 web4、原四端及本轮新增服务不存在的初始环境。管理 Mac 运行 `bash deploy/peer/build_links_legacy.sh /绝对路径/全新目录`。用原受信管理路径分别交付 linux、mac、web 三个子目录的内容。Linux 为 `/opt/clusterpilot-links`，属主 root、0755，Mac 为上述用户私有目录、0700，web 为 A 的 `/opt/clusterpilot-releases/20261213-links1`、属主 root。核实每个 SHA256SUMS 和原有 standby。以下是历史部署顺序。当前正式入口见[站点版本表](#真实项目认知网络发布)。分别执行[Linux 安装工具](../../deploy/peer/link_release.py) `角色 prepare` 和 [Mac 安装工具](../../deploy/peer/link_mac.py) `prepare`。在受信管理连接中使用 `public` 返回各自回报公钥，按稳定 ID 组织成四键 JSON 经标准输入交给 A 的[网关切换程序](../../deploy/peer/link_gateway.py) `prepare`。不打印设备现场设置。逐台执行 `activate` 并检查启动状态。A 最后切换 web5，执行 `activate` 后有 12 分钟本机回退保护。依次核对 `check_owner.py --handoff`、`check_links.py --wait 55`、两端观察和系统日志，再在网关运行 `confirm`。
 
 **回退。** 网关运行 `rollback` 恢复原发布链接和对应进程，保留较新的本地策略、信任状态和已撤销记录。登录入口重启会结束临时会话和近期验证。每台回报程序的 `rollback` 只停该设备新增的观察和补连程序。原备用连接、原网进程、D 的转发和目标服务权限保持原状。不要用 `standby_peer.py rollback` 替代。已有安装更新时保留本机签名种子及最高修订，逐机验证并用新目录准备回退，不重复执行 `prepare`。
 
@@ -502,7 +502,7 @@ sudo node-rs/target/release/clusterpilot-prepare \
 
 2026-12-13 18:34 域名网关曾升级至 `20261213-web6`，使用 web5 原页面文件和服务配置。A 上的独立 E 使用 A 现有原网管理权限，新增专用的本地身份。B 不变更原签发库。D 无资格发布权。先核对[本轮记录](../delivery/results.md#a-备用资格发布和-web6)，再使用[主备和预演接口](../network/contact-order.md)查状态。
 
-- A 和 B 在 `/opt/clusterpilot-admission` 执行 `sha256sum --strict -c SHA256SUMS`，再分别执行 `python3 -IB admission_release.py A verify` 和 `python3 -IB admission_release.py B verify`。A 另在[当前网页发布包目录](#地球首页的静态更新)运行 `python3 -B link_gateway.py verify`。原四端回报继续核对。B 的外发服务有 `80-clusterpilot-observation.conf`，本机助手仍用原目录。
+- A 和 B 在 `/opt/clusterpilot-admission` 执行 `sha256sum --strict -c SHA256SUMS`，再分别执行 `python3 -IB admission_release.py A verify` 和 `python3 -IB admission_release.py B verify`。A 另在[当前网页工具目录](#真实项目认知网络发布)运行 `python3 -IB link_gateway.py verify`。原四端回报继续核对。B 的外发服务有 `80-clusterpilot-observation.conf`，本机助手仍用原目录。
 - [B 核对进程](../../deploy/peer/admission_source.py)每 15 秒核对原数据与运行中的受限成员元数据，仅向本机回报程序提供公开投影摘要。网页拿不到原始库。B 的 Ed25519 签名覆盖该摘要，A 的[本地监控](../../deploy/peer/admission_monitor.py)按固定公钥再验一次。只有完全匹配已批准集合且近期有签名回报时，距上次发布达到 24 小时才准续期，单次上限 7 天，截止由 B 的签名时间计算。原始成员期限更早时按更早时间。续期不得新增成员、换公钥或扩大权限。
 - A 的 `clusterpilot-admission-monitor` 只用本地套接字和内核连接状态，维护私有签名与版本。`clusterpilot-admission-publisher` 以动态用户运行。E 只主动连已登记的 D，禁用 TUN 和传输监听，服务 cgroup 仅允许 D 的单地址，使用专用虚拟地址，具体值从 A 的受控本地清单核对。保留该地址，不能与成员、试验实例或新机共用。签名工具、原网管理凭据、业务服务凭据分开管理。
 - [守护程序](../../deploy/peer/admission_guard.py)重复运行 [Rust 核验](../../node-rs/src/bin/clusterpilot-membership/renew.rs)，签名投影变化、到期或本机时钟回退会停止旧发布进程。出现新的不匹配证明时监控写入 `blocked` 并停用 E。只缺 B 证据则不续期，保留最后有效版本。未能签发新版本不会延长旧版。过期或阻止后不能简单删除保护文件。检查 B 的最新批准清单、A 的签名历史及执行端授权，变更必须重新批准。已送达的业务撤权优先核实，不能通过重启旧网替代。
