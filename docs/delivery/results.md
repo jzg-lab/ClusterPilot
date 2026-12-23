@@ -30,7 +30,9 @@
 
 ### 从地球进入同一个项目
 
-**当前状态。** 已确认 [web19](https://cluster.aglearn.ai/)，站点目录 `20261223-web19-spaces3`，上个确认版本 [web16](#web16-认知球外沿和层线)。点香港 B 后选「查看设备上的程序」，进入[数字空间](https://cluster.aglearn.ai/?view=cognition)。[清单与截图](../experiments/self-project/README.md#线上批次) · [核对和回退](../operations/runbook.md#真实项目认知网络发布)
+**当前状态。** 2026 年 12 月 23 日北京时间 17:48:57，开发 Agent 经所有者授权将 A 从 web19 切到 `20261223-web20-services`。17:52:25 收齐四端，17:52:29 确认。两项网页服务正常，12 分钟保护已停止。[香港 B](https://cluster.aglearn.ai/?device=B) → 查看服务关系 → 观察端 → 回到现实空间，实测返回香港 B。东京 C 仍只登记一个程序。未开启生产自检、登记写入或新的 Pi 权限。[核验记录](../experiments/self-project/README.md#线上批次) · [发布步骤](../operations/runbook.md#真实项目认知网络发布)
+
+**上一批。** 已确认 [web19](https://cluster.aglearn.ai/)，站点目录 `20261223-web19-spaces3`，上个确认版本 [web16](#web16-认知球外沿和层线)。点香港 B 后选「查看设备上的程序」，进入[数字空间](https://cluster.aglearn.ai/?view=cognition)。[清单与截图](../experiments/self-project/README.md#线上批次) · [核对和回退](../operations/runbook.md#真实项目认知网络发布)
 
 2026 年 12 月 23 日，北京时间。web19 复用 web18 的程序、目录、项目快照和七份网页。只变更[两份发布工具](../experiments/self-project/spaces/SHA256SUMS.web19)，清单 SHA-256 为 `a8b2cd3262cee48ae89f5020bfff418f4eae8296f1ec9e6575c6e71c99801df1`。所有者允许本批次等设备上报至激活后 35 分钟。开发 Agent 在管理 Mac 核对两端清单，A 于 09:33:18 从 web16 激活。网页保护到 09:45:18，设备保护到 10:08:18。09:34 已收到 A、东京 C 和 Mac 的本轮报告。
 

@@ -13,7 +13,7 @@
 
 ### 先看真实项目
 
-**[登录查看现实空间](https://cluster.aglearn.ai/)** · [数字空间](https://cluster.aglearn.ai/?view=cognition) · [淡橘色全景球](https://cluster.aglearn.ai/?view=cognition&mode=atlas&layout=sphere) · [本次发布证据](docs/delivery/results.md#真实项目认知网络上线)。在地球上选香港 B，再点「查看设备上的程序」。两边都能看到这台机器、程序和关联项目。当前有 4 台服务器和 1 台电脑，Mac 没有登记地理位置，保留在资源目录中。A 上的 Rust 认知内核读取发布时核对的项目快照。「已登记程序」只计入这份资料里明确部署在该设备上的程序，其他项目和实时运行状态仍待核实。容量按需读取，历史和权限从[设备管理](https://cluster.aglearn.ai/?view=devices)查看。
+**[登录查看现实空间](https://cluster.aglearn.ai/)** · [数字空间](https://cluster.aglearn.ai/?view=cognition) · [淡橘色全景球](https://cluster.aglearn.ai/?view=cognition&mode=atlas&layout=sphere) · [本次发布证据](docs/delivery/results.md#真实项目认知网络上线)。在地球上选香港 B，再点「查看服务关系」。两边都能看到这台机器、程序和关联项目。当前有 4 台服务器和 1 台电脑，Mac 没有登记地理位置，保留在资源目录中。A 上的 Rust 认知内核读取发布时核对的项目快照。「已登记程序」只计入这份资料里明确部署在该设备上的程序，其他项目和实时运行状态仍待核实。容量按需读取，历史和权限从[设备管理](https://cluster.aglearn.ai/?view=devices)查看。
 
 在安装依赖的 Mac 上双击[查看本项目.command](ui/cognition/查看本项目.command)，点「在图中查看」或「读取本机版本」。它直接核对 ClusterPilot 主工作树的 Git 引用。未提交改动和线上版本需另查。[接手步骤](docs/delivery/cognition-handoff.md#查看真实工作树) · [首次项目图](docs/experiments/self-project/first/graph.jpg) · [核对线上部署、本机提交及失败记录时读这里](docs/experiments/self-project/README.md)。
 

@@ -51,10 +51,11 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 **设备和对话。** 同一页面经 `/api/inventory` 读取 A 的目录，按设备编号关联。所有者点击「读取容量」或「让管理员巡查」后，页面重新核对目录，再用 `/api/resources` 逐台请求。A 以 management 身份发起，目标设备核验权限并返回结果。气泡打开时读取 `/api/chat`，发送时由 `/api/chat/send` 交给 A 的管理 Pi。正式站的发布复核只取网页、目录、状态和项目登记，无需点击巡查或发消息。其他管理功能从[设备管理](https://cluster.aglearn.ai/?view=devices)进入。
 
-**核对版本。** 先在 A 执行 `readlink /opt/clusterpilot-web`，按下表选择对应的工具目录，再运行下列命令。目录都位于 `/opt/clusterpilot-releases/`。本次[已确认 web19](../delivery/results.md#从地球进入同一个项目)，对应 r19。日常复查只做核验，无需重复准备、激活或确认。
+**核对版本。** 先在 A 执行 `readlink /opt/clusterpilot-web`，按下表选择对应的工具目录，再运行下列命令。目录都位于 `/opt/clusterpilot-releases/`。本次[已确认 web20](../delivery/results.md#从地球进入同一个项目)，对应 r20。日常复查只做核验，无需重复准备、激活或确认。
 
 | 站点目录 | 工具目录 | 源提交 | 数据目录名 |
 | --- | --- | --- | --- |
+| `20261223-web20-services` | `20261223-r20-services` | `9c5227d7` | `cognition-20261223-v4` |
 | `20261223-web19-spaces3` | `20261223-r19-spaces3` | 网页与程序 `1da4fec`，发布工具 `fb0fd33` | `cognition-20261223-v4` |
 | `20261223-web18-spaces2` | `20261223-r18-spaces2` | `1da4fec` | `cognition-20261223-v4` |
 | `20261223-web17-spaces` | `20261223-r17-spaces` | `6ed62e5` | `cognition-20261223-v4` |
@@ -67,6 +68,8 @@ python3 -IB current_receipts.py verify
 ```
 
 **本机复核。** 在管理 Mac 的同版源码执行 `npm run build:web --prefix ui -- --cognition`。在仓库根目录运行 `python3 -B deploy/web/check_owner.py --handoff --frontend --cognition`。检查脚本会替换未使用的临时交接并退出本次会话，不要和其他交接同时运行。仅需隔离测试时，先运行 `cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cognition`，然后在 `deploy/web` 运行 `CP_WEB_BROWSER=1 CP_COGNITION_BROWSER=1 go test -count=1 -run '^TestBrowserLogin$' -v .`。
+
+**从 web19 发布 web20。** 按[清单](../experiments/self-project/spaces/SHA256SUMS.web20)核对 r20。旧版检查和回退目标均为 web19。复用 v4 快照。下列步骤跳过第 3 步，激活后只有 12 分钟保护，禁止执行 `await-reports`。核对「香港 B → 查看服务关系 → 观察端 → 回到现实空间」和四端基线后再确认。
 
 **从 web16 发布双空间。** web17 与 web18 均曾因设备上报未收齐自动回退到 web16。web19 的站点文件与 web18 完全一致。快照中的发布批次字段保留首次整理资料时的 web17。实际运行版本以 A 的站点链接、进程和清单为准。后续新批次使用新目录，并同步更新[网关切换](../../deploy/peer/link_gateway.py)、[回执核验](../../deploy/peer/current_receipts.py)和[回执发布选择](../../scripts/sync_peer_receipts.py)。
 
