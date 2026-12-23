@@ -4,6 +4,28 @@
 
 [直接看项目图](first/graph.jpg) · [本机版本与请求](first/board.jpg) · [后台复核](first/review.jpg) · [重新打开项目](../../delivery/cognition-handoff.md#查看真实工作树)
 
+## 单设备定时发现
+
+2026 年 12 月 23 日，北京时间。开发 Agent 按所有者要求验证「新开一个程序后，页面能否告诉我并记住用途」。使用两个一次性 Linux 虚拟机和管理 Mac 的隔离 HTTPS 网关。未读取生产服务、启用管理 Pi 或调用模型。C 是测试编号。以下各项分开运行，未在正式站发布。
+
+| 实验 | 观察与限制 |
+| --- | --- |
+| aarch64 实采 | 用[设备发布者](../../../scripts/service_summary.py)和[定时器](../../../deploy/peer/clusterpilot-services.timer)读取 99 个系统单元、2 个带 Compose 标签的容器服务和 1 个独立容器。运行中的 13 个系统单元取得本次调用标识。三个容器均在虚拟机内运行休眠程序，没有业务数据。此环境为发布者提供了 Docker 组权限，不可照搬到生产 |
+| 定时新增 | 在独立工作区确认一项服务属于合成的「相册」项目，操作编号前缀 `a85c1542`，复核 5/5。启动一个新的独立容器。前后两次设备摘要相隔 32 秒，102 → 103 项。测试脚本取回摘要经私有输入导入，第二次新增 1 项，原确认仍为 1 项。增量复核 5/6，未为其余对象重复写入摘要。32 秒是设备采样间隔，网页的自动读取周期为五分钟 |
+| x86_64 传输 | 用[17 项清单](discovery/SHA256SUMS.trial)的 Linux 程序和[复验脚本](discovery/transport.py)，本机 UI → A 控制器 → HTTPS 目标进程 → 私有回执 → SQLite。独立进程同处一台虚拟机。系统服务 99 项全部读回，双方审计请求前缀 `808f3d32`，日志没有存清单正文。初次复核 299/400，计数与每项三条直接事实及两条清单记录相符，图层等其余条目未独立核实。先撤目标授权返回 403，再撤 A 授权返回 403 且目标日志不再增长。未验证跨物理机、故障回退或生产变更 |
+| 网页与续用 | [自动回归](discovery/enrolled-web.log)使用临时网关、真实工作区和模拟的 UI 服务回执。桌面立即自检，未知 worker 显示两个实例，新建「相册项目」，刷新和第二个手机浏览器读回。另测无浏览器会话的后台读取、无效会话及过期拒绝。未实际等满五分钟。Rust 测试覆盖进程重开、同名替换、重复批次、过期、拒绝外部报告及匹配已有单元 |
+| 修正 | 同秒连续入库，曾因采集时间早于图写入、来源随请求变化，出现复核 0/2。登记时记录收件时间，设备采集时间用于来源序号、时效和清单。相同采集时刻不同内容被拒绝。未变化的服务只更新清单，回归断言通过。节点 Rust 测试通过 150 项、忽略 2 项，网页 Rust 库通过 47 项、忽略 1 项，Go 全包和目录 9 项通过 |
+
+**复验入口。** 先按[单设备试用](../../operations/runbook.md#单设备服务清单试用)准备一次性 x86_64 Linux，配置 profile 为 trialC，sources 仅 systemd。使用全新目录，将 [local_tls.py](../../../tests/local_tls.py) 和 [transport.py](discovery/transport.py) 放在试用包根目录，在发布者刷新摘要后执行 `python3 -B transport.py`。脚本使用临时身份和回环地址 17409、17410、17412，不使用生产配置。浏览器回归从源码根目录执行下列命令，沿用仓库既有依赖。
+
+```sh
+cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cognition --bin clusterpilot-services --example service_spaces
+npm run build:web --prefix ui -- --cognition
+node ui/cognition/build.mjs --service-lab
+node --test tests/check_world.mjs
+(cd deploy/web && CP_WEB_BROWSER=1 CP_COGNITION_BROWSER=1 CP_INVENTORY_BROWSER=1 CP_SERVICE_LAB_BROWSER=1 go test -count=1 -run '^(TestBrowserLogin|TestBackgroundInventory)$' -v .)
+```
+
 ## 从设备发现服务
 
 **2026 年 12 月 23 日，开发 Mac，源码 `072ea295`。** 用户看到东京 C 只有一个程序，想让设备自检，遇到不清楚的用途再问人。开发 Agent 先对照 [web19 的快照](spaces/project.json)，再用合成服务和独立临时工作区分别检查显示、登记和换助手。下列新增名称、服务和回答都来自样本，没有联系任何目标机、调用模型或改动正式站。接入建议见[调用与授权](../../architecture/access.md#设备自检与服务归属)。

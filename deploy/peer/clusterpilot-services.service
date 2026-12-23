@@ -1,0 +1,22 @@
+[Unit]
+Description=Publish authorized local service summaries
+ConditionPathExists=/etc/clusterpilot/service-inventory.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /opt/clusterpilot/service_summary.py --publish
+TimeoutStartSec=18s
+User=clusterpilot-services
+Group=clusterpilot-summary
+RuntimeDirectory=clusterpilot-services
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0027
+MemoryMax=96M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

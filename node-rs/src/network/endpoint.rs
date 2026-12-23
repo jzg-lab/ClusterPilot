@@ -411,9 +411,12 @@ impl Endpoint {
             }
             let response = sender.send_request(req).await.map_err(|_| TRANSPORT)?;
             let code = response.status().as_u16();
-            let data = to_bytes(Body::new(response.into_body()), 4096)
-                .await
-                .map_err(|_| ("unreachable", "incomplete_response"))?;
+            let data = to_bytes(
+                Body::new(response.into_body()),
+                if path == "/v1/services" { 264192 } else { 4096 },
+            )
+            .await
+            .map_err(|_| ("unreachable", "incomplete_response"))?;
             if self.resolve().map_err(|_| IDENTITY)? != route {
                 return Err(IDENTITY);
             }

@@ -96,7 +96,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       row.setAttribute("aria-pressed","false");
       row.dataset.id=node.id;
       row.style.setProperty("--i",Math.min(index,8));
-      if (node.programs) row.append(el("small","role",short(node)));
+      if (node.programs) row.append(el("small","role",node.discovery?.live&&node.discovery.asking.length?"待确认 "+node.discovery.asking.length:short(node)));
       row.onpointerenter=event=>{if(event.pointerType==="mouse")peek(row,node)};
       row.onfocus=()=>{if(row.matches(":focus-visible"))peek(row,node)};
       row.onpointerleave=row.onblur=hide;
@@ -177,13 +177,14 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       const related=device.projects.filter(({via})=>via.includes(node));
       const pending=device.discovery?.asking.includes(node.id);
       const amount=obs?.instances>1?el("small","multiplicity","× "+obs.instances):null;
-      const caption=related.length?related.map(({project})=>project.name).join("、"):pending?"待确认":obs?"暂未关联":"";
+      const fresh=device.discovery?.live&&device.discovery.added.includes(node.id)&&obs?.current;
+      const caption=related.length?related.map(({project})=>project.name).join("、"):pending?"待确认":fresh?"新发现":obs?"暂未关联":"";
       const state=obs&&(!obs.current||!obs.running||obs.running!==obs.instances)?
         el("small","program-status",observationText(obs)):null;
       const title=el("span","program-name",el("span","",el("b","",node.name),state),amount);
       const b=button(title,null,()=>choose(node.id),"object-link app-link");
       b.dataset.ref=node.id;
-      b.classList.toggle("awaiting",!!pending);
+      b.classList.toggle("awaiting",!!pending||!!fresh);
       b.prepend(artwork(node));
       if(caption)b.append(el("span","assignment",related.length?icon("Folder"):pending?icon("MessageCircle"):null,el("span","",caption)));
       b.append(icon("ChevronRight"));
@@ -191,7 +192,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       return b;
     };
     const section=group(label,[pageRows(items,row,"服务")],items.length,"program-list");
-    if(source)section.querySelector("small").textContent=source==="compose"?"Docker Compose":"systemd";
+    if(source)section.querySelector("small").textContent=source==="compose"?"Docker Compose":source==="docker"?"Docker":"systemd";
     return section;
   }
   function chooseFilter(node,holder) {
@@ -201,6 +202,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       ["running","运行中",scan.items.filter(n=>n.current&&n.running).length],
       ["stopped","未运行",scan.items.filter(n=>n.current&&!n.running).length],
       ["history","历史",scan.items.filter(n=>!n.current).length]];
+    if(scan.live)filters.splice(1,0,["unknown","未归属",scan.items.filter(n=>n.current&&!n.projects.length).length]);
     for (const [key,label,count] of filters) {
       if(!count&&key!=="current")continue;
       const toggle=button(label+" "+count,null,()=>{
@@ -236,7 +238,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     const caption=current&&scan.request?[current.length?"本次 "+current.length+" 项服务，"+current.reduce((sum,n)=>sum+n.instances,0)+" 个实例":"暂无有效样本",
       scan.items.length>current.length?"另有 "+(scan.items.length-current.length)+" 项历史记录":""].filter(Boolean).join(" · "):
       device?[short(node),place?place.place+" · "+place.area+"级位置":"未登记位置"].join(" · "):
-      obs?[obs.source==="compose"?obs.scope:"系统服务",obs.source==="compose"?"Docker Compose":"systemd",observationText(obs)].filter(Boolean).join(" · "):
+      obs?[obs.source==="systemd"?"系统服务":obs.scope,obs.source==="compose"?"Docker Compose":obs.source==="docker"?"Docker":"systemd",observationText(obs)].filter(Boolean).join(" · "):
       isProject?(data.discovery?"项目":"项目 · 只读快照"):type(node)[1];
     const head=el("div","object-head",el("span","object-icon",artwork(node)),
       el("div","",el("h1","",node.name),note(caption)));
@@ -247,12 +249,15 @@ export function panels({choose,enter,locate,check,service,filtered}) {
         const path=pathNames[node.row.link] || pathNames.unknown;
         parts.push(note("A 观察到的路径 · "+path+" · "+time(data.live.observed)));
       }
+      if(scan?.live)parts.push(service.controls(scan));
+      else if(!data.discovery&&!node.computer&&!node.relay&&!node.inventoryOnly)
+        parts.push(note("服务自检未授权 · 仅显示项目登记"));
       if(!data.discovery)parts.push(capacity(node));
       if (node.inventoryOnly) parts.push(note("仅在设备目录中，暂未关联项目图。"));
       else {
         const lists=serviceGroups(node,filter);
         const holder=el("div","programs-on-host",...lists.map(list=>programList(node,list)));
-        if(scan?.request&&(current.length>8||current.length<scan.items.length))parts.push(chooseFilter(node,holder));
+        if(scan?.request&&(scan.live||current.length>8||current.length<scan.items.length))parts.push(chooseFilter(node,holder));
         if(!lists.length)holder.append(group("已登记程序",[note("未登记程序")],0));
         parts.push(holder);
         if (node.projects.length) parts.push(group("关联项目",node.projects.map(({project,via})=>

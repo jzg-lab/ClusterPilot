@@ -1,9 +1,9 @@
 use super::*;
 
 // A scope is only a human-readable group. A trusted deployment identity
-// is registered separately by the isolated launcher. An unrecognised
-// deployment can be observed but cannot receive a durable business link.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+// is registered separately. Invocation and instance identities expire on
+// replacement. An observation with no identity cannot be assigned.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reading {
     source: String,
@@ -14,7 +14,7 @@ pub struct Reading {
     running: u32,
     state: String,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Coverage {
     source: String,
@@ -45,6 +45,15 @@ pub struct Item {
 #[derive(Clone, Serialize)]
 pub struct Snapshot {
     pub fixture: bool,
+    #[serde(skip)]
+    live: bool,
+    pub added: Vec<Id>,
+    #[serde(skip)]
+    known: BTreeMap<(String, String), (Id, String)>,
+    #[serde(skip)]
+    label: String,
+    #[serde(skip)]
+    pub projects: BTreeMap<Id, String>,
     device: Id,
     pub observed: i64,
     pub request: Option<String>,
@@ -131,7 +140,9 @@ impl Reading {
                 "failed" | "running" | "inactive" | "exited" | "other"
             )
             && match self.source.as_str() {
-                "compose" => valid(&self.role) && self.identity.as_ref().is_none_or(|id| valid(id)),
+                "docker" | "compose" => {
+                    valid(&self.role) && self.identity.as_ref().is_none_or(|id| valid(id))
+                }
                 "systemd" => {
                     unit(&self.role)
                         && self.scope == "system"
@@ -154,9 +165,44 @@ impl Reading {
     }
 }
 impl Snapshot {
-    pub fn restore(k: &mut Kernel, device: Id) -> Outcome<Self> {
+    pub fn restore(k: &mut Kernel, device: Id, live: bool, fixture: bool) -> Outcome<Self> {
+        let fields = details(k, device)?;
+        let label = if live {
+            fields
+                .get("自检设备")
+                .and_then(Value::as_str)
+                .ok_or(Fault::Denied)?
+                .to_owned()
+        } else if fixture {
+            "东京 C".into()
+        } else {
+            "隔离 Linux".into()
+        };
+        let projects = if live {
+            match fields.get("自检项目") {
+                Some(value) => parse(value)?,
+                None => BTreeMap::from([(1, "ClusterPilot".to_owned())]),
+            }
+        } else {
+            BTreeMap::from([
+                (1, "ClusterPilot".into()),
+                (2, "客户相册".into()),
+                (3, "工作室官网".into()),
+            ])
+        };
         let mut state = Self {
-            fixture: device == SAMPLE,
+            fixture,
+            live,
+            label,
+            added: vec![],
+            known: if let Some(v) = fields.get("自检映射") {
+                parse::<Vec<((String, String), (Id, String))>>(v)?
+                    .into_iter()
+                    .collect()
+            } else {
+                BTreeMap::new()
+            },
+            projects,
             device,
             request: None,
             observed: 0,
@@ -164,7 +210,6 @@ impl Snapshot {
             items: vec![],
             asking: vec![],
         };
-        let fields = details(k, device)?;
         let Some(index) = fields.get(BOUND) else {
             return Ok(state);
         };
@@ -173,12 +218,23 @@ impl Snapshot {
         state.request = Some(request.clone());
         state.observed = observed;
         state.coverage = coverage;
+        let current_ids = if live {
+            let (current, added): (BTreeSet<Id>, Vec<Id>) =
+                parse(fields.get("本次观察").ok_or(Fault::Conflict)?)?;
+            state.added = added;
+            Some(current)
+        } else {
+            None
+        };
         for id in ids {
             let values = details(k, id)?;
             let (last, reading): (String, Reading) =
                 parse(values.get(INFO).ok_or(Fault::Conflict)?)?;
-            let current = last == request && (state.fixture || now() < observed + TTL);
-            let editable = reading.identity.is_some() && id != 42;
+            let current = current_ids
+                .as_ref()
+                .map_or(last == request, |ids| ids.contains(&id))
+                && (state.fixture || now() < observed + TTL);
+            let editable = reading.identity.is_some() && id >= FIRST;
             let (projects, receipt, skipped, answered): (Vec<Id>, Option<String>, bool, i64) =
                 match values.get(CHOICE) {
                     Some(v) => parse(v)?,
@@ -201,7 +257,8 @@ impl Snapshot {
                 && row.editable
                 && row.projects.is_empty()
                 && !row.skipped
-                && row.reading.source == "compose"
+                && (!live || row.reading.running > 0)
+                && (row.reading.source == "compose" || live && row.reading.source == "docker")
             {
                 groups
                     .entry((&row.reading.identity, &row.reading.scope))
@@ -216,15 +273,39 @@ impl Snapshot {
         }
         Ok(state)
     }
+    pub fn same_report(&self, report: Report) -> bool {
+        let key = |r: &Reading| (r.source.clone(), r.scope.clone(), r.role.clone());
+        let mut rows = report.items;
+        rows.sort_by_key(key);
+        self.coverage == report.coverage
+            && self
+                .items
+                .iter()
+                .filter(|r| r.current)
+                .map(|r| &r.reading)
+                .eq(rows.iter())
+    }
     pub fn validate(&self, a: &ActionRequest) -> Outcome<()> {
         let unique = |ids: &[Id]| ids.iter().copied().collect::<BTreeSet<_>>().len() == ids.len();
+        if let Some(name) = &a.new_project
+            && (!self.live
+                || a.op != "assign"
+                || name.trim() != name
+                || name.is_empty()
+                || name.chars().count() > 60
+                || name.chars().any(char::is_control)
+                || self.projects.len() >= 100
+                || self.projects.values().any(|n| n == name))
+        {
+            return Err(Fault::Denied);
+        }
         if self.request.is_none()
             || a.services.is_empty()
             || !unique(&a.services)
             || !unique(&a.projects)
             || a.services.len() > 1 && a.services != self.asking
             || a.op == "skip" && (!a.projects.is_empty() || a.services != self.asking)
-            || a.projects.iter().any(|id| !PROJECTS.contains(id))
+            || a.projects.iter().any(|id| !self.projects.contains_key(id))
         {
             return Err(Fault::Denied);
         }
@@ -234,7 +315,11 @@ impl Snapshot {
                 .iter()
                 .find(|r| r.id == *id && r.editable && r.current)
                 .ok_or(Fault::Denied)?;
-            if a.op == "assign" && a.projects.is_empty() && row.projects.is_empty() {
+            if a.op == "assign"
+                && a.new_project.is_none()
+                && a.projects.is_empty()
+                && row.projects.is_empty()
+            {
                 return Err(Fault::Denied);
             }
         }
@@ -248,6 +333,25 @@ impl Snapshot {
     ) -> Outcome<(String, Vec<Edit>)> {
         let mut edits = vec![];
         let skip = a.op == "skip";
+        let mut projects = self.projects.clone();
+        if let Some(name) = &a.new_project {
+            let id = *a.projects.last().ok_or(Fault::Denied)?;
+            projects.insert(id, name.clone());
+            edits.push(Edit::Put(Fact::object(
+                id,
+                Class::Entity("project".into()),
+                name,
+            )));
+            edits.push(Edit::Put(Fact::Layer {
+                object: id,
+                layer: "projects".into(),
+            }));
+            edits.push(Edit::Put(attribute(
+                self.device,
+                "自检项目",
+                json!(projects),
+            )));
+        }
         for id in &a.services {
             let row = self
                 .items
@@ -257,8 +361,12 @@ impl Snapshot {
             if row.answered >= c.now {
                 return Err(Fault::Conflict);
             }
-            for project in PROJECTS {
-                let key = id + 1 + project;
+            for &project in projects.keys() {
+                let key = if self.live {
+                    50_000_000 + id * 128 + project.saturating_sub(1000)
+                } else {
+                    id + 1 + project
+                };
                 match (
                     row.projects.contains(&project),
                     a.projects.contains(&project),
@@ -322,13 +430,15 @@ impl Snapshot {
         if origin != profile
             || items.len() > 512
             || observed > c.now
-            || observed < c.now - 30
+            || observed < c.now - if self.live { 75 } else { 30 }
             || observed <= self.observed
-            || coverage.len() != 2
+            || (!self.live && coverage.len() != 2)
         {
             return Err(Fault::Stale);
         }
-        for key in ["systemd", "compose"] {
+        // The live envelope has already been checked against its variable
+        // grant. The isolated replay always requires both original sources.
+        for key in ["systemd", "compose"].into_iter().filter(|_| !self.live) {
             let claim = coverage
                 .iter()
                 .find(|r| r.source == key)
@@ -339,7 +449,10 @@ impl Snapshot {
                 return Err(Fault::Conflict);
             }
         }
-        if items.iter().any(|r| !r.check()) {
+        if items
+            .iter()
+            .any(|r| !r.check() || (!self.live && r.source == "docker"))
+        {
             return Err(Fault::Denied);
         }
         items.sort_by_key(|r| (r.source.clone(), r.scope.clone(), r.role.clone()));
@@ -355,22 +468,39 @@ impl Snapshot {
         let mut links = vec![];
         let mut evidence = vec![];
         let mut ids = vec![];
+        let previous: BTreeMap<_, _> = self.items.iter().map(|i| (i.id, &i.reading)).collect();
+        let mut added = vec![];
         for reading in &items {
             let key = reading.key();
             if !seen.insert(key.clone()) {
                 return Err(Fault::Conflict);
             }
-            let matched = self.fixture && reading.source == "systemd" && reading.role == NODE;
+            let known = if reading.source == "systemd" {
+                reading
+                    .identity
+                    .as_ref()
+                    .and_then(|id| self.known.get(&(reading.role.clone(), id.clone())))
+            } else {
+                None
+            };
+            let matched = known.is_some()
+                || self.fixture && reading.source == "systemd" && reading.role == NODE;
             let id = *index.entry(key).or_insert_with(|| {
                 if matched {
-                    return 42;
+                    return known.map_or(42, |k| k.0);
                 }
                 let id = next;
                 next += 10;
                 id
             });
             ids.push(id);
-            let name = reading.display(self.fixture);
+            if self.live && previous.get(&id) == Some(&reading) {
+                continue;
+            }
+            if !previous.contains_key(&id) && !matched {
+                added.push(id);
+            }
+            let name = known.map_or_else(|| reading.display(self.fixture), |k| k.1.as_str());
             let value = json!([c.task, reading]);
             assets.push(asset(id, "service", name, prop(INFO, value.clone())));
             evidence.push(Edit::Put(attribute(id, INFO, value)));
@@ -391,17 +521,24 @@ impl Snapshot {
         if ids.len() > LIMIT {
             return Err(Fault::Invalid("lab limit"));
         }
+        let mut device_properties = vec![];
+        if self.live {
+            let observation = json!([&ids[..items.len()], added]);
+            device_properties.push(prop("本次观察", observation.clone()));
+            evidence.push(Edit::Put(attribute(self.device, "本次观察", observation)));
+        }
         let meta = json!([c.task, observed, coverage, ids]);
         assets.push(asset(
             self.device,
             "device",
-            if self.fixture {
-                "东京 C"
-            } else {
-                "隔离 Linux"
-            },
+            &self.label,
             prop(BOUND, meta.clone()),
         ));
+        assets
+            .last_mut()
+            .unwrap()
+            .properties
+            .extend(device_properties);
         evidence.push(Edit::Put(attribute(self.device, BOUND, meta)));
         evidence.extend(links.iter().cloned().map(Edit::Put));
         k.trace_tool(
@@ -426,7 +563,10 @@ impl Snapshot {
         if !result.retained.is_empty() {
             return Err(Fault::Conflict);
         }
-        let message = if coverage.iter().all(|c| c.ok) {
+        let added = added.len();
+        let message = if self.live && coverage.iter().all(|c| c.ok) {
+            format!("自检完成，共 {} 项服务，新增 {added} 项。", items.len())
+        } else if coverage.iter().all(|c| c.ok) {
             format!("自检完成，本次记录 {} 项服务。", items.len())
         } else {
             "部分来源不可用，未返回的服务保留为历史记录。".into()

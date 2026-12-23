@@ -16,6 +16,7 @@ import (
 // headers, the UI credential, browser identities or a caller-selected path.
 type cognitionReader struct {
 	mu                sync.Mutex
+	args              []string
 	binary, directory string
 	cmd               *exec.Cmd
 	input             io.WriteCloser
@@ -23,7 +24,7 @@ type cognitionReader struct {
 }
 
 func (c *cognitionReader) start() error {
-	cmd := exec.Command(c.binary)
+	cmd := exec.Command(c.binary, c.args...)
 	cmd.Dir, cmd.Env = c.directory, []string{}
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -88,7 +89,15 @@ func (g *gateway) serveCognition(w http.ResponseWriter, r *http.Request, login s
 		return
 	}
 	compact.WriteByte('\n')
-	data := g.cognition.read(compact.Bytes())
+	var data []byte
+	if s := g.services; s != nil && s.active() {
+		data = s.owner(g, compact.Bytes(), login)
+		if !s.active() {
+			data = nil
+		}
+	} else {
+		data = g.cognition.read(compact.Bytes())
+	}
 	if !g.sessions.valid(login, time.Now()) {
 		reply(w, 401, "请重新登录。")
 		return

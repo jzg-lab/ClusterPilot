@@ -192,7 +192,7 @@ async function load(req={},opts={}){
       verbs.set("builds",sample.relay_builds===true?["登记为构建方","登记的构建方"]:
         ["构建职责待核实","构建职责待核实"]);
     }
-    document.querySelector(".source span").textContent=sample.discovery?(sample.discovery.fixture?"隔离样本":"隔离 Linux"):sample.published?"项目快照 · 只读":sample.local_checkout?"本机真实项目":sample.pilot?"本机隔离项目":sample.demo?"本机模拟数据":"本机工作区";
+    document.querySelector(".source span").textContent=sample.discovery?.live?"设备自检":sample.discovery?(sample.discovery.fixture?"隔离样本":"隔离 Linux"):sample.published?"项目快照 · 只读":sample.local_checkout?"本机真实项目":sample.pilot?"本机隔离项目":sample.demo?"本机模拟数据":"本机工作区";
     const params=opts.start?new URLSearchParams(location.search):null;
     if(params&&sample.pilot&&!params.has("view")){
       showTasks();return true;

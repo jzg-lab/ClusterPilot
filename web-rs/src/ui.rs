@@ -352,6 +352,14 @@ async fn api_action(
             .await
         }
         "/api/candidates" => candidates(state, &data).await,
+        "/api/services" => {
+            let node = data
+                .get("node")
+                .and_then(Value::as_str)
+                .filter(|n| valid_id(n))
+                .ok_or_else(|| UiError::bad("缺少自检设备。"))?;
+            controller(state, &format!("/v1/nodes/{node}/services"), None).await
+        }
         "/api/hostname" | "/api/resources" => {
             let node = data.get("node").and_then(Value::as_str).unwrap_or("B");
             if !valid_id(node) {

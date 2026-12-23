@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -24,6 +25,18 @@ func TestBrowserLogin(t *testing.T) {
 		t.Skip("set CP_WEB_BROWSER=1 after building ui/web-dist")
 	}
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/services" && r.Header.Get("Authorization") == "Bearer local-test" {
+			var body struct{ Node string }
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Node != "C" {
+				t.Error("unexpected service scope")
+				http.NotFound(w, r)
+				return
+			}
+			respondJSON(w, map[string]any{"node": "C", "request_id": strings.Repeat("7", 32),
+				"services": map[string]any{"profile": "testC", "observed": time.Now().Unix(), "coverage": []any{map[string]any{"source": "compose", "ok": true, "count": 1}},
+					"items": []any{map[string]any{"identity": "batch-one", "source": "compose", "scope": "photos", "role": "worker", "instances": 2, "running": 2, "state": "running"}}}})
+			return
+		}
 		if r.URL.Path == "/api/projects" && r.Header.Get("Authorization") == "Bearer local-test" {
 			now := time.Now().UTC()
 			respondJSON(w, map[string]any{"source": "A", "agent": "management", "project": "ClusterPilot", "node": "C", "rows": []map[string]any{
@@ -81,6 +94,14 @@ func TestBrowserLogin(t *testing.T) {
 			g.cognition.binary = binary
 			g.cognition.directory = "workspace"
 			t.Cleanup(g.cognition.stop)
+			if active.Load() != nil && os.Getenv("CP_INVENTORY_BROWSER") == "1" {
+				until := time.Now().Unix() + 3600
+				s := &serviceInventory{node: "C", until: until, reader: cognitionReader{
+					binary: filepath.Join(filepath.Dir(binary), "clusterpilot-services"), directory: "workspace",
+					args: []string{"C", "testC", strconv.FormatInt(until, 10), t.TempDir()}}}
+				g.services = s
+				t.Cleanup(s.reader.stop)
+			}
 		}
 		if err := g.sessions.openState(state); err != nil {
 			return err
@@ -137,5 +158,49 @@ func TestBrowserLogin(t *testing.T) {
 	}
 	if len(checked.state.Keys) != 0 || len(checked.state.Browsers) != 0 {
 		t.Fatal("fixture login cleanup failed")
+	}
+}
+
+// Run the scheduled path without any browser session. Only the internal UI
+// fixture can supply a receipt. Revocation blocks even a scheduled read.
+func TestBackgroundInventory(t *testing.T) {
+	if os.Getenv("CP_INVENTORY_BROWSER") != "1" {
+		t.Skip("build clusterpilot-services first")
+	}
+	var calls atomic.Int32
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/services" || r.Header.Get("Authorization") != "Bearer local-test" || r.Header.Get("Cookie") != "" {
+			t.Error("unexpected request")
+			http.NotFound(w, r)
+			return
+		}
+		calls.Add(1)
+		respondJSON(w, map[string]any{"node": "C", "request_id": strings.Repeat("8", 32),
+			"services": map[string]any{"profile": "testC", "observed": time.Now().Unix(), "coverage": []any{map[string]any{"source": "docker", "ok": true, "count": 1}},
+				"items": []any{map[string]any{"identity": "batch-one", "source": "docker", "scope": "docker", "role": "standalone", "instances": 1, "running": 1, "state": "running"}}}})
+	}))
+	defer backend.Close()
+	binary, err := filepath.Abs("../../node-rs/target/debug/clusterpilot-services")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := newGateway(backend.URL, "local-test")
+	until := time.Now().Unix() + 600
+	s := &serviceInventory{node: "C", auto: true, until: until, reader: cognitionReader{binary: binary, directory: "workspace", args: []string{"C", "testC", strconv.FormatInt(until, 10), t.TempDir()}}}
+	defer s.reader.stop()
+	if !bytes.Contains(s.collect(g, ""), []byte("自检完成")) {
+		t.Fatal("no scheduled result")
+	}
+	if !bytes.Contains(s.owner(g, []byte(`"workspace"`), "test"), []byte("standalone")) {
+		t.Fatal("missing inventory")
+	}
+	if !bytes.Contains(s.owner(g, []byte(`{"report":{}}`), "test"), []byte("denied")) {
+		t.Fatal("accepted external report")
+	}
+	s.collect(g, "expired")
+	s.until = 1
+	s.collect(g, "")
+	if calls.Load() != 1 {
+		t.Fatal("expired read reached backend")
 	}
 }

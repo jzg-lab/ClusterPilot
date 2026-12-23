@@ -45,6 +45,17 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 **独立引导服务。** 用 [bootstrap 构建入口](../../deploy/bootstrap/build.sh)单独生成。执行端以 `cp-executor` 身份运行 [执行单元](../../deploy/bootstrap/clusterpilot-executor.service)，只写自己的状态和登记目录。默认只允许本机通信。管理员在独立的 systemd drop-in 中逐台放行获准机器的 SSH 地址和私网验证地址，不能改为全网允许。所有者核对主机指纹、授权范围和目标身份后，独立执行服务才可用限定 SSH 命令交付安装包。控制器通过本地接口查询结果，凭据不进入管理 Pi。重复申请先查登记和审计，按[引导试验](../../tests/bootstrap_package.py)核对双端请求 ID。
 
+## 单设备服务清单试用
+
+本节供开发 Agent 在一次性 Linux 环境联调，当前正式站 web20 未启用。由所有者指定一台已入网的 Linux、可见来源、期限、是否允许定时读取。以下 C 只是示例。先见[验收范围](../experiments/self-project/README.md#单设备定时发现)。
+
+1. 在开发 Mac 用现有 Zig musl 构建环境，执行 `bash deploy/peer/build_service_trial.sh /绝对路径/全新目录`，按生成的 SHA256SUMS 核对。此包仅供隔离联调，不含身份、授权、自动发布或生产回退脚本。原 web20 发布工具不支持此包。
+2. 目标机使用 target 下的新 Rust 节点。按现行授权文件升级策略版本，在已有 A/controller 条目保留身份，开启 require_deadline，单独加 service_inventory。对象字段为 profile（新设备代号，如 trialC1）、until（UTC Unix 秒，最多七天）、sources（非空数组，可选 systemd、compose、docker）。docker 指独立容器。将相同三项作为本机 `/etc/clusterpilot/service-inventory.json`，限发布者读取。更换设备、变更来源或替换初始快照时用新代号及空库。先用单一 systemd 来源测试。
+3. 安装 target 下的 service_summary.py 到 `/opt/clusterpilot/`，两份 clusterpilot-services 单元到 `/etc/systemd/system/`。使用独立低权限账户 clusterpilot-services 和组 clusterpilot-summary，Rust 目标仅以补充组读取 `/run/clusterpilot-services/summary.json`。仅在授权后重载单元并启动 timer，默认每 30 秒采集。需要 Python 3 和已获准的本机来源。Docker 套接字有控制权限，试验只在可销毁虚拟机中提供给发布者。生产需另行提供受限的列表读取路径，不得给网页或节点加 Docker 组。未获授权的来源省略，有权但读取失败的来源显式标为不可用。
+4. A 使用包内 controller 和 clusterpilot-ui，新策略版本下给 management 的 service_nodes 仅增设备编号到截止 Unix 秒的映射。web 下两个 Rust 程序与 Go 网关和 public 同目录，project.json 沿用原只读快照目录。网关环境 CP_SERVICE_NODE、CP_SERVICE_PROFILE、CP_SERVICE_UNTIL 与目标和 A 保持一致。仅明确同意持续读取才设 CP_SERVICE_AUTO=1，启动时立即读取，随后每五分钟一次。独立 SQLite 工作区位于 `/var/lib/clusterpilot-web/services-代号/`。每次只启用一个设备。沿用现有项目 1 和设备登记，预留 1001–1099 给用户新增项目，10000 起给服务。当前未实现多设备写入或快照合并。
+5. 从设备详情点「立即自检」，核对设备端与 A 端审计编号、页面来源范围、再次采样后的项目归属。系统单元有独立部署依据时可在本机登记 registered_units 的单元名到稳定标识映射。在获准的初始化快照上，已有服务的「自检登记」属性为单元名与稳定标识组成的数组，且有指向该设备的直接部署边，才复用该对象。未登记的运行单元按本次调用、容器按这批实例识别。重建后重新确认。历史项不自动删除。单次最多 512 项，累计最多 2048 项，超过范围应停下核对。
+6. 到期或撤销时停止设备 timer，停用网关这组配置并重启，分别按新版本移除 A 和目标的单独授权。停一端只能阻止新读取，旧登记和历史库独立保留。复测拒绝新请求、回到只读快照和原容量授权不变。单虚拟机的分进程传输与双端撤权已验证。上线前还需检查目标机发布者权限、跨机传输和回退方案，确认授权范围后再试一台。
+
 ## 真实项目认知网络发布
 
 所有者登录用户展示与交互页，进入[现实空间](https://cluster.aglearn.ai/)或[数字空间](https://cluster.aglearn.ai/?view=cognition)，由 A 上的 Go 网关核验会话和同源请求。`POST /api/cognition` 经标准输入输出调用固定的 Rust 子进程。第一次查询导入[发布快照](../experiments/self-project/spaces/project.json)，在内存 SQLite 上撤销导入写权后查询。进程重启会重新导入，旧引用需在页面重新同步。这个接口没有设备执行、图写入、治理 Pi 或管理员题库权限。

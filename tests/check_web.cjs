@@ -590,6 +590,23 @@ async function main() {
     await capture(owner, "access");
     assert.equal(await owner.locator("#browsers li").count(), 2);
     assert.equal(await post(owner, "/fixture-restart"), 204);
+    if(process.env.CP_INVENTORY_BROWSER==="1"){
+      await owner.goto(site+"/?device=C");
+      await owner.getByRole("button",{name:"立即自检"}).click();
+      await owner.locator("#intent").getByText("选择或新建项目").click();
+      await owner.getByLabel("新项目名称").fill("相册项目");
+      await owner.getByRole("button",{name:"创建项目并关联"}).click();
+      await owner.locator("#overview .assignment").getByText("相册项目").waitFor();
+      await owner.reload();
+      await owner.locator("#overview .assignment").getByText("相册项目").waitFor();
+      assert.equal(await owner.locator("#intent:visible").count(),0);
+      assert.equal(await owner.locator("#dashboard-link:visible").count(),1);
+      await second.goto(site+"/?device=C");
+      await second.locator(".inspect-live").waitFor();
+      await second.locator("#overview .assignment").getByText("相册项目").waitFor();
+      await capture(second,"enrolled-phone");
+      console.log("Enrolled service check, owner-created project and second browser readback passed");
+    }
     for (const page of [owner,second]) {
       await page.goto(site);
       await openManagement(page);

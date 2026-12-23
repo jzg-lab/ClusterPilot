@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh authorized local service summaries
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=30s
+AccuracySec=2s
+
+[Install]
+WantedBy=timers.target

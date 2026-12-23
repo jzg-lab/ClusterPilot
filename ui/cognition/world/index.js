@@ -277,7 +277,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
   // may commit the result, including device samples and their permissions.
   async function prepare(sample,scene,selected,detail,equipment,refresh) {
     if (data && !refresh) {sameVersion(sample.at,at);return}
-    const live=sample.discovery?null:owner("inventory").then(inventory).catch(()=>null);
+    const live=sample.discovery&&!sample.discovery.live?null:owner("inventory").then(inventory).catch(()=>null);
     if (!equipment) scene=(await rpc({project:{focus:{id:sample.focus,at:sample.at},
       depth:4,budget:{scans:2048,output:256},folded:[]}})).scene;
     sameVersion(sample.at,scene.view.at);
@@ -289,11 +289,11 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     const details=await deviceDetails(scene,sample.at,selected,detail);
     const next=catalog(scene,details,await live);
     next.focus=sample.focus;
-    if(document.body.hasAttribute("data-service-lab"))attachObservations(next,sample.discovery);
+    if(sample.discovery?.live||document.body.hasAttribute("data-service-lab"))attachObservations(next,sample.discovery);
     next.until=Math.min(scene.view.until,...[...details.values()].map(a=>a.until));
     const saved=!data&&savedSelection(sample.at);
     const requested=!data&&(next.objects.get(saved?.object)||next.devices.find(d=>d.key===query().get("device"))||
-      next.devices.find(d=>d.discovery));
+      next.devices.find(d=>d.discovery&&!d.discovery.live));
     return {requested,commit(){
       end();
       const prior=ui.selected();

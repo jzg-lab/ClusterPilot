@@ -116,6 +116,9 @@ func run() error {
 		return errors.New("owner credential unavailable")
 	}
 	gate := newGateway(localUI, secret)
+	if err := gate.enableServices(); err != nil {
+		return err
+	}
 	// Optional comparison channel, independent of the live v1 pilot.
 	gate.roster = loadRoster("/etc/clusterpilot/roster-pin.json",
 		"/var/lib/clusterpilot-web/roster-state.json", "/etc/clusterpilot/roster-next.signed")

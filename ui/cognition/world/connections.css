@@ -270,3 +270,12 @@ body[data-discovery] .inspect-services:disabled svg{animation:checking 1s linear
   [data-space=host] .detail-sheet:has(#intent:not([hidden])) .range-detail{margin-top:9px;padding-top:6px}
   [data-space=host] #summary #intent{margin-bottom:9px;padding-top:10px}
 }
+
+.live-check{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin:14px 0;padding:12px;border:var(--line);border-radius:14px;background:var(--panel);font-size:13px}
+.live-check p{margin:4px 0 0}
+.inspect-live{color:var(--accent);gap:5px;flex-shrink:0;font-size:13px;min-height:38px;padding:6px}
+.inspect-live svg{width:15px;height:15px}
+.inspect-live:disabled svg{animation:checking 1s linear infinite}
+.project-choice .project-name{background:var(--panel);border:var(--line);border-radius:12px;
+  padding:12px 13px;width:100%;color:var(--ink);font:inherit}

@@ -108,10 +108,11 @@ export function serviceGroups(device,filter="current") {
   for(const node of device.programs) {
     const observation=node.observation;
     if(filter==="history"?(!observation||observation.current):observation&&!observation.current)continue;
+    if(filter==="unknown"&&(!observation?.current||observation.projects.length))continue;
     if(filter==="running"&&!observation?.running)continue;
     if(filter==="stopped"&&(!observation||observation.running))continue;
     const scope=observation?.scope,source=observation?.source;
-    const group=source==="compose"?scope:source==="systemd"?"系统服务":
+    const group=source==="compose"?scope:source==="docker"?"Docker 容器":source==="systemd"?"系统服务":
       node.layers.includes("resources")?"其他资源":"已登记程序";
     const key=JSON.stringify([source,group,source==="compose"?observation?.identity:null]);
     if(!groups.has(key))groups.set(key,{key,group,source,items:[]});
@@ -136,7 +137,8 @@ export function attachObservations(data,sample) {
   if(!sample)return;
   const device=data.objects.get(sample.device);
   if(!device?.programs||device.inventoryOnly)return;
-  data.discovery=sample;
+  if(sample.live)data.serviceInventory=sample;
+  else data.discovery=sample;
   device.discovery=sample;
   const items=new Map(sample.items.map(item=>[item.id,item]));
   for(const node of device.programs)if(items.has(node.id))node.observation=items.get(node.id);

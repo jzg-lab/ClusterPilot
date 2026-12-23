@@ -18,6 +18,7 @@ var loginFiles embed.FS
 
 type gateway struct {
 	cognition       cognitionReader
+	services        *serviceInventory
 	roster          *rosterControl
 	network         *network
 	sessions        *sessions

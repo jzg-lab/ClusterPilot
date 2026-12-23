@@ -111,6 +111,7 @@ const errors=new Map(Object.entries({
   conflict:"存在冲突，未保存此次修改。",confirmation_required:"这项修改需要额外确认。",
   "level cycle":"层级不能循环依赖。","missing parent level":"还有其他层依赖这一层，请先更改它们的下层。",
   "level still occupied":"层内还有对象，请先移出它们。","level":"层级信息不合法。",
+  inventory_busy:"正在自检，请稍后同步。",inventory_unavailable:"未取得最新摘要，请核对设备授权和采集状态。",
   invalid_request:"请求无效。",storage_unavailable:"暂时无法访问存储。"
 }));
 // Only the separately launched loopback lab receives a temporary viewer

@@ -1,4 +1,4 @@
-//! Fixed, read-only HTTPS endpoint. No discovery, controller RPC or remote execution.
+//! Fixed, read-only HTTPS endpoint. No arbitrary commands, controller RPC or remote execution.
 #![forbid(unsafe_code)]
 mod deadline;
 #[cfg(feature = "lab-tasks")]
@@ -73,6 +73,7 @@ struct Caller {
     read_window_key: Option<String>,
     #[serde(default)]
     read_resources: bool,
+    service_inventory: Option<clusterpilot_node::service_inventory::Grant>,
     #[serde(default)]
     read_projects: std::collections::BTreeSet<String>,
     expires_unix: Option<i64>,
@@ -244,6 +245,10 @@ impl AppliedPolicy {
                 hash.update(b"\xffread-window-key\0");
                 hash.update(key.as_bytes());
             }
+            if let Some(grant) = &c.service_inventory {
+                hash.update(b"\xffservices\0");
+                hash.update(&serde_json::to_vec(grant).expect("service grant"));
+            }
             if c.read_resources {
                 hash.update(b"\xffresources\0");
             }
@@ -347,6 +352,7 @@ impl Service {
                 require_deadline: false,
                 read_window_key: None,
                 read_resources: false,
+                service_inventory: None,
                 read_projects: Default::default(),
                 expires_unix: None,
                 #[cfg(feature = "lab-tasks")]
@@ -375,6 +381,15 @@ impl Service {
         let mut subjects = HashSet::new();
         let mut identities: Vec<Identity> = Vec::new();
         for caller in c.callers {
+            if let Some(g) = &caller.service_inventory
+                && (!windows::controller(&caller)
+                    || caller.read_window_key.is_some()
+                    || c.version == 0
+                    || !caller.require_deadline
+                    || !g.valid(OffsetDateTime::now_utc().unix_timestamp()))
+            {
+                return Err(invalid("invalid service inventory grant"));
+            }
             if !valid_id(&caller.source)
                 || !valid_id(&caller.agent)
                 || !subjects.insert((caller.source.clone(), caller.agent.clone()))
@@ -587,6 +602,10 @@ impl Service {
                         self.version,
                         |act| match act {
                             Action::Hostname => c.read_hostname,
+                            Action::Services => c
+                                .service_inventory
+                                .as_ref()
+                                .is_some_and(|g| now.unix_timestamp() < g.until),
                             Action::Capacity => c.read_resources,
                             Action::Revision(p) => c.read_projects.contains(p),
                             _ => false,
@@ -616,6 +635,28 @@ impl Service {
                         (StatusCode::OK, "ok")
                     }
                     Err(reason) => (StatusCode::SERVICE_UNAVAILABLE, reason),
+                }
+            }
+            Ok(()) if action == "services" => {
+                let caller = caller.unwrap();
+                let grant = caller.service_inventory.as_ref().unwrap();
+                let report = grant.read(now.unix_timestamp());
+                let end = OffsetDateTime::now_utc();
+                if end.unix_timestamp() >= grant.until
+                    || caller
+                        .expires_unix
+                        .is_some_and(|t| end.unix_timestamp() >= t)
+                {
+                    (StatusCode::FORBIDDEN, "forbidden")
+                } else if let Some(report) = report {
+                    entry["sampled_at"] = json!(end.format(&Rfc3339).unwrap());
+                    entry["observed"] = json!(report.observed);
+                    body["sampled_at"] = entry["sampled_at"].clone();
+                    body["node"] = json!(self.node);
+                    body["services"] = json!(report);
+                    (StatusCode::OK, "ok")
+                } else {
+                    (StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable")
                 }
             }
             Ok(()) if action == "resources" => match resources::sample() {
@@ -678,6 +719,13 @@ async fn read_hostname(
     headers: HeaderMap,
 ) -> Response {
     read_action(service, headers, "hostname", None, proof).await
+}
+async fn read_services(
+    State(service): State<Arc<Service>>,
+    proof: Option<Extension<VerifiedRead>>,
+    headers: HeaderMap,
+) -> Response {
+    read_action(service, headers, "services", None, proof).await
 }
 async fn read_resources(
     State(service): State<Arc<Service>>,
@@ -802,10 +850,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "/v1/resources",
             get(read_resources).head(|| async { StatusCode::METHOD_NOT_ALLOWED }),
         );
-    let app = reads.clone().route(
-        "/v1/projects/{project}/revision",
-        get(read_project).head(|| async { StatusCode::METHOD_NOT_ALLOWED }),
-    );
+    let app = reads
+        .clone()
+        .route(
+            "/v1/services",
+            get(read_services).head(|| async { StatusCode::METHOD_NOT_ALLOWED }),
+        )
+        .route(
+            "/v1/projects/{project}/revision",
+            get(read_project).head(|| async { StatusCode::METHOD_NOT_ALLOWED }),
+        );
     let app = if service.windows.is_some() {
         app.route("/v1/read-windows", axum::routing::post(windows::receive))
             .layer(axum::extract::DefaultBodyLimit::max(4096))
@@ -933,5 +987,36 @@ mod tests {
         assert!(open_audit(&file).is_err());
         drop(lock);
         fs::remove_file(file).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod service_tests {
+    use super::*;
+    #[test]
+    fn existing_grants_do_not_permit_service_inventory() {
+        let dir = tempfile::tempdir().unwrap();
+        let token_file = dir.path().join("token");
+        let token = "1".repeat(64);
+        fs::write(&token_file, &token).unwrap();
+        let mut cfg = json!({"node":"C","version":1,"listen":"127.0.0.1:15432",
+ "audit_file":dir.path().join("audit"),"cert_file":"unused","key_file":"unused",
+ "callers":[{"source":"A","agent":"controller","token_file":token_file,"read_resources":true,"require_deadline":true}]});
+        let mut headers = HeaderMap::new();
+        headers.insert("authorization", format!("Bearer {token}").parse().unwrap());
+        headers.insert("x-request-id", "2".repeat(32).parse().unwrap());
+        let load = |cfg: &Value| Service::load(serde_json::from_value(cfg.clone()).unwrap());
+        let status = |s: &Service| s.query(&headers, "services", None, None).0;
+        assert_eq!(status(&load(&cfg).unwrap()), StatusCode::FORBIDDEN);
+        cfg["callers"][0]["service_inventory"] = json!({"profile":"testC","until":OffsetDateTime::now_utc().unix_timestamp()+300,"sources":["systemd"]});
+        assert!(load(&cfg).is_err());
+        cfg["version"] = json!(2);
+        assert_eq!(status(&load(&cfg).unwrap()), StatusCode::BAD_REQUEST);
+        cfg["callers"][0]["agent"] = json!("observer");
+        assert!(load(&cfg).is_err());
+        cfg["callers"][0]["agent"] = json!("controller");
+        cfg["version"] = json!(3);
+        cfg["callers"][0]["service_inventory"]["until"] = json!(1);
+        assert_eq!(status(&load(&cfg).unwrap()), StatusCode::FORBIDDEN);
     }
 }

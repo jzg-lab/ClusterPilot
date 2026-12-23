@@ -81,6 +81,17 @@ pub fn process(e: &mut Value, result: std::result::Result<(u16, Value), endpoint
     }
     match text(&e["action"]) {
         "hostname" if !text(&v["hostname"]).is_empty() => e["hostname"] = v["hostname"].clone(),
+        "services"
+            if e["node"] == v["node"]
+                && fresh(&v["sampled_at"], false)
+                && serde_json::from_value::<crate::service_inventory::Report>(
+                    v["services"].clone(),
+                )
+                .is_ok_and(|r| r.valid(crate::now())) =>
+        {
+            e["observed"] = v["services"]["observed"].clone();
+            e["services"] = v["services"].clone();
+        }
         "resources"
             if fresh(&v["sampled_at"], false)
                 && valid_capacity(&v["resources"])

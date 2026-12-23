@@ -52,6 +52,8 @@ struct Agent {
     nodes: BTreeSet<String>,
     #[serde(default, deserialize_with = "empty_if_null")]
     resource_nodes: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    service_nodes: BTreeMap<String, i64>,
     #[serde(default, deserialize_with = "empty_if_null")]
     project_nodes: BTreeMap<String, BTreeSet<String>>,
 }
@@ -105,6 +107,8 @@ fn failure(code: u16, err: &str) -> Response {
     respond(code, json!({"error":err,"last_success_at":null}))
 }
 fn audit_reply(audit: &Mutex<Journal>, mut e: Value, code: u16) -> Response {
+    // Keep only the receipt in the controller journal.
+    let report = e.as_object_mut().and_then(|row| row.remove("services"));
     if audit.lock().unwrap().record(&mut e).is_err() {
         return respond(
             503,
@@ -112,6 +116,9 @@ fn audit_reply(audit: &Mutex<Journal>, mut e: Value, code: u16) -> Response {
         );
     }
     if code == 200 {
+        if let Some(report) = report {
+            e["services"] = report;
+        }
         if e["action"] == "bootstrap" {
             return respond(200, e);
         }
@@ -124,6 +131,7 @@ fn audit_reply(audit: &Mutex<Journal>, mut e: Value, code: u16) -> Response {
                     "request_id",
                     "sampled_at",
                     "resources",
+                    "services",
                     "hostname",
                     "project",
                     "revision",
@@ -222,10 +230,22 @@ impl Controller {
                     return Err(bad("invalid project grant"));
                 }
             }
+            if !agent.service_nodes.is_empty()
+                && (cfg.source != "A"
+                    || name != "management"
+                    || cfg.policy_version == 0
+                    || agent
+                        .service_nodes
+                        .values()
+                        .any(|t| *t <= 0 || *t > crate::now() + 7 * 86400))
+            {
+                return Err(bad("invalid service inventory scope"));
+            }
             for id in agent
                 .nodes
                 .iter()
                 .chain(&agent.resource_nodes)
+                .chain(agent.service_nodes.keys())
                 .chain(agent.project_nodes.values().flatten())
             {
                 if !nodes
@@ -303,6 +323,7 @@ impl Controller {
             self.policy.version,
             |act| match act {
                 Action::Hostname => a.nodes.contains(node),
+                Action::Services => a.service_nodes.get(node).is_some_and(|t| *t > crate::now()),
                 Action::Capacity => a.resource_nodes.contains(node),
                 Action::Revision(p) => a.project_nodes.get(p).is_some_and(|ns| ns.contains(node)),
                 _ => false,
@@ -471,7 +492,10 @@ impl Controller {
             Action::Revision(p) => format!("/v1/projects/{p}/revision"),
             _ => format!("/v1/{}", act.name()),
         };
-        let expires = self.agents[name].expires_unix;
+        let mut expires = self.agents[name].expires_unix;
+        if act == Action::Services {
+            expires = Some(self.agents[name].service_nodes[target].min(expires.unwrap_or(i64::MAX)))
+        }
         let deadline = (millis() + 8000).min(expires.map_or(i64::MAX, |t| t.saturating_mul(1000)));
         e["deadline_ms"] = json!(deadline);
         let result = n.endpoint.request(&path, &id, token, deadline, None).await;
@@ -516,7 +540,7 @@ impl Controller {
                 "v1",
                 "nodes",
                 target,
-                action @ ("hostname" | "resources"),
+                action @ ("hostname" | "resources" | "services"),
             ] => {
                 if !valid_id(target) {
                     return failure(400, "invalid_node_id");

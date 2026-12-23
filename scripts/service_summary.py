@@ -1,9 +1,12 @@
-"""One bounded read inside a disposable lab VM. Only print the agreed summary.
+"""Read only approved local service summaries for the lab or device publisher.
 
-The caller selects a local, purpose-created VM and supplies trusted mappings
-from the lab deployment records. No container list or unit details are exported.
+The device timer uses its fixed grant. The lab supplies an isolated mapping.
+Only the selected rows and coverage leave this process.
 """
+import hashlib
 import json
+import os
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -42,16 +45,43 @@ def units(registered):
                    instances=1, running=int(running), state=state)
 
 
-def compose(registered):
+def live_units(registered):
+    rows = list(units(registered))
+    # Only a single invocation can inherit an unregistered unit's answer.
+    active = {r["role"]: r for r in rows if r["running"] and not r["identity"]}
+    if active and len(active) <= LIMIT:
+        try:
+            output = read(["/usr/bin/systemctl", "show", "--no-pager",
+                           "--property=Id,InvocationID", "--", *active])
+            for block in output.strip().split("\n\n"):
+                fields = dict(line.split("=", 1) for line in block.splitlines())
+                invocation = fields.get("InvocationID", "")
+                row = active.get(fields.get("Id"))
+                if row and re.fullmatch("[0-9a-f]{32}", invocation) and int(invocation, 16):
+                    row["identity"] = "run-" + hashlib.sha256(invocation.encode()).hexdigest()[:32]
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass  # The status is still useful. No durable binding without an identity.
+    return rows
+
+
+def compose(registered, live=False, standalone=False):
     template = ('[{{json .ID}},{{json (.Label "com.docker.compose.project")}},'
                 '{{json (.Label "com.docker.compose.service")}},{{json .State}}]')
+    if standalone:
+        template = template[:-1] + ',{{json .Names}}]'
+    args = [] if standalone else ["--filter", "label=com.docker.compose.project"]
     output = read(["/usr/bin/docker", "--host", "unix:///var/run/docker.sock",
-                   "container", "ls", "--all", "--no-trunc", "--filter",
-                   "label=com.docker.compose.project", "--format", template])
+                   "container", "ls", "--all", "--no-trunc", *args, "--format", template])
     groups = defaultdict(list)
     seen = set()
     for line in output.splitlines():
-        cid, scope, role, state = json.loads(line)
+        if standalone:
+            cid, scope, role, state, name = json.loads(line)
+            if scope or role:
+                continue
+            scope, role = "docker", name
+        else:
+            cid, scope, role, state = json.loads(line)
         if not re.fullmatch("[a-f0-9]{64}", cid) or cid in seen:
             raise ValueError("invalid instance")
         if not NAME.fullmatch(scope) or not NAME.fullmatch(role):
@@ -59,24 +89,34 @@ def compose(registered):
         seen.add(cid)
         match = registered.get(cid, {})
         identity = match.get("deployment") if (match.get("scope"), match.get("role")) == (scope, role) else None
-        groups[scope, role].append((identity, state))
+        groups[scope, role].append((identity, state, cid))
     for (scope, role), copies in sorted(groups.items()):
         # If even one instance does not match the operator's independent
         # registration, the whole observation is only a hint.
         identities = {item[0] for item in copies}
         identity = next(iter(identities)) if len(identities) == 1 else None
-        running = sum(s == "running" for _, s in copies)
-        state = "running" if running else "exited" if all(s == "exited" for _, s in copies) else "other"
-        yield dict(source="compose", scope=scope, role=role, identity=identity,
+        if live and not identity:
+            # Never inherit an answer across replacement by name alone.
+            instances = "".join(sorted(c[2] for c in copies)).encode()
+            identity = "batch-" + hashlib.sha256(instances).hexdigest()[:32]
+        running = sum(s == "running" for _, s, _ in copies)
+        state = "running" if running else "exited" if all(s == "exited" for _, s, _ in copies) else "other"
+        yield dict(source="docker" if standalone else "compose", scope=scope, role=role, identity=identity,
                    instances=len(copies), running=running, state=state)
 
 
-def collect(grant):
-    if not (int(time.time()) < grant["until"] and grant["sources"] == ["compose", "systemd"]):
+def collect(grant, live=False):
+    sources = grant["sources"]
+    if (not int(time.time()) < grant["until"] or not sources or len(set(sources)) != len(sources)
+            or set(sources) - {"compose", "systemd", "docker"}
+            or not live and sources != ["compose", "systemd"]):
         raise ValueError("expired or unsupported scope")
     items, coverage = [], []
-    for key, get in [("compose", lambda: compose(grant["registered"])),
-                     ("systemd", lambda: units(grant.get("registered_units", {})))]:
+    readers = {"compose": lambda: compose(grant.get("registered", {}), live),
+               "systemd": lambda: (live_units if live else units)(grant.get("registered_units", {})),
+               "docker": lambda: compose({}, True, True)}
+    for key in sources:
+        get = readers[key]
         try:
             rows = list(get())
             if len(rows) + len(items) > LIMIT:
@@ -91,6 +131,23 @@ def collect(grant):
     return dict(profile=grant["source"], observed=observed, items=items, coverage=coverage)
 
 
-if __name__ == "__main__":
+def publish():
+    # The private runtime directory is owned by the publisher, never the web process.
+    grant = json.loads(Path("/etc/clusterpilot/service-inventory.json").read_text())
+    data = json.dumps(collect(dict(grant, source=grant["profile"]), live=True)).encode()
+    if len(data) > 262144:
+        raise ValueError("summary too large")
+    if int(time.time()) >= grant["until"]:
+        raise ValueError("expired")
+    target = Path("/run/clusterpilot-services/summary.json")
+    pending = target.with_suffix(".tmp")
+    pending.write_bytes(data)
+    os.chmod(pending, 0o640)
+    pending.replace(target)
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--publish"] and "GRANT" not in globals():
+    publish()
+elif __name__ == "__main__":
     grant = globals().get("GRANT") or json.load(sys.stdin)
     print(json.dumps(collect(grant)))
