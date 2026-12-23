@@ -18,7 +18,9 @@ pub struct ReviewedDispatch {
 }
 
 // Limit the indexed window *before* joining. Failed attempts produce fewer
-// hints instead of extending the search through unrelated tasks.
+// hints instead of extending the search through unrelated tasks. An
+// interpretation of a prior note or a free-form field cannot be attested by
+// the Git target. Keep that use in the journal but don't recommend it.
 const RECENT: &str = "
     SELECT d.task,d.actor,t.policy,d.revision,d.event,e.event,r.event,t.review,d.seq
     FROM (
@@ -36,6 +38,9 @@ const RECENT: &str = "
         AND json_extract(r.event,'$.tool.result.request')=e.receipt
     WHERE t.state=?2 AND t.ended<=?3 AND t.review IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM cognition_history h WHERE h.task=d.task AND h.actor=d.actor)
+      AND NOT EXISTS (SELECT 1 FROM cognition_trace a
+            WHERE a.task=d.task AND a.actor=d.actor AND a.seq<d.seq
+            AND json_extract(a.event,'$.tool.name')='details')
     ORDER BY d.seq DESC LIMIT 12";
 
 // A dispatch can only cite a previous receipt of the same task, identity
