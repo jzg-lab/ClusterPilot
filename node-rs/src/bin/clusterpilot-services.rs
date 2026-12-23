@@ -97,7 +97,14 @@ impl Workspace {
         if details(&mut kernel, device)?.get("绑定来源") != Some(&binding) {
             return Err(Fault::Denied);
         }
+        let checks = rusqlite::Connection::open(path)?;
+        checks.execute_batch(
+            "CREATE TABLE IF NOT EXISTS service_check(
+            slot INTEGER PRIMARY KEY CHECK(slot=1), anchor TEXT NOT NULL,
+            observed INTEGER NOT NULL, request TEXT NOT NULL)",
+        )?;
         Ok(Self {
+            checks: Some(checks),
             kernel,
             profile,
             device,
@@ -193,6 +200,63 @@ mod tests {
         assert_eq!(v["discovery"]["added"], json!([]));
     }
     #[test]
+    fn day_old_inventory_is_dated_and_remains_usable() {
+        let dir = tempfile::tempdir().unwrap();
+        let yesterday = now() - 86400;
+        let until = now() + 86400;
+        let open = || {
+            Workspace::open_live(
+                &dir.path().join("db"),
+                "C".into(),
+                "daily".into(),
+                until,
+                serde_json::from_str(include_str!("../../../deploy/web/workspace/project.json"))
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        let mut w = open();
+        let report = |id: &str, at: i64| {
+            json!({"receipt":{"node":"C","request_id":id.repeat(32),"services":{
+            "profile":"daily","observed":at,"coverage":[{"source":"docker","count":1,"ok":true}],
+            "items":[{"source":"docker","scope":"docker","role":"photos","identity":"batch-instance","instances":1,"running":1,"state":"running"}]}}})
+        };
+        // Never accept a day-old packet. Age the stored timestamp instead.
+        assert!(w.dispatch_live(report("a", yesterday)).is_err());
+        w.dispatch_live(report("b", now() - 5)).unwrap();
+        let v = w.dispatch_live(json!({"owner":"workspace"})).unwrap();
+        let action = json!({"owner":{"service":{"op":"assign","at":v["at"],"request":v["discovery"]["request"],
+            "device":32,"services":[10000],"projects":[1]}}});
+        w.dispatch_live(action).unwrap();
+        let mut stored = details(&mut w.kernel, 32).unwrap()["自检清单"].clone();
+        stored[1] = json!(yesterday);
+        let c = ctx("owner", "age-test");
+        w.kernel
+            .apply(
+                &c,
+                &Batch {
+                    at: w.kernel.stamp(&c).unwrap(),
+                    evidence: "模拟次日读回".into(),
+                    changes: vec![Edit::Put(attribute(32, "自检清单", stored))],
+                },
+            )
+            .unwrap();
+        drop(w);
+        let mut w = open();
+        let v = w.dispatch_live(json!({"owner":"workspace"})).unwrap();
+        assert_eq!(v["until"], until);
+        assert_eq!(v["discovery"]["status_at"], yesterday);
+        assert_eq!(v["discovery"]["items"][0]["current"], true);
+        assert_eq!(v["discovery"]["items"][0]["projects"], json!([1]));
+        let result = w.dispatch_live(report("c", now())).unwrap();
+        assert_eq!(result["changed"], false);
+        let refreshed = w.dispatch_live(json!({"owner":"workspace"})).unwrap();
+        assert_eq!(refreshed["at"], v["at"]);
+        assert_eq!(refreshed["discovery"]["status_at"], result["observed"]);
+        assert_eq!(refreshed["discovery"]["last_request"], "c".repeat(32));
+    }
+
+    #[test]
     fn owner_choice_survives_reopen_not_replacement() {
         let dir = tempfile::tempdir().unwrap();
         let open = |profile: &str| {
@@ -240,12 +304,22 @@ mod tests {
         drop(w);
         assert!(open("other").is_err());
         let mut w = open("testC").unwrap();
+        let before = w.live().unwrap();
         let unchanged = w
             .dispatch_live(report("b", "instance1", now() - 3))
             .unwrap();
-        assert_eq!(unchanged["verified"], unchanged["checked"]);
+        assert_eq!(unchanged["changed"], false);
+        assert_eq!(unchanged["checked"], 0);
+        assert_eq!(w.live().unwrap(), before);
+        drop(w);
+        let mut w = open("testC").unwrap();
         let v = w.dispatch_live(view.clone()).unwrap();
         assert_eq!(v["discovery"]["items"][0]["projects"], json!([1001]));
+        assert_eq!(v["discovery"]["last_request"], "b".repeat(32));
+        assert_eq!(v["discovery"]["added"], json!([]));
+        assert_eq!(v["until"], w.until);
+        assert_eq!(v["discovery"]["observed"], unchanged["observed"]);
+        assert!(w.dispatch_live(first.clone()).is_err());
         assert_eq!(v["discovery"]["asking"], json!([]));
         w.dispatch_live(report("c", "instance2", now() - 2))
             .unwrap();

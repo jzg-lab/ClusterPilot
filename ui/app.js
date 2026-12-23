@@ -339,6 +339,11 @@ function detail(){
   byId("empty-detail").hidden=!!n;
   if(!n)return;
   projects.detail(n.id);
+  if(__DOMAIN__){
+    const settings=byId("service-settings");
+    settings.hidden=historical||!inventoryFresh||snapshot.service_check!==n.id;
+    settings.onclick=()=>location.assign("/?device="+encodeURIComponent(n.id)+"&settings=services");
+  }
   drawWindows(byId("read-windows"),n,{element,localTime,nodeName,demo,
     now:demo?snapshot.at:Math.floor(Date.now()/1000),fresh:inventoryFresh});
   const link=currentLink(n);

@@ -57,6 +57,10 @@ pub struct Snapshot {
     device: Id,
     pub observed: i64,
     pub request: Option<String>,
+    // The graph request stays stable when the latest check only confirmed
+    // existing facts. This separate receipt is the last actual device read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_request: Option<String>,
     coverage: Vec<Coverage>,
     pub items: Vec<Item>,
     asking: Vec<Id>,
@@ -205,6 +209,7 @@ impl Snapshot {
             projects,
             device,
             request: None,
+            last_request: None,
             observed: 0,
             coverage: vec![],
             items: vec![],
@@ -233,7 +238,7 @@ impl Snapshot {
             let current = current_ids
                 .as_ref()
                 .map_or(last == request, |ids| ids.contains(&id))
-                && (state.fixture || now() < observed + TTL);
+                && (live || state.fixture || now() < observed + TTL);
             let editable = reading.identity.is_some() && id >= FIRST;
             let (projects, receipt, skipped, answered): (Vec<Id>, Option<String>, bool, i64) =
                 match values.get(CHOICE) {
@@ -273,11 +278,15 @@ impl Snapshot {
         }
         Ok(state)
     }
+    pub fn complete(&self) -> bool {
+        !self.coverage.is_empty() && self.coverage.iter().all(|c| c.ok)
+    }
     pub fn same_report(&self, report: Report) -> bool {
         let key = |r: &Reading| (r.source.clone(), r.scope.clone(), r.role.clone());
         let mut rows = report.items;
         rows.sort_by_key(key);
-        self.coverage == report.coverage
+        self.coverage.len() == report.coverage.len()
+            && self.coverage.iter().all(|c| report.coverage.contains(c))
             && self
                 .items
                 .iter()

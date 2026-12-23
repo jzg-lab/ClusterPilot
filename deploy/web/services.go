@@ -6,17 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"net/http"
 	"os"
-	"regexp"
 	"strconv"
 	"sync"
 	"time"
 )
 
 // One owner-selected device per durable workspace. Neither browser requests
-// nor graph facts choose a backend, device, path, schedule or collector report.
+// nor graph facts choose a backend, device, path or collector report.
 type serviceInventory struct {
 	node       string
 	until      int64
@@ -24,7 +22,10 @@ type serviceInventory struct {
 	reader     cognitionReader
 	collecting sync.Mutex
 	state      sync.Mutex
-	failed     bool
+	path, key  string
+	book       scheduleBook
+	wake       chan struct{}
+	events     bool
 }
 
 func (g *gateway) enableServices() error {
@@ -34,8 +35,7 @@ func (g *gateway) enableServices() error {
 	}
 	profile := os.Getenv("CP_SERVICE_PROFILE")
 	until, err := strconv.ParseInt(os.Getenv("CP_SERVICE_UNTIL"), 10, 64)
-	valid := regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
-	if err != nil || !valid.MatchString(node) || !valid.MatchString(profile) || profile == "sample" || until > time.Now().Unix()+7*86400 {
+	if err != nil || !eventName.MatchString(node) || !eventName.MatchString(profile) || profile == "sample" || until > time.Now().Unix()+7*86400 {
 		return errors.New("invalid service inventory enrollment")
 	}
 	if until <= time.Now().Unix() {
@@ -48,21 +48,17 @@ func (g *gateway) enableServices() error {
 	s := &serviceInventory{node: node, until: until, auto: os.Getenv("CP_SERVICE_AUTO") == "1",
 		reader: cognitionReader{binary: "/opt/clusterpilot-web/clusterpilot-services", directory: g.cognition.directory,
 			args: []string{node, profile, strconv.FormatInt(until, 10), dir}}}
-	g.services = s
-	go func() {
-		for s.active() {
-			if s.auto {
-				var result struct{ Error string }
-				if json.Unmarshal(s.collect(g, ""), &result) != nil || result.Error != "" {
-					log.Print("service summary unavailable")
-				}
-			}
-			time.Sleep(min(5*time.Minute, time.Until(time.Unix(until, 0))))
+	s.events = s.auto && os.Getenv("CP_SERVICE_EVENTS") == "1"
+	if err := s.openSchedule("/var/lib/clusterpilot-web/service-schedule.json", profile, time.Now().Unix()); err != nil {
+		return err
+	}
+	if s.events {
+		if err := s.listenChanges(eventSocket); err != nil {
+			return err
 		}
-		s.reader.mu.Lock()
-		defer s.reader.mu.Unlock()
-		s.reader.stop()
-	}()
+	}
+	g.services = s
+	go s.loop(g)
 	return nil
 }
 
@@ -87,10 +83,17 @@ func (s *serviceInventory) owner(g *gateway, body []byte, login string) []byte {
 		}
 		var root map[string]json.RawMessage
 		if json.Unmarshal(data, &w) == nil && w.Discovery != nil && json.Unmarshal(data, &root) == nil {
-			s.state.Lock()
-			w.Discovery["unavailable"] = s.failed
-			s.state.Unlock()
-			w.Discovery["automatic"] = s.auto
+			view := s.view()
+			plan := view.Defaults
+			if view.Override != nil {
+				plan = *view.Override
+			}
+			if !plan.Ask {
+				w.Discovery["asking"] = []int{}
+			}
+			w.Discovery["unavailable"] = view.Last != nil && view.Last.Outcome == "failed"
+			w.Discovery["schedule"] = view
+			w.Discovery["automatic"] = s.auto && plan.Minutes != 0
 			root["discovery"], _ = json.Marshal(w.Discovery)
 			data, _ = json.Marshal(root)
 		}
@@ -99,18 +102,28 @@ func (s *serviceInventory) owner(g *gateway, body []byte, login string) []byte {
 }
 
 func (s *serviceInventory) collect(g *gateway, login string) (out []byte) {
+	if !g.sessions.valid(login, time.Now()) {
+		return []byte(`{"error":"denied"}`)
+	}
 	if !s.collecting.TryLock() {
 		return []byte(`{"error":"inventory_busy"}`)
 	}
 	defer s.collecting.Unlock()
+	return s.readSummary(g, login, "manual")
+}
+
+func (s *serviceInventory) readSummary(g *gateway, login, reason string) (out []byte) {
 	unavailable := []byte(`{"error":"inventory_unavailable"}`)
-	defer func() {
-		var result struct{ Error string }
-		s.state.Lock()
-		defer s.state.Unlock()
-		s.failed = json.Unmarshal(out, &result) != nil || result.Error != ""
-	}()
-	allowed := func() bool { return s.active() && (login == "" || g.sessions.valid(login, time.Now())) }
+	defer func() { s.finish(reason, out, time.Now().Unix()) }()
+	allowed := func() bool {
+		if !s.active() {
+			return false
+		}
+		if reason == "manual" {
+			return g.sessions.valid(login, time.Now())
+		}
+		return s.auto && (reason == "schedule" || reason == "change" && s.events)
+	}
 	if !allowed() {
 		return unavailable
 	}

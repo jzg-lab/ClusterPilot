@@ -111,7 +111,7 @@ export function connections({choose,ask,inspect}) {
       }
       for(const item of items) {
         const obs=item.observation;
-        const sub=el("small",obs?.current&&obs.running?"online":"",obs?observationText(obs):type(item)[1]);
+        const sub=el("small",obs?.current&&obs.running&&!obs.status_at?"online":"",obs?observationText(obs):type(item)[1]);
         const card=node(item,"service-card",artwork(item),el("b","",item.name),sub);
         if(obs?.scope)card.title=obs.scope+" / "+item.name;
         if(host.discovery?.asking.includes(item.id))card.classList.add("asking");

@@ -1,11 +1,10 @@
 """Read only approved local service summaries for the lab or device publisher.
 
-The device timer uses its fixed grant. The lab supplies an isolated mapping.
+The socket-activated collector reads its fixed grant and accepts no arguments from the peer. The lab supplies an isolated mapping.
 Only the selected rows and coverage leave this process.
 """
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -16,10 +15,14 @@ from collections import defaultdict
 NAME = re.compile(r"[A-Za-z0-9@._:-]{1,96}")
 UNIT = re.compile(r"(?:[A-Za-z0-9@._:-]|\\x[0-9a-fA-F]{2})+\.service")
 LIMIT = 512
+_deadline = None
 
 
 def read(command):
-    result = subprocess.run(command, check=True, capture_output=True, timeout=4,
+    timeout = min(4, _deadline - time.monotonic()) if _deadline is not None else 4
+    if timeout <= 0:
+        raise TimeoutError("collector deadline")
+    result = subprocess.run(command, check=True, capture_output=True, timeout=timeout,
                             env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
     if len(result.stdout) > 1024 * 1024:
         raise ValueError("source too large")
@@ -32,7 +35,8 @@ def units(registered):
     seen = set()
     for row in rows:
         name = row["unit"]
-        if row["load"] != "loaded":
+        # Each socket activation has a new transient instance name.
+        if row["load"] != "loaded" or name.startswith("clusterpilot-services@"):
             continue
         if not UNIT.fullmatch(name) or len(name) > 96 or name in seen:
             raise ValueError("unsupported service identity")
@@ -131,23 +135,18 @@ def collect(grant, live=False):
     return dict(profile=grant["source"], observed=observed, items=items, coverage=coverage)
 
 
-def publish():
-    # The private runtime directory is owned by the publisher, never the web process.
+def serve_once():
+    global _deadline
+    _deadline = time.monotonic() + 5.5
     grant = json.loads(Path("/etc/clusterpilot/service-inventory.json").read_text())
     data = json.dumps(collect(dict(grant, source=grant["profile"]), live=True)).encode()
-    if len(data) > 262144:
-        raise ValueError("summary too large")
-    if int(time.time()) >= grant["until"]:
-        raise ValueError("expired")
-    target = Path("/run/clusterpilot-services/summary.json")
-    pending = target.with_suffix(".tmp")
-    pending.write_bytes(data)
-    os.chmod(pending, 0o640)
-    pending.replace(target)
+    if len(data) > 262144 or int(time.time()) >= grant["until"]:
+        raise ValueError("expired or oversized summary")
+    sys.stdout.buffer.write(data)
 
 
-if __name__ == "__main__" and sys.argv[1:] == ["--publish"] and "GRANT" not in globals():
-    publish()
+if __name__ == "__main__" and sys.argv[1:] == ["--collect"] and "GRANT" not in globals():
+    serve_once()
 elif __name__ == "__main__":
     grant = globals().get("GRANT") or json.load(sys.stdin)
     print(json.dumps(collect(grant)))

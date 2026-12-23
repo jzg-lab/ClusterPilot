@@ -97,6 +97,9 @@ func server(h http.Handler) *http.Server {
 }
 
 func run() error {
+	if len(os.Args) == 6 && os.Args[1] == "service-changed" {
+		return sendChange(eventSocket, os.Args[2], os.Args[3], os.Args[4], os.Args[5])
+	}
 	if len(os.Args) != 2 {
 		return errors.New("use serve, issue, handoff or revoke-all")
 	}
@@ -117,7 +120,9 @@ func run() error {
 	}
 	gate := newGateway(localUI, secret)
 	if err := gate.enableServices(); err != nil {
-		return err
+		// A broken or unreadable schedule must never restore unattended
+		// access by default or take down the owner's ordinary read-only UI.
+		log.Print("service inventory disabled, check enrollment and private schedule: ", err)
 	}
 	// Optional comparison channel, independent of the live v1 pilot.
 	gate.roster = loadRoster("/etc/clusterpilot/roster-pin.json",

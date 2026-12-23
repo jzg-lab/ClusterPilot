@@ -514,6 +514,69 @@ async function checkSample(browser){
   }
 }
 
+async function checkSchedule(owner,phone){
+  const plan=page=>page.locator(".service-plan");
+  const interval=page=>plan(page).locator("select[name=frequency]");
+  const value=(page,text)=>page.locator(".live-check").filter({hasText:text}).waitFor();
+  const open=async page=>{await page.locator(".check-settings").click();await plan(page).waitFor()};
+  const save=async page=>{await plan(page).getByRole("button",{name:"保存设置"}).click()};
+  const fits=async page=>assert.ok(await page.locator("#modal").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await owner.goto(site+"/?view=devices&node=C");
+  await owner.getByRole("button",{name:"服务自检设置"}).click();
+  await plan(owner).waitFor();
+  assert.equal(await interval(owner).inputValue(),"1440");
+  assert.equal(await plan(owner).locator("input[name=at]").inputValue(),"04:00");
+  await fits(owner);await capture(owner,"plan-desktop");
+  await phone.goto(site+"/?device=C");
+  await value(phone,"每天一次");
+  await open(phone);
+  await interval(owner).selectOption("720");
+  await plan(owner).locator("input[name=at]").fill("05:15");
+  await save(owner);await value(owner,"每 12 小时");
+  await interval(phone).selectOption("0");await save(phone);
+  await phone.locator("#problem").filter({hasText:"设置已变更"}).waitFor();
+  await phone.keyboard.press("Escape");
+  await open(phone);
+  assert.equal(await interval(phone).inputValue(),"720");
+  assert.equal(await plan(phone).locator("input[name=at]").inputValue(),"05:15");
+  await plan(phone).getByRole("button",{name:"全局默认",exact:true}).click();
+  await interval(phone).selectOption("10080");
+  await plan(phone).locator("select[name=weekday]").selectOption("7");
+  await fits(phone);
+  assert.ok(await phone.locator("#modal").evaluate(el=>el.scrollHeight<=el.clientHeight+2),"weekly options clipped");
+  await capture(phone,"plan-small");
+  await save(phone);
+  await phone.locator("#space-status").filter({hasText:"已保存全局默认"}).waitFor();
+  await value(phone,"每 12 小时");
+  await open(phone);
+  await plan(phone).getByRole("button",{name:"恢复全局默认"}).click();
+  await value(phone,"每周一次");
+  await open(phone);
+  await plan(phone).getByRole("button",{name:"全局默认",exact:true}).click();
+  assert.equal(await plan(phone).locator("select[name=weekday]").inputValue(),"7");
+  await interval(phone).selectOption("1440");
+  await save(phone);await value(phone,"每天一次");
+  await owner.reload();
+  await open(owner);
+  await interval(owner).selectOption("-1");
+  const minutes=plan(owner).locator("input[name=minutes]");
+  await minutes.fill("0");
+  await save(owner);
+  assert.ok(await minutes.evaluate(e=>!e.validity.valid));
+  await minutes.fill("37");
+  await plan(owner).locator("[name=afterChange]").uncheck();
+  await save(owner);await value(owner,"每 37 分钟");
+  await open(owner);
+  assert.equal(await plan(owner).locator("[name=afterChange]").isChecked(),false);
+  await interval(owner).selectOption("0");
+  assert.equal(await plan(owner).locator("[name=afterChange]:visible").count(),0);
+  await plan(owner).locator("[name=ask]").uncheck();
+  await save(owner);await value(owner,"仅手动");
+  assert.match(await owner.locator(".live-check").textContent(),/尚未自检/);
+  assert.doesNotMatch(await owner.locator(".live-check").textContent(),/下次/);
+  console.log("Schedule settings passed across management, desktop and 320px phone, including concurrent saves");
+}
+
 async function main() {
   const browser = await chromium.launch({channel:"chrome"});
   try {
@@ -556,6 +619,7 @@ async function main() {
     await capture(second, "new-phone");
     assert.equal(await post(second, "/api/inventory"), 401);
     assert.equal(await post(second, "/api/revision"),401);
+    if(process.env.CP_INVENTORY_BROWSER==="1")assert.equal(await post(second,"/api/services/schedule"),401);
     await second.click("summary");
     await capture(second, "recovery");
     await second.fill("#code", code);
@@ -591,8 +655,13 @@ async function main() {
     assert.equal(await owner.locator("#browsers li").count(), 2);
     assert.equal(await post(owner, "/fixture-restart"), 204);
     if(process.env.CP_INVENTORY_BROWSER==="1"){
-      await owner.goto(site+"/?device=C");
+      await checkSchedule(owner,second);
       await owner.getByRole("button",{name:"立即自检"}).click();
+      await owner.locator(".live-check").filter({hasText:"有变化"}).waitFor();
+      assert.equal(await owner.locator("#intent:visible").count(),0);
+      await owner.locator(".check-settings").click();
+      await owner.getByRole("button",{name:"恢复全局默认"}).click();
+      await owner.locator(".live-check").filter({hasText:"每天一次"}).waitFor();
       await owner.locator("#intent").getByText("选择或新建项目").click();
       await owner.getByLabel("新项目名称").fill("相册项目");
       await owner.getByRole("button",{name:"创建项目并关联"}).click();
@@ -605,6 +674,18 @@ async function main() {
       await second.locator(".inspect-live").waitFor();
       await second.locator("#overview .assignment").getByText("相册项目").waitFor();
       await capture(second,"enrolled-phone");
+      await owner.locator(".inspect-live").click();
+      await owner.locator(".live-check").filter({hasText:"未取得摘要"}).waitFor();
+      await owner.locator(".live-check").filter({hasText:"仍显示"}).waitFor();
+      await owner.locator("#overview .assignment").getByText("相册项目").waitFor();
+      await owner.locator(".inspect-live").click();
+      await owner.locator(".live-check").filter({hasText:"无变化"}).waitFor();
+      await owner.locator("#overview .assignment").getByText("相册项目").waitFor();
+      await owner.locator(".range-detail summary").click();
+      assert.equal(await owner.locator(".range-detail code").textContent(),"3".padStart(32,"0"));
+      await owner.locator(".range-detail summary").click();
+      await capture(owner,"plan-unchanged");
+      console.log("Unavailable read preserved the last dated sample, next receipt refreshed with no graph change");
       console.log("Enrolled service check, owner-created project and second browser readback passed");
     }
     for (const page of [owner,second]) {

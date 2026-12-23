@@ -141,7 +141,10 @@ export function attachObservations(data,sample) {
   else data.discovery=sample;
   device.discovery=sample;
   const items=new Map(sample.items.map(item=>[item.id,item]));
-  for(const node of device.programs)if(items.has(node.id))node.observation=items.get(node.id);
+  for(const node of device.programs)if(items.has(node.id)) {
+    const item=items.get(node.id);
+    node.observation=sample.live&&item.current?{...item,status_at:sample.status_at}:item;
+  }
 }
 
 export function allowed(device) {

@@ -17,7 +17,7 @@
 
 在安装依赖的 Mac 上双击[查看本项目.command](ui/cognition/查看本项目.command)，点「在图中查看」或「读取本机版本」。它直接核对 ClusterPilot 主工作树的 Git 引用。未提交改动和线上版本需另查。[接手步骤](docs/delivery/cognition-handoff.md#查看真实工作树) · [首次项目图](docs/experiments/self-project/first/graph.jpg) · [核对线上部署、本机提交及失败记录时读这里](docs/experiments/self-project/README.md)。
 
-**设备服务自检开发版。** 需要核对「新启动一个程序后能否发现」时，先看[实采记录](docs/experiments/self-project/README.md#单设备定时发现)，再按[隔离接入步骤](docs/operations/runbook.md#单设备服务清单试用)构建。已授权设备详情可立即自检、按未归属筛选、选择或新建项目。正式站 web20 尚未启用。
+**设备服务自检开发版。** 需要核对「新启动一个程序后能否发现」时，先看[实采记录](docs/experiments/self-project/README.md#单设备定时发现)，再按[隔离接入步骤](docs/operations/runbook.md#单设备服务清单试用)构建。已授权设备可[设置自检频率](docs/frontend/current-page.md#已授权设备自检开发版)、立即自检、按未归属筛选、选择或新建项目。另行允许自动读取后，默认北京时间每天 04:00 一次。正式站 web20 尚未启用。
 
 ### 用两份隔离副本试资源任务
 

@@ -1,0 +1,13 @@
+[Unit]
+Description=Collect the local service inventory on authorized demand
+
+[Socket]
+ListenStream=/run/clusterpilot-services.sock
+SocketGroup=clusterpilot-summary
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -4,7 +4,7 @@
 
 ## 设备自检与服务归属
 
-用户选中东京 C，问「还有哪些程序，分别给谁用？」以下是[隔离回放](../experiments/self-project/README.md#从设备发现服务)后的接入建议。正式站的[设备目录](../frontend/frontend-architecture.md#域名首页和设备管理)与[容量采样](../../node-rs/src/resources.rs)都不提供运行服务清单。[节点只读动作](../../node-rs/src/access.rs)没有自检权限，网页上的[项目图](../../node-rs/src/bin/clusterpilot-cognition.rs)仍只读。
+用户选中东京 C，问「还有哪些程序，分别给谁用？」以下是[隔离回放](../experiments/self-project/README.md#从设备发现服务)后的接入建议。正式站的[设备目录](../frontend/frontend-architecture.md#域名首页和设备管理)与[容量采样](../../node-rs/src/resources.rs)都不提供运行服务清单。生产[节点只读动作](../../node-rs/src/access.rs)尚未授予服务清单读取权限，正式站的[项目图](../../node-rs/src/bin/clusterpilot-cognition.rs)仍只读。
 
 1. **先限定一台机器和来源。** 建议由所有者指定目标、可见来源、调用主体和期限，单独授权「读取服务清单」。在用户展示与交互页的设备详情点「发现服务」，或让获准前台助手发起同一请求。A 校验后交给该机上的 Rust 目标服务，目标独立验权，返回带请求编号、采样时间和覆盖范围的只读摘要。先验证一次性读取，持续发现另行开放。现有容量巡查、模型对话和设备入网都不隐含这项权限。
 2. **让设备报告能核实的事实。** 先考虑 [systemd 管理的服务状态](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html) 与 [Compose 管理的部署分组](https://docs.docker.com/compose/intro/compose-application-model/)。只给中枢获准的标识、显示名、状态、实例数与来源。区分安装、正在运行和最近观察到。未覆盖的用户服务、脚本、定时任务和无权读取的来源明确标出。原始环境变量、命令行、配置内容与运行时控制接口留在设备侧。
@@ -14,9 +14,13 @@
 
 **隔离试点已跑通。** 用户展示与交互页选中一台实验设备点「发现服务」，开发机的[独立启动器](../../scripts/service_spaces.py)先向 [Rust 宿主](../../node-rs/examples/service_spaces.rs)核对版本、请求编号、设备和本机授权。使用明确指定的临时实验机时，启动器经本机 Colima 在该机内执行[固定摘要程序](../../scripts/service_summary.py)。服务和部署事实经 `Kernel::discover` 进入独立 SQLite 库，缺失项保留历史。可信映射由实验操作者另给，工具不按项目名猜测。页面确认和跳过经单独的所有者操作落库，同时保留当时选择、图变更、任务轨迹和复核结论。后任读取身份只沿授权边查回用途，单次采集另需启动者显式开启。复验方式和未解决项见[隔离实测](../experiments/self-project/README.md#双空间与服务发现隔离实测)。
 
-**单设备接入实现，尚未发布。** 所有者在用户展示与交互页点「立即自检」，或明确开启网关定时读取。A 网关仅从本机配置选设备，通过受保护的本机 UI 服务 `/api/services` 以 management 调用 A 的 `GET /v1/nodes/{node}/services`。A 先查单独的 service_nodes 和截止时间。目标机通过现有受信连接验证 A/controller、策略版本、期限和来源，`GET /v1/services` 只给出[固定摘要](../../node-rs/src/service_inventory.rs)。设备侧定时发布者与 Rust 目标进程分离。主机名、容量、同伴读取窗口、引导执行服务和 Pi 均未取得新权限。目标和 A 的日志用同一请求编号核查。
+**单设备接入实现，尚未发布。** 所有者在用户展示与交互页点「立即自检」，或明确开启网关定时读取。A 网关仅从本机配置选设备，通过受保护的本机 UI 服务 `/api/services` 以 management 调用 A 的 `GET /v1/nodes/{node}/services`。A 先查单独的 service_nodes 和截止时间。目标机通过现有受信连接验证 A/controller、策略版本、期限和来源，`GET /v1/services` 只给出[固定摘要](../../node-rs/src/service_inventory.rs)。验权通过后，Rust 目标连接固定的[本机套接字](../../deploy/peer/clusterpilot-services.socket)，由 systemd 启动一次[独立采集进程](../../deploy/peer/clusterpilot-services@.service)。不传入命令、路径、来源或设备名。采集器按本机授权读取，目标检查来源集合、采集时刻、绝对截止时间和大小。主机名、容量、同伴读取窗口、引导执行服务和 Pi 均未获得清单读取权。目标和 A 通过相同请求编号核查，不将清单正文写入传输审计。
 
-[网关](../../deploy/web/services.go)把所有浏览器输入放进 owner 信封，由[持久工作区](../../node-rs/src/bin/clusterpilot-services.rs)核对用户操作。只有本机 UI 服务返回的回执可进 receipt。页面没有发报告、改地址或直接写图的接口。单设备库从项目快照初始化，复用实验验证过的登记和复核逻辑，保留请求编号、采集时刻、来源覆盖、用户确认和两份日志。15 分钟后旧观察归入历史。已确认的业务归属独立于在线状态。授权截止后网关回到原只读快照。查看[试用、撤销和限制](../operations/runbook.md#单设备服务清单试用)。
+**调度与人工请求。** [网关调度](../../deploy/web/service_schedule.go)由 A 执行。所有者通过同源登录会话向 `POST /api/services/schedule` 发送 `{}` 读取计划。保存提交版本、范围 `device` 或 `default` 和完整计划，恢复默认用 `inherit` 且不带计划。旧版本返回 409。计划包括整分钟间隔、北京时间、周几、是否响应变更和是否提醒。首次按下一时点安排，持久化下次执行时间后才读取，错过多次只补一次。仅手动取消待执行的两类后台任务。到期停止，网页不能扩大设备、来源、无人值守授权或时限。自检不调用模型。
+
+**变更通知。** 仅在明确允许后台读取并配置[本机通知](../../deploy/web/service_events.go)后启用。独立权限组只能投递目标编号、配置代号、变更类型和操作号。5 秒内的通知合并，最近 32 个操作号去重。执行服务仅在新加入成功且审计落盘后发送。已在网、失败或缺少授权不会启动采集。外部部署、卸载工具需要主动对接。通知缺失时以定时或人工读取为准。
+
+[网关](../../deploy/web/services.go)把所有浏览器输入放进 owner 信封，由[持久工作区](../../node-rs/src/bin/clusterpilot-services.rs)核对用户操作。只有本机 UI 服务返回的回执可进 receipt。页面没有发报告、改地址或直接写图的接口。单设备库从项目快照初始化，复用实验验证过的登记和复核逻辑，保留请求编号、采集时刻、来源覆盖、用户确认和两份日志。在此工作区，`current` 只表示最近一份清单中出现，`status_at` 给出采集时间。清单不随时间自动消失。只在下一次未见该实例时将它转为历史，不能由此推断停机。临时实验工作区的旧样本时限保持不变。内容相同只记任务轨迹与同库的 `service_check` 最新核对记录，不新增图版本。`request` 锚定上次实际清单变更，`last_request` 标识后续等值核对，项目确认仍检查图版本和原清单锚点。迟报与同一采集秒不同内容均拒绝。已确认的业务归属独立于在线状态。授权截止后网关回到原只读快照。查看[试用、撤销和限制](../operations/runbook.md#单设备服务清单试用)。
 
 ## 原两轮的实际部署
 

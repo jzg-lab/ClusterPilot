@@ -1,4 +1,6 @@
 import {$,el,button,icon,rpc,show,close} from "../view.js";
+import {owner} from "./catalog.js";
+import {checkDate,checkDetails,scheduleDialog} from "./schedule.js";
 import {artwork,person} from "./art.js";
 import {reduced} from "./globe.js";
 
@@ -7,7 +9,9 @@ const nameList=nodes=>nodes.map(n=>n.name).join(nodes.length===2?" 和 ":"、");
 const sources={docker:"Docker 容器",compose:"Docker Compose",systemd:"系统服务"};
 export function serviceDiscovery({fail,refresh,choose}) {
   const bubble=$("intent"),banner=$("self-check"),status=$("space-status");
-  let catalog,at,scan,busy=false,active,noticeTimer,poll;
+  let catalog,at,scan,busy=false,active,noticeTimer,poll,checking=false,deferred=false;
+  let seenDevice,lastSync=0;
+  let settingsRequested=new URLSearchParams(location.search).get("settings")==="services";
   const scanButton=button("发现服务","RefreshCw",()=>write("inspect"),"inspect-services");
   scanButton.hidden=true;
   document.querySelector(".source").append(scanButton);
@@ -18,8 +22,8 @@ export function serviceDiscovery({fail,refresh,choose}) {
   }
   function hide() {banner.hidden=bubble.hidden=scanButton.hidden=true}
   function clear(){
-    clearInterval(poll);
-    hide();catalog=at=scan=active=null;
+    clearTimeout(poll);deferred=false;
+    hide();catalog=at=scan=active=seenDevice=null;
     clearTimeout(noticeTimer);
     for(const part of [bubble,banner,status]){part.hidden=true;part.replaceChildren()}
     document.body.removeAttribute("data-discovery");
@@ -30,20 +34,82 @@ export function serviceDiscovery({fail,refresh,choose}) {
     if(!source||(!source.live&&!document.body.hasAttribute("data-service-lab")))return;
     catalog=data;at=version;scan=source;
     if(!scan.live)document.body.dataset.discovery=scan.fixture?"sample":"linux";
-    else if(scan.automatic)poll=setInterval(async()=>{
-      if(busy||document.hidden||$("modal").open||!$("conversation").hidden)return;
-      try{
-        const next=await rpc("workspace");
-        if(scan===source&&!busy&&!$("modal").open&&
-          (next.at.revision!==at.revision||next.discovery?.unavailable!==scan.unavailable))await refresh();
-      }catch{ /* Keep the dated observation until its normal expiry. */ }
-    },60000);
+    else if(scan.schedule) {
+      lastSync=Date.now();expectCheck();
+      if(settingsRequested&&new URLSearchParams(location.search).get("device")===scan.schedule.node){
+        settingsRequested=false;
+        const url=new URL(location.href);
+        url.searchParams.delete("settings");
+        history.replaceState(history.state,"",url);
+        queueMicrotask(()=>openSettings(source));
+      }
+    }
     scanButton.lastChild.textContent=scan.request?"重新自检":"发现服务";
     if(scan.asking.length)question(scan.asking.map(id=>catalog.objects.get(id)).filter(Boolean));
   }
+  function expectCheck() {
+    clearTimeout(poll);
+    const s=scan?.schedule;
+    if(!s)return;
+    const due=s.last?.outcome==="started"?Date.now()+4000:s.next?s.next*1000+10000:0;
+    if(due)poll=setTimeout(syncSchedule,Math.max(4000,due-Date.now()));
+  }
+  function editing(){
+    return busy||document.hidden||$("modal").open||!$("conversation").hidden||
+      $("trip").classList.contains("active")||$("map").hasAttribute("aria-busy");
+  }
+  function postpone(){
+    deferred=true;
+    clearTimeout(poll);
+    // Hidden pages and dialogs already have an explicit resume event.
+    if(!document.hidden&&!$("modal").open)poll=setTimeout(syncSchedule,4000);
+  }
+  // A cheap schedule read never asks a device to collect. Re-read the
+  // graph only if the last check or the owner's preferences changed.
+  async function syncSchedule() {
+    const batch=scan;
+    if(!batch?.schedule||checking)return;
+    if(editing()){postpone();return}
+    checking=true;deferred=false;
+    try{
+      const next=await owner("services/schedule");
+      if(scan!==batch)return;
+      if(editing()){postpone();return}
+      lastSync=Date.now();
+      const old=batch.schedule;
+      if(next.version!==old.version||next.next!==old.next||next.until!==old.until||
+        next.automatic!==old.automatic||next.events!==old.events||
+        JSON.stringify(next.last)!==JSON.stringify(old.last))await refresh();
+      else expectCheck();
+    }catch{
+      if(scan===batch){
+        clearTimeout(poll);
+        poll=setTimeout(syncSchedule,60000);
+      }
+    }finally{checking=false}
+  }
+  window.addEventListener("focus",syncSchedule);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncSchedule()});
+  $("modal").addEventListener("close",()=>{if(deferred)syncSchedule()});
+  async function openSettings(sample){
+    if(!sample?.schedule||sample!==scan||busy)return;
+    busy=true;
+    try{
+      const current=await owner("services/schedule");
+      if(scan!==sample||$("modal").open)return;
+      if(current.node!==sample.schedule.node){message("设备授权已变化，请重新同步。");return}
+      scheduleDialog(current,catalog.objects.get(sample.device).name,async text=>{
+        if(scan===sample&&await refresh())message(text);
+      });
+    }catch(err){if(scan===sample)message(err.message)}
+    finally{busy=false}
+  }
   function view(node,device,advanced,previous) {
     hide();
+    const entered=seenDevice!==device?.id;
+    seenDevice=device?.id;
     if(!scan||advanced||device?.id!==scan.device)return;
+    if(entered&&scan.schedule&&Date.now()-lastSync>30000)syncSchedule();
     scanButton.hidden=!!scan.live;
     if(!scan.live&&!scan.request) {
       banner.replaceChildren(el("b","","这台设备还没自检"),el("p","fine","仅查看获准的服务名称、来源、状态和实例数。"),
@@ -78,8 +144,7 @@ export function serviceDiscovery({fail,refresh,choose}) {
       action.disabled=true;action.lastChild.textContent="核对中…";
       try{await write("inspect")}finally{action.disabled=false;action.lastChild.textContent="立即自检"}
     },"inspect-live");
-    const detail=sample.unavailable?"未取得最新摘要":sample.coverage.some(c=>!c.ok)?"部分来源不可用，见自检范围":sample.observed?"采集于 "+clock(sample.observed):"尚无服务摘要";
-    return el("div","live-check",el("div","",el("b","",sample.automatic?"自动自检 · 每 5 分钟":"服务自检"),el("p","fine",detail)),action);
+    return checkDetails(sample,action,()=>openSettings(sample));
   }
   async function write(op,nodes=[],projects=[],newProject="") {
     if(busy||!scan)return;
@@ -96,6 +161,9 @@ export function serviceDiscovery({fail,refresh,choose}) {
     }catch(err) {
       if(scan!==batch)return;
       if(["stale","denied","offline"].includes(err.code))fail(err);
+      else if(err.code==="inventory_unavailable"&&scan.live) {
+        if(await refresh())message(err.message);
+      }
       else if($("modal").open)fail(err);
       else message(err.message+" 请同步后核对记录。");
     }finally{
@@ -119,12 +187,12 @@ export function serviceDiscovery({fail,refresh,choose}) {
     return holder;
   }
   function receipt(sample) {
-    const times=sample.observed?clock(sample.observed)+" 自检":"尚未自检";
+    const times=sample.observed?(sample.live?checkDate(sample.observed):clock(sample.observed))+" 自检":"尚未自检";
     const description=el("details","range-detail",el("summary","",times,el("span","","自检范围",icon("ChevronDown"))));
     for(const scope of sample.coverage)description.append(el("p","fine",sources[scope.source]+" · "+(scope.ok?scope.count+" 项":"未取得本次记录")));
     description.append(el("p","fine","仅含已授权的服务摘要。不含个人服务、定时任务或执行命令。"),
-      el("p","fine",sample.live?"立即自检会取回设备最近 75 秒内发布的摘要。":sample.fixture?"隔离样本，未连接真实设备。":"本次仅连接一台隔离 Linux。"));
-    if(sample.request)description.append(el("code","",sample.request));
+      el("p","fine",sample.live?"立即自检会现场读取一次。清单中的状态仅代表采集时刻，时间均为北京时间。":sample.fixture?"隔离样本，未连接真实设备。":"本次仅连接一台隔离 Linux。"));
+    if(sample.request)description.append(el("code","",sample.last_request??sample.request));
     return description;
   }
   function editor(nodes) {

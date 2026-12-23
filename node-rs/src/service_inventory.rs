@@ -1,7 +1,12 @@
-//! The target can return a short-lived, locally published summary only.
-//! It never receives a command, path, raw unit data or Docker credentials.
+//! Only an authorized read activates the fixed local collector.
+//! The collector never receives a command or path from the client.
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, fs::File, io::Read};
+use std::{
+    collections::BTreeSet,
+    io::Read,
+    os::unix::net::UnixStream,
+    time::{Duration, Instant},
+};
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grant {
@@ -21,18 +26,23 @@ impl Grant {
                 .iter()
                 .all(|s| matches!(s.as_str(), "systemd" | "compose" | "docker"))
     }
-    pub fn read(&self, now: i64) -> Option<Report> {
-        let file = File::open("/run/clusterpilot-services/summary.json").ok()?;
-        if !file.metadata().ok()?.is_file() {
+    pub fn read(&self, deadline_ms: i64) -> Option<Report> {
+        let start = crate::support::millis();
+        let end = deadline_ms.min(self.until.saturating_mul(1000));
+        if end <= start || !self.valid(start / 1000) {
             return None;
         }
-        let mut data = vec![];
-        file.take(262145).read_to_end(&mut data).ok()?;
-        if data.len() > 262144 {
-            return None;
-        }
-        let r: Report = serde_json::from_slice(&data).ok()?;
-        (self.permits(&r, now)).then_some(r)
+        let limit = Instant::now() + Duration::from_millis((end - start).min(7000) as u64);
+        // Opening the socket is the only trigger. No command, configuration
+        // or user data travels from the node to the separate collector.
+        let socket = UnixStream::connect("/run/clusterpilot-services.sock").ok()?;
+        let report = receive(socket, limit)?;
+        let completed = crate::support::millis();
+        (completed >= start
+            && completed < end
+            && report.observed >= start / 1000
+            && self.permits(&report, completed / 1000))
+        .then_some(report)
     }
     fn permits(&self, r: &Report, now: i64) -> bool {
         self.valid(now)
@@ -42,6 +52,28 @@ impl Grant {
             && self.sources == r.coverage.iter().map(|s| s.source.clone()).collect()
     }
 }
+fn receive(mut socket: UnixStream, limit: Instant) -> Option<Report> {
+    let mut data = vec![];
+    let mut block = [0; 8192];
+    loop {
+        let left = limit.checked_duration_since(Instant::now())?;
+        if socket.set_read_timeout(Some(left)).is_err() {
+            // A fast collector may have closed already. Darwin then rejects
+            // SO_RCVTIMEO. Drain only bytes already queued, never block.
+            socket.set_nonblocking(true).ok()?;
+        }
+        let size = socket.read(&mut block).ok()?;
+        if size == 0 {
+            break;
+        }
+        if data.len() + size > 262144 {
+            return None;
+        }
+        data.extend_from_slice(&block[..size]);
+    }
+    serde_json::from_slice(&data).ok()
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Report {
@@ -115,6 +147,30 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn collector_is_bounded_and_needs_no_request_data() {
+        use std::io::Write;
+        let (client, mut collector) = UnixStream::pair().unwrap();
+        collector
+            .write_all(br#"{"profile":"trial","observed":100,"coverage":[],"items":[]}"#)
+            .unwrap();
+        drop(collector);
+        assert_eq!(
+            receive(client, Instant::now() + Duration::from_secs(1))
+                .unwrap()
+                .observed,
+            100
+        );
+        let (client, _idle) = UnixStream::pair().unwrap();
+        assert!(receive(client, Instant::now() + Duration::from_millis(10)).is_none());
+        let (client, mut collector) = UnixStream::pair().unwrap();
+        let writer = std::thread::spawn(move || {
+            let _ = collector.write_all(&[b' '; 262145]);
+        });
+        assert!(receive(client, Instant::now() + Duration::from_secs(1)).is_none());
+        writer.join().unwrap();
+    }
+
     #[test]
     fn inventory_is_scoped_fresh_and_minimal() {
         let g: Grant =

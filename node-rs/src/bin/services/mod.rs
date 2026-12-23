@@ -90,6 +90,8 @@ struct Workspace {
     until: i64,
     cached: Option<(Stamp, Snapshot)>,
     live_node: Option<String>,
+    // Single checkpoint in the same private SQLite file, outside graph history.
+    checks: Option<rusqlite::Connection>,
 }
 impl Workspace {
     fn live(&self) -> Outcome<Stamp> {
@@ -102,18 +104,34 @@ impl Workspace {
         let at = self.live()?;
         if let Some((cached, value)) = &self.cached
             && *cached == at
-            && (value.fixture
+            && (self.live_node.is_some()
+                || value.fixture
                 || now() < value.observed + TTL
                 || !value.items.iter().any(|row| row.current))
         {
             return Ok(value.clone());
         }
-        let value = Snapshot::restore(
+        let mut value = Snapshot::restore(
             &mut self.kernel,
             self.device,
             self.live_node.is_some(),
             self.profile == "sample",
         )?;
+        if let (Some(db), Some(origin)) = (&self.checks, &value.request) {
+            use rusqlite::OptionalExtension;
+            let check: Option<(i64, String)> = db
+                .query_row(
+                    "SELECT observed, request FROM service_check WHERE anchor=?1 AND observed>=?2",
+                    rusqlite::params![origin, value.observed],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()?;
+            if let Some((observed, request)) = check {
+                value.observed = observed;
+                value.last_request = Some(request);
+                value.added.clear();
+            }
+        }
         if self.live()? != at {
             return Err(Fault::Stale);
         }
@@ -165,7 +183,10 @@ impl Workspace {
         let at = self.live()?;
         if input == "workspace" {
             let scan = self.snapshot()?;
-            let until = if !scan.fixture && scan.items.iter().any(|i| i.current) {
+            let until = if self.live_node.is_none()
+                && !scan.fixture
+                && scan.items.iter().any(|i| i.current)
+            {
                 self.until.min(scan.observed + TTL)
             } else {
                 self.until
@@ -173,6 +194,8 @@ impl Workspace {
             let mut view = json!({"at":at,"focus":1,"demo":false,"published":true,"until":until,"discovery":scan});
             if self.live_node.is_some() {
                 view["discovery"]["live"] = json!(true);
+                // Current refers to the latest inventory, not a liveness proof.
+                view["discovery"]["status_at"] = json!(scan.observed);
             }
             return Ok(view);
         }
@@ -187,22 +210,61 @@ impl Workspace {
             if is_read && !input.get("report").is_some_and(Value::is_object) {
                 return Ok(json!({"collect":true}));
             }
+            let task = receipt.map_or_else(token, Ok)?;
+            let mut identical = false;
             let sequence = if is_read && self.live_node.is_some() {
                 let observed = input["report"]["observed"].as_i64().ok_or(Fault::Denied)?;
+                if observed < state.observed {
+                    return Err(Fault::Stale);
+                }
+                identical = state.same_report(serde_json::from_value(input["report"].clone())?);
                 if observed == state.observed {
-                    if !state.same_report(serde_json::from_value(input["report"].clone())?) {
+                    if !identical {
                         return Err(Fault::Conflict);
                     }
-                    return Ok(json!({"message":"已核对最新摘要，设备尚未发布下一份。"}));
+                    if state.last_request.as_ref().or(state.request.as_ref()) == Some(&task) {
+                        return Ok(
+                            json!({"message":"已核对最新摘要。","task":task,"changed":false,
+                            "observed":observed,"complete":state.complete(),"checked":0,"verified":0}),
+                        );
+                    }
                 }
                 Some(observed)
             } else {
                 None
             };
-            let task = receipt.map_or_else(token, Ok)?;
             let subject = if is_read { "registry" } else { "owner" };
             let c = ctx(subject, &task);
             self.kernel.begin_task(&c)?;
+            if identical {
+                let observed = sequence.ok_or(Fault::Denied)?;
+                let result = (|| -> Outcome<()> {
+                    self.kernel.trace_tool(&c,"service_summary",json!({"device":self.device,
+                       "source":self.profile,"request":task,"observed":observed,"changed":false,"anchor":state.request}))?;
+                    self.checks.as_ref().ok_or(Fault::Denied)?.execute(
+                        "INSERT OR REPLACE INTO service_check(slot,anchor,observed,request) VALUES (1,?1,?2,?3)",
+                        rusqlite::params![state.request,observed,task])?;
+                    self.cached = None;
+                    Ok(())
+                })();
+                self.kernel.end_task(
+                    &ctx("review", &task),
+                    if result.is_ok() {
+                        TaskState::Completed
+                    } else {
+                        TaskState::Incomplete
+                    },
+                )?;
+                result?;
+                let message = if state.complete() {
+                    "自检完成，服务没有变化。"
+                } else {
+                    "部分来源未响应，已返回的服务没有变化。"
+                };
+                return Ok(
+                    json!({"message":message,"task":task,"changed":false,"observed":observed,"complete":state.complete(),"verified":0,"checked":0}),
+                );
+            }
             let result = if is_read {
                 let report = serde_json::from_value::<Report>(input["report"].clone());
                 report
@@ -254,7 +316,18 @@ impl Workspace {
                 .filter(|f| matches!(f.verdict, Verdict::Consistent))
                 .count();
             let count = review.review.findings.len();
-            return Ok(json!({"message":message,"task":task,"verified":verified,"checked":count}));
+            let mut result =
+                json!({"message":message,"task":task,"verified":verified,"checked":count});
+            if let Some(observed) = sequence {
+                result["changed"] = json!(true);
+                result["observed"] = json!(observed);
+                result["complete"] = json!(
+                    input["report"]["coverage"]
+                        .as_array()
+                        .is_some_and(|rows| rows.iter().all(|r| r["ok"] == true))
+                );
+            }
+            return Ok(result);
         }
         self.read(input, "viewer")
     }

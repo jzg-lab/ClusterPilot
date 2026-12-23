@@ -72,6 +72,7 @@ impl Workspace {
             until,
             cached: None,
             live_node: None,
+            checks: None,
         })
     }
 }

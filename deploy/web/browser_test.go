@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -24,6 +25,7 @@ func TestBrowserLogin(t *testing.T) {
 	if os.Getenv("CP_WEB_BROWSER") != "1" {
 		t.Skip("set CP_WEB_BROWSER=1 after building ui/web-dist")
 	}
+	var reads atomic.Int32
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/services" && r.Header.Get("Authorization") == "Bearer local-test" {
 			var body struct{ Node string }
@@ -32,7 +34,12 @@ func TestBrowserLogin(t *testing.T) {
 				http.NotFound(w, r)
 				return
 			}
-			respondJSON(w, map[string]any{"node": "C", "request_id": strings.Repeat("7", 32),
+			sequence := reads.Add(1)
+			if sequence == 2 {
+				http.Error(w, "fixture unavailable", 503)
+				return
+			}
+			respondJSON(w, map[string]any{"node": "C", "request_id": fmt.Sprintf("%032x", sequence),
 				"services": map[string]any{"profile": "testC", "observed": time.Now().Unix(), "coverage": []any{map[string]any{"source": "compose", "ok": true, "count": 1}},
 					"items": []any{map[string]any{"identity": "batch-one", "source": "compose", "scope": "photos", "role": "worker", "instances": 2, "running": 2, "state": "running"}}}})
 			return
@@ -95,10 +102,13 @@ func TestBrowserLogin(t *testing.T) {
 			g.cognition.directory = "workspace"
 			t.Cleanup(g.cognition.stop)
 			if active.Load() != nil && os.Getenv("CP_INVENTORY_BROWSER") == "1" {
-				until := time.Now().Unix() + 3600
-				s := &serviceInventory{node: "C", until: until, reader: cognitionReader{
+				until := time.Now().Unix() + 3*86400
+				s := &serviceInventory{node: "C", auto: true, events: true, until: until, reader: cognitionReader{
 					binary: filepath.Join(filepath.Dir(binary), "clusterpilot-services"), directory: "workspace",
 					args: []string{"C", "testC", strconv.FormatInt(until, 10), t.TempDir()}}}
+				if err := s.openSchedule(filepath.Join(t.TempDir(), "schedule.json"), "testC", time.Now().Unix()); err != nil {
+					return err
+				}
 				g.services = s
 				t.Cleanup(s.reader.stop)
 			}
@@ -152,6 +162,9 @@ func TestBrowserLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	web.Close()
+	if os.Getenv("CP_INVENTORY_BROWSER") == "1" && reads.Load() != 3 {
+		t.Fatal("unexpected service reads from settings or navigation", reads.Load())
+	}
 	checked := newSessions()
 	if err := checked.openState(state); err != nil {
 		t.Fatal(err)
@@ -188,7 +201,15 @@ func TestBackgroundInventory(t *testing.T) {
 	until := time.Now().Unix() + 600
 	s := &serviceInventory{node: "C", auto: true, until: until, reader: cognitionReader{binary: binary, directory: "workspace", args: []string{"C", "testC", strconv.FormatInt(until, 10), t.TempDir()}}}
 	defer s.reader.stop()
-	if !bytes.Contains(s.collect(g, ""), []byte("自检完成")) {
+	now := time.Now().Unix()
+	if err := s.openSchedule(filepath.Join(t.TempDir(), "schedule.json"), "testC", now-86400); err != nil {
+		t.Fatal(err)
+	}
+	reason, err := s.claimDue(now)
+	if err != nil || reason != "schedule" {
+		t.Fatal("could not reserve a missed read")
+	}
+	if !bytes.Contains(s.readSummary(g, "", reason), []byte("自检完成")) || s.view().Last.Outcome != "changed" {
 		t.Fatal("no scheduled result")
 	}
 	if !bytes.Contains(s.owner(g, []byte(`"workspace"`), "test"), []byte("standalone")) {
@@ -198,8 +219,12 @@ func TestBackgroundInventory(t *testing.T) {
 		t.Fatal("accepted external report")
 	}
 	s.collect(g, "expired")
-	s.until = 1
 	s.collect(g, "")
+	if reason, err := s.claimDue(now); err != nil || reason != "" {
+		t.Fatal("duplicate scheduled read")
+	}
+	s.until = 1
+	s.readSummary(g, "", "schedule")
 	if calls.Load() != 1 {
 		t.Fatal("expired read reached backend")
 	}

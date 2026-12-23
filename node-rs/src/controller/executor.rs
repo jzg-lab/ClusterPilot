@@ -22,6 +22,8 @@ struct Target {
     known_hosts_file: PathBuf,
     bundle_file: PathBuf,
     membership_file: PathBuf,
+    // Local operator opt-in, never supplied by an enrolling agent.
+    inventory_profile: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,6 +52,10 @@ impl Target {
         }) && self.public_ip != self.private_ip
             && hostname(&self.private_name)
             && valid_id(&self.user)
+            && self
+                .inventory_profile
+                .as_deref()
+                .is_none_or(|p| valid_id(p) && p != "sample")
             && self.port != 0
             && [
                 &self.identity_file,
@@ -239,7 +245,32 @@ async fn handle(State(s): State<Arc<Executor>>, r: Request) -> Response {
             status
         }
     };
-    audit_reply(&s.audit, e, code)
+    let joined = e["result"] == "joined";
+    let response = audit_reply(&s.audit, e, code);
+    if joined
+        && response.status() == StatusCode::OK
+        && let Some(profile) = t.inventory_profile.as_deref()
+    {
+        // A missing or busy subscriber must never cause an installation retry.
+        if notify_joined(
+            Path::new("/run/clusterpilot-service-events/notify.sock"),
+            node,
+            profile,
+            &id,
+        )
+        .is_err()
+        {
+            eprintln!("inventory notification unavailable after enrollment");
+        }
+    }
+    response
+}
+
+fn notify_joined(path: &Path, node: &str, profile: &str, id: &str) -> std::io::Result<()> {
+    let socket = std::os::unix::net::UnixDatagram::unbound()?;
+    socket.set_nonblocking(true)?;
+    socket.send_to(format!("{node} {profile} installed {id}").as_bytes(), path)?;
+    Ok(())
 }
 pub(super) async fn run(path: &Path) -> Result<()> {
     let cfg: Settings = decode(path)?;
@@ -264,4 +295,21 @@ pub(super) async fn run(path: &Path) -> Result<()> {
         Router::new().fallback(handle).with_state(Arc::new(s)),
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn install_signal_contains_only_local_scope_and_receipt() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("change.sock");
+        let receiver = std::os::unix::net::UnixDatagram::bind(&path).unwrap();
+        let id = nonce().unwrap();
+        notify_joined(&path, "C", "trial", &id).unwrap();
+        let mut data = [0; 192];
+        let size = receiver.recv(&mut data).unwrap();
+        assert_eq!(&data[..size], format!("C trial installed {id}").as_bytes());
+    }
 }

@@ -1,17 +1,17 @@
 [Unit]
-Description=Publish authorized local service summaries
+Description=Return a single approved service summary
 ConditionPathExists=/etc/clusterpilot/service-inventory.json
 
 [Service]
-Type=oneshot
-ExecStart=/usr/bin/python3 -IB /opt/clusterpilot/service_summary.py --publish
-TimeoutStartSec=18s
+Type=exec
+ExecStart=/usr/bin/python3 -IB /opt/clusterpilot/service_summary.py --collect
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=7s
 User=clusterpilot-services
 Group=clusterpilot-summary
-RuntimeDirectory=clusterpilot-services
-RuntimeDirectoryMode=0750
-RuntimeDirectoryPreserve=yes
-UMask=0027
+UMask=0077
 MemoryMax=96M
 NoNewPrivileges=yes
 ProtectSystem=strict

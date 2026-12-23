@@ -1,5 +1,8 @@
 """Run only inside a disposable x86_64 Linux guest with the staged trial.
-Use a fresh, isolated summary publisher and test CA. No production identities.
+Use the on-demand collector and a test CA. No production identities.
+--serve starts only the loopback fixture for an external gateway exercise.
+The supervisor reads its temporary UI credential directly from the fixture
+directory and sends EOF on stdin to shut the fixture down.
 """
 import http.client
 import json
@@ -8,13 +11,15 @@ from pathlib import Path
 import secrets
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 
 from local_tls import make_identity
 
 
-def run(stage, tmp):
+def run(stage, tmp, serve=False):
+    ui_port = 7412 if serve else 17412
     processes = []
 
     def start(cmd, port, **env):
@@ -37,10 +42,10 @@ def run(stage, tmp):
         return str(path)
 
     def request(status):
-        c = http.client.HTTPConnection("127.0.0.1", 17412, timeout=18)
+        c = http.client.HTTPConnection("127.0.0.1", ui_port, timeout=18)
         try:
             c.request("POST", "/api/services", '{"node":"C"}', {
-                "Origin": "http://127.0.0.1:17412", "Content-Type": "application/json",
+                "Origin": f"http://127.0.0.1:{ui_port}", "Content-Type": "application/json",
                 "Authorization": "Bearer " + ui_secret})
             reply = c.getresponse()
             body = json.loads(reply.read())
@@ -51,7 +56,7 @@ def run(stage, tmp):
             c.close()
 
     cert, key, ca = make_identity(tmp, "trial.invalid")
-    until = int(time.time()) + 600
+    until = int(time.time()) + (1800 if serve else 600)
     peer = write("node.token", secrets.token_hex(32))
     agent = write("agent.token", secrets.token_hex(32))
     ui_secret = secrets.token_hex(32)
@@ -73,9 +78,13 @@ def run(stage, tmp):
 
     try:
         device, hub = target(), source()
-        start([stage / "A/clusterpilot-ui"], 17412, CLUSTERPILOT_UI_PORT="17412",
+        start([stage / "A/clusterpilot-ui"], ui_port, CLUSTERPILOT_UI_PORT=str(ui_port),
               CLUSTERPILOT_UI_TOKEN_FILE=write("ui.token", ui_secret), CLUSTERPILOT_CONTROLLER_PORT="17410",
               CLUSTERPILOT_AGENT_TOKEN_FILE=agent, PI_CODING_AGENT_DIR=str(tmp / "agent"))
+        if serve:
+            print("ready", tmp, until, flush=True)
+            sys.stdin.readline()
+            return
         received = request(200)
         count = len(received["services"]["items"])
         assert count and len(json.dumps(received)) > 4096
@@ -113,4 +122,4 @@ def run(stage, tmp):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
-        run(Path.cwd(), Path(directory))
+        run(Path.cwd(), Path(directory), sys.argv[1:] == ["--serve"])

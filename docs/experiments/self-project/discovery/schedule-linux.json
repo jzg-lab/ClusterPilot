@@ -1,0 +1,211 @@
+{
+  "date_utc": "2026-12-23",
+  "host": "disposable x86_64 Linux, systemd 255, loopback only",
+  "before_background": {
+    "request": "5f6755b2",
+    "count": 99,
+    "verified": 299,
+    "checked": 400,
+    "target_revoked": 403,
+    "source_revoked": 403,
+    "accepted": 1
+  },
+  "sources": [
+    "systemd"
+  ],
+  "group_seconds": 5,
+  "progress_utc": [
+    {
+      "at": "10:58:59",
+      "interval_minutes": 1440,
+      "accepted": 1,
+      "next": 1798056000
+    },
+    {
+      "at": "10:59:00",
+      "interval_minutes": 1440,
+      "accepted": 1,
+      "next": 1798056000,
+      "pending": 1798023545
+    },
+    {
+      "at": "10:59:21",
+      "interval_minutes": 1440,
+      "accepted": 2,
+      "next": 1798056000,
+      "from": "change",
+      "outcome": "changed",
+      "receipt": "3f87a645"
+    },
+    {
+      "at": "11:00:17",
+      "interval_minutes": 1440,
+      "accepted": 2,
+      "next": 1798056000,
+      "pending": 1798023622,
+      "from": "change",
+      "outcome": "changed",
+      "receipt": "3f87a645"
+    },
+    {
+      "at": "11:00:34",
+      "interval_minutes": 1440,
+      "accepted": 3,
+      "next": 1798056000,
+      "from": "change",
+      "outcome": "unchanged",
+      "receipt": "f57c3e2f"
+    },
+    {
+      "at": "11:00:54",
+      "interval_minutes": 1440,
+      "accepted": 4,
+      "next": 1798056000,
+      "from": "change",
+      "outcome": "changed",
+      "receipt": "cd400039"
+    },
+    {
+      "at": "11:01:17",
+      "interval_minutes": 1440,
+      "accepted": 5,
+      "next": 1798056000,
+      "from": "change",
+      "outcome": "changed",
+      "receipt": "6fb02888"
+    },
+    {
+      "at": "11:01:42",
+      "interval_minutes": 1,
+      "accepted": 5,
+      "next": 1798023720,
+      "from": "change",
+      "outcome": "changed",
+      "receipt": "6fb02888"
+    },
+    {
+      "at": "11:02:21",
+      "interval_minutes": 1,
+      "accepted": 6,
+      "next": 1798023780,
+      "from": "schedule",
+      "outcome": "changed",
+      "receipt": "c9d45b90"
+    },
+    {
+      "at": "11:02:59",
+      "interval_minutes": 1,
+      "accepted": 6,
+      "next": 1798023840,
+      "from": "schedule",
+      "outcome": "started"
+    },
+    {
+      "at": "11:03:17",
+      "interval_minutes": 1,
+      "accepted": 7,
+      "next": 1798023840,
+      "from": "schedule",
+      "outcome": "unchanged",
+      "receipt": "97495f14"
+    },
+    {
+      "at": "11:03:38",
+      "interval_minutes": 0,
+      "accepted": 7,
+      "next": 0,
+      "from": "schedule",
+      "outcome": "unchanged",
+      "receipt": "97495f14"
+    },
+    {
+      "at": "11:04:21",
+      "interval_minutes": 0,
+      "accepted": 7,
+      "next": 0,
+      "from": "schedule",
+      "outcome": "unchanged",
+      "receipt": "97495f14"
+    },
+    {
+      "at": "11:04:39",
+      "interval_minutes": 0,
+      "accepted": 7,
+      "next": 0,
+      "from": "schedule",
+      "outcome": "unchanged",
+      "receipt": "97495f14"
+    }
+  ],
+  "workspace_copies": [
+    {
+      "revision": 2,
+      "observed": 1798023546,
+      "anchor": "3f87a645",
+      "receipt": "3f87a645",
+      "current": 100,
+      "history": 0,
+      "added": 100,
+      "worker": "absent"
+    },
+    {
+      "revision": 2,
+      "observed": 1798023623,
+      "anchor": "3f87a645",
+      "receipt": "f57c3e2f",
+      "current": 100,
+      "history": 0,
+      "added": 0,
+      "worker": "absent"
+    },
+    {
+      "revision": 3,
+      "observed": 1798023641,
+      "anchor": "cd400039",
+      "receipt": "cd400039",
+      "current": 101,
+      "history": 0,
+      "added": 1,
+      "worker": "current"
+    },
+    {
+      "revision": 4,
+      "observed": 1798023661,
+      "anchor": "6fb02888",
+      "receipt": "6fb02888",
+      "current": 100,
+      "history": 1,
+      "added": 0,
+      "worker": "history"
+    },
+    {
+      "revision": 5,
+      "observed": 1798023720,
+      "anchor": "c9d45b90",
+      "receipt": "c9d45b90",
+      "current": 100,
+      "history": 2,
+      "added": 1,
+      "worker": "history"
+    },
+    {
+      "revision": 5,
+      "observed": 1798023780,
+      "anchor": "c9d45b90",
+      "receipt": "97495f14",
+      "current": 100,
+      "history": 2,
+      "added": 0,
+      "worker": "history"
+    }
+  ],
+  "audit": [
+    "node.log 6 ['3f87a645', 'f57c3e2f', 'cd400039', '6fb02888', 'c9d45b90', '97495f14'] no summary True",
+    "controller.log 6 ['3f87a645', 'f57c3e2f', 'cd400039', '6fb02888', 'c9d45b90', '97495f14'] no summary True"
+  ],
+  "notes": [
+    "Only the first eight characters of receipt IDs are retained.",
+    "The counters and schedule file were sampled separately, not atomically.",
+    "CPU and memory savings were not measured."
+  ]
+}

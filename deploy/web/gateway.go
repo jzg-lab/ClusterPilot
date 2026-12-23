@@ -159,6 +159,10 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.serveNetwork(w, r, login)
 		return
 	}
+	if path == schedulePath {
+		g.serveSchedule(w, r, login)
+		return
+	}
 	if path == "/api/cognition" {
 		g.serveCognition(w, r, login)
 		return
@@ -209,6 +213,15 @@ func (g *gateway) forward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	// Reuse the owner's existing directory read for the settings link.
+	// The link is UI state only. It never selects the collector.
+	if s := g.services; s != nil && s.active() && r.URL.Path == "/api/inventory" && res.StatusCode == 200 {
+		var inventory map[string]json.RawMessage
+		if json.Unmarshal(data, &inventory) == nil && inventory != nil {
+			inventory["service_check"], _ = json.Marshal(s.node)
+			data, _ = json.Marshal(inventory)
+		}
+	}
 	w.WriteHeader(res.StatusCode)
 	_, _ = w.Write(data)
 }

@@ -640,7 +640,11 @@ impl Service {
             Ok(()) if action == "services" => {
                 let caller = caller.unwrap();
                 let grant = caller.service_inventory.as_ref().unwrap();
-                let report = grant.read(now.unix_timestamp());
+                let deadline = entry["deadline_ms"]
+                    .as_i64()
+                    .unwrap_or_default()
+                    .min(caller.expires_unix.unwrap_or(i64::MAX).saturating_mul(1000));
+                let report = grant.read(deadline);
                 let end = OffsetDateTime::now_utc();
                 if end.unix_timestamp() >= grant.until
                     || caller
@@ -648,6 +652,8 @@ impl Service {
                         .is_some_and(|t| end.unix_timestamp() >= t)
                 {
                     (StatusCode::FORBIDDEN, "forbidden")
+                } else if clusterpilot_node::support::millis() >= deadline {
+                    (StatusCode::REQUEST_TIMEOUT, "request_expired")
                 } else if let Some(report) = report {
                     entry["sampled_at"] = json!(end.format(&Rfc3339).unwrap());
                     entry["observed"] = json!(report.observed);
