@@ -117,6 +117,7 @@ fn menu(scope: &Scope, local: bool) -> Vec<Value> {
                     json!({"type":"string","enum":["has_copy","hosted_on","relay","builds","requires","owner","concept_of","member","default_owner"]})
                 }
                 "shared" | "reverse" | "lookup_only" => json!({"type":"boolean","default":false}),
+                "topic" => json!({"type":"string","enum":["owner","builder"]}),
                 "outcome" => json!({"type":"string","enum":["complete","incomplete"]}),
                 "reason" => {
                     json!({"type":"string","enum":STOP_REASONS,"description":"仅 incomplete 可选。前台停止原因，不作为事实。"})
@@ -177,6 +178,13 @@ fn menu(scope: &Scope, local: bool) -> Vec<Value> {
     add("resume", &["cursor"], "传入 next。");
     add("relation", &["link"], "");
     if *scope != Scope::Builder {
+        if !local {
+            add(
+                "verify_fact",
+                &["device", "project", "topic"],
+                "核实当前职责。owner 查承载机维护人，builder 查中继对该项目的构建登记。返回来源、版本及观测时间（Unix 秒）。null 未知。条件涉及当前职责时先查，勿用旧记录代替。",
+            );
+        }
         add("owner", &["object"], "");
         add("maintained_by", &["owner"], "");
         add(

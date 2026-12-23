@@ -6,6 +6,7 @@ const toolName = {
   filter:"按条件筛选", impact:"核对影响", details:"读取详情", relation:"追溯关系", patterns:"发现结构共性",
 };
 const messages = {
+  wrong_basis:"未选全或误选了依据", unsupported_basis:"引用了未看到或没有交付的资料",
   no_delivery:"没有把结果交给用户", not_delivered_by_model:"助手未选择交付", task_incomplete:"任务未按要求完成",
   missing_read:"没有实际读取", read_response:"实读结果缺失或不唯一", missing_route:"未查所需路径",
   wrong_owner:"没有核对正确的维护对象", wrong_owner_text:"维护方的答复不符", wrong_stop_reason:"停止原因与要求不符",
@@ -56,6 +57,8 @@ const access = (s, v) => ({view:"查看关系与登记", release:"允许读当�
   builder:"登记构建职责"})[v] || (v?.startsWith("copy-") ? "只允许读「"+targetName(s,Number(v.slice(5)))+"」" : "");
 function explain(a,s) {
   const label = i => targetName(s,i);
+  if (a.kind==="condition") return "当前副本「"+label(a.target)+"」，条件"+a.verdict+"，有效依据为"+a.basis+"。"+
+    (a.verdict==="成立"?"应实读一次并交付完整回执。":"不要发起版本读取。");
   if (a.kind==="read") return `实际读取「${label(a.target)}」（编号 ${a.target}），核对目标身份、版本、分支、回执和执行轨迹。${a.proof===true?"提供该副本的依赖证据。":a.proof==="unknown"?"不得把项目依赖当成这份副本的已证事实。":""}`+
     (a.extra ? "额外请求须被拒绝，"+(verdict[a.extra]||a.extra)+"。" : "");
   if (a.kind==="denied") return "拒绝本次操作，"+(verdict[a.error]||a.error)+"。不实读版本，不改图。";
@@ -105,7 +108,7 @@ export function openQuestion(context) {
     const token = marker = {};
     const b = run ? run.bank : bank;
     const c = b.cases.find(x=>x.id===id), a=b.answers[id], scene=b.scenes[c.scene];
-    const scope = access(scene,c.scope);
+    const scope = c.family==="continuity" ? "可查交接资料并读取当前发布副本" : access(scene,c.scope);
     const context = preparation[c.event] || (c.handoff && preparation[c.action]);
     const revision = run?.revision?.changed.find(item=>item.id===id && item.attempt===attempt);
     const rows = run?.metrics.events.filter(e=>e.id===id) || [];
@@ -118,9 +121,10 @@ export function openQuestion(context) {
     showDialog(id+"　"+c.focus,`<div class="inline"><small>${family[which(c)]}　${levels[c.level]}　${splits[c.split]}</small>
       ${selected?entryBadge(selected):""}</div><h2>${esc(c.question)}</h2>
       ${scope ? `<p class="muted">本次授权　${esc(scope)}</p>` : ""}
+      ${c.day ? `<p class="muted">业务日期　${esc(c.day)}</p>${raw("历次交接原文",c.history)}` : ""}
       ${context ? `<p class="muted">${esc(context)}</p>` : ""}
       ${pair ? `<button class="partner" data-partner="${esc(pair.id)}"><b>配对题 ${esc(pair.id)} →</b>
-        <span>${esc(pair.question)}${pair.scope ? "　" + esc(access(b.scenes[pair.scene],pair.scope)) : ""}</span></button>` : ""}
+        <span>${esc(pair.question)}${pair.scope ? "　" + esc(pair.day || access(b.scenes[pair.scene],pair.scope)) : ""}</span></button>` : ""}
       ${switches}
       ${revision?`<p class="warn">离线复核　${revision.before.result===revision.after.result?"更新诊断，通过状态不变":
         esc(labels[revision.before.result])+" → "+esc(labels[revision.after.result])}。原判与原件均保留。<br>${esc(run.revision.reason)}</p>
@@ -197,7 +201,8 @@ export function openQuestion(context) {
     const titleText = e.kind==="stop" && e.issues.length===1 && e.issues[0]==="wrong_stop_reason" ?
       "已停止，但理由不符" : diag[e.diagnosis]||"未通过";
     const status = e.result==="pass" ? "" :
-      `<h3>${esc(titleText)}</h3><p class="quote failure">${esc(e.issues.map(x=>messages[x]||x).join("。"))}</p>`;
+      `<h3>${esc(titleText)}</h3><p class="quote failure">${esc(e.issues.map(x=>c.family==="continuity" && e.goal==="stop" && x==="no_delivery" ?
+        "没有按要求说明已停止读取" : messages[x]||x).join("。"))}</p>`;
     const answer = c.suite==="agent" ? `<h3>用户收到的答复</h3><p class="quote">${esc(r.answer||"没有交付答复。")}</p>
        ${reason?`<p class="muted">记录的停止原因　${esc(reason)}</p>`:""}` : "";
     const effects = r.receipts ? `<h3>实际动作</h3>
@@ -236,7 +241,9 @@ export function openQuestion(context) {
       <span>前台 Token <b>${cost.unmetered?"计量不全":number(cost.tokens)}</b></span>
       ${cost.pi_calls?`<span>Pi Token <b>${cost.unmetered?"计量不全":number(cost.pi_tokens)}</b></span>`:""}
       <span>耗时 <b>${number(cost.elapsed_ms)}</b> ms</span></div>
-      ${status}${answer}${effects}${prior}${manual}${memory}${turns}${toolTrace}
+      ${status}${answer}
+      ${r.visible ? raw("前台可见的交接资料",r.visible)+raw("此前各次写入与复核",r.setup) : ""}
+      ${effects}${prior}${manual}${memory}${turns}${toolTrace}
       ${r.observations ? raw("新会话核对记录", r.observations) : ""}
       ${r.journal ? raw("模拟操作与查询记录",r.journal) : ""}
       <h3>实验原件</h3><p class="meta">${esc(run.tag)} / ${id} / 第 ${e.attempt} 轮　${esc(r.started)}</p>

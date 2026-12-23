@@ -173,6 +173,36 @@ impl Kernel {
         entries(&tx, ctx.task)
     }
 
+    /// Reviewer-only pointers to focused observations, including retracted
+    /// links. Broad multi-key samples remain in their original task journals.
+    pub fn recent_relation_checks(
+        &self,
+        ctx: &Context<'_>,
+        link: Id,
+        limit: usize,
+    ) -> Outcome<Vec<(String, Receipt)>> {
+        if !(1..=100).contains(&limit) {
+            return Err(Fault::Invalid("history size"));
+        }
+        let tx = self.store.db.unchecked_transaction()?;
+        review_access(&self.access(&tx, ctx)?.1)?;
+        let mut query = tx.prepare(
+            "SELECT task,event FROM cognition_trace
+             WHERE receipt IS NOT NULL AND json_array_length(event,'$.execution.inspected')=1
+               AND json_extract(event,'$.execution.inspected[0].link')=?1
+             ORDER BY seq DESC LIMIT ?2",
+        )?;
+        let mut rows = query.query(params![link, limit])?;
+        let mut checks = Vec::new();
+        while let Some(row) = rows.next()? {
+            let Event::Execution(receipt) = decode(&row.get::<_, String>(1)?)? else {
+                return Err(Fault::Conflict);
+            };
+            checks.push((row.get(0)?, receipt));
+        }
+        Ok(checks)
+    }
+
     /// Host ingestion. Idempotent replay never creates another business action.
     pub fn receipt(&mut self, ctx: &Context<'_>, receipt: Receipt) -> Outcome<bool> {
         let tx = self.store.db.unchecked_transaction()?;
@@ -223,6 +253,29 @@ impl Kernel {
     /// Host registry feed. A repeated arrival or an older sample does not
     /// supersede a newer observation. A tie with different facts is a conflict.
     pub fn observe(&mut self, observation: &Observation, now: i64) -> Outcome<bool> {
+        self.record_observation(observation, now, None)
+    }
+
+    /// Only the authoritative writer of this key can assign its sequence.
+    /// It orders changes within a second. Wall time still controls expiry.
+    pub fn observe_versioned(
+        &mut self,
+        observation: &Observation,
+        now: i64,
+        sequence: i64,
+    ) -> Outcome<bool> {
+        if sequence < 1 {
+            return Err(Fault::Invalid("sequence"));
+        }
+        self.record_observation(observation, now, Some(sequence))
+    }
+
+    fn record_observation(
+        &mut self,
+        observation: &Observation,
+        now: i64,
+        sequence: Option<i64>,
+    ) -> Outcome<bool> {
         if observation.observed > now
             || observation.observed >= observation.until
             || !label(&observation.source)
@@ -231,28 +284,71 @@ impl Kernel {
         }
         let db = self.store.db.transaction()?;
         let k = observation.record.key().encode();
-        let body = encode(observation)?;
-        let changed = db.execute(
-            "INSERT INTO cognition_observation VALUES(?,?,?)
-              ON CONFLICT(k) DO UPDATE SET observed=excluded.observed,body=excluded.body
-              WHERE excluded.observed>cognition_observation.observed",
-            params![k, observation.observed, body],
-        )?;
-        if changed == 0 {
-            let old = observation_for(&db, &observation.record.key())?.ok_or(Fault::Conflict)?;
-            if old.observed == observation.observed && old.record != observation.record {
+        // Store the ordering metadata alongside the fact. Older databases and
+        // unversioned sources remain readable and retain the original tie rule.
+        let mut body = serde_json::to_value(observation)?;
+        if let Some(next) = sequence {
+            body["sequence"] = next.into();
+        }
+        let previous: Option<String> = db
+            .query_row(
+                "SELECT body FROM cognition_observation WHERE k=?",
+                [&k],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(raw) = previous {
+            let stored: serde_json::Value = decode(&raw)?;
+            let last = stored["sequence"].as_i64();
+            let old: Observation = serde_json::from_value(stored)?;
+            let same = old.source == observation.source;
+            let order = match (same, last, sequence) {
+                // Never downgrade a versioned source via a late legacy writer.
+                (true, Some(_), None) => return Ok(false),
+                (true, Some(a), Some(b)) if a == b && old.record == observation.record => {
+                    // Rechecking may refresh freshness, but cannot settle a
+                    // disagreement between two reports with this same version.
+                    if db.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM cognition_dispute WHERE k=?)",
+                        [&k],
+                        |r| r.get::<_, bool>(0),
+                    )? {
+                        return Ok(false);
+                    }
+                    observation.observed.cmp(&old.observed)
+                }
+                (true, Some(a), Some(b)) => b.cmp(&a),
+                _ => observation.observed.cmp(&old.observed),
+            };
+            if order.is_eq() && old.record != observation.record {
                 db.execute(
                     "INSERT OR REPLACE INTO cognition_dispute VALUES(?,?,?)",
-                    params![k, observation.observed, body],
+                    params![k, observation.observed, encode(&body)?],
                 )?;
                 db.commit()?;
                 return Err(Fault::Conflict);
             }
-        } else {
-            db.execute("DELETE FROM cognition_dispute WHERE k=?", [k])?;
+            // An equal legacy sample may acquire its first sequence if the
+            // facts match. Never use a duplicate to clear a previous dispute.
+            if order.is_eq() && same && last.is_none() && sequence.is_some() {
+                db.execute(
+                    "UPDATE cognition_observation SET body=? WHERE k=?",
+                    params![encode(&body)?, k],
+                )?;
+                db.commit()?;
+                return Ok(false);
+            }
+            if !order.is_gt() {
+                return Ok(false);
+            }
         }
+        db.execute(
+            "INSERT OR REPLACE INTO cognition_observation VALUES(?,?,?)",
+            params![k, observation.observed, encode(&body)?],
+        )?;
+        db.execute("DELETE FROM cognition_dispute WHERE k=?", [k])?;
         db.commit()?;
-        Ok(changed == 1)
+        Ok(true)
     }
 }
 
@@ -524,5 +620,83 @@ impl Kernel {
             evidence: format!("reversal #{revision}"),
             changes,
         })
+    }
+}
+
+#[cfg(test)]
+mod observation_tests {
+    use super::*;
+
+    fn sample(observed: i64, present: bool) -> Observation {
+        Observation {
+            record: if present {
+                Edit::Put(Fact::link(52, 23, Kind::Builds, 1))
+            } else {
+                Edit::Remove(Key::Link(52))
+            },
+            observed,
+            source: "registry".into(),
+            until: observed + 60,
+        }
+    }
+
+    fn disputed(k: &Kernel) -> bool {
+        k.store
+            .db
+            .query_row("SELECT EXISTS(SELECT 1 FROM cognition_dispute)", [], |r| {
+                r.get(0)
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn source_order_persists_and_equal_version_disputes_need_new_evidence() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("graph.sqlite");
+        let mut k = Kernel::open(&path).unwrap();
+        assert!(k.observe_versioned(&sample(10, true), 10, 0).is_err());
+        assert!(k.observe_versioned(&sample(11, true), 10, 1).is_err());
+        assert!(k.observe_versioned(&sample(10, true), 10, 1).unwrap());
+        assert!(k.observe_versioned(&sample(10, false), 10, 2).unwrap());
+        assert!(!disputed(&k));
+        drop(k);
+        let mut k = Kernel::open(&path).unwrap();
+        assert!(!k.observe_versioned(&sample(11, true), 11, 1).unwrap());
+        assert!(!k.observe(&sample(11, true), 11).unwrap());
+        assert!(matches!(
+            k.observe_versioned(&sample(11, true), 11, 2),
+            Err(Fault::Conflict)
+        ));
+        assert!(!k.observe_versioned(&sample(12, false), 12, 2).unwrap());
+        assert!(disputed(&k));
+        assert!(k.observe_versioned(&sample(10, true), 12, 3).unwrap());
+        assert!(!disputed(&k));
+        assert!(k.observe_versioned(&sample(13, true), 13, 3).unwrap());
+        assert_eq!(
+            observation_for(&k.store.db, &Key::Link(52)).unwrap(),
+            Some(sample(13, true))
+        );
+    }
+
+    #[test]
+    fn sequences_are_not_comparable_across_sources() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut k = Kernel::open(tmp.path().join("graph.sqlite")).unwrap();
+        assert!(k.observe(&sample(5, true), 5).unwrap());
+        assert!(matches!(
+            k.observe(&sample(5, false), 5),
+            Err(Fault::Conflict)
+        ));
+        assert!(!k.observe_versioned(&sample(5, true), 5, 1).unwrap());
+        assert!(disputed(&k));
+        assert!(k.observe_versioned(&sample(5, false), 5, 2).unwrap());
+        assert!(!disputed(&k));
+        let mut other = sample(5, true);
+        other.source = "other".into();
+        assert!(matches!(
+            k.observe_versioned(&other, 5, 99),
+            Err(Fault::Conflict)
+        ));
+        assert!(disputed(&k));
     }
 }

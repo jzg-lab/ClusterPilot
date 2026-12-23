@@ -133,6 +133,11 @@ pub enum Tool {
     InspectRegistry {
         project: String,
     },
+    VerifyFact {
+        device: String,
+        project: String,
+        topic: Topic,
+    },
     ReadRelease {
         project: String,
         dependency: Option<String>,
@@ -155,6 +160,12 @@ pub enum Tool {
         #[serde(default)]
         lookup_only: bool,
     },
+}
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Topic {
+    Owner,
+    Builder,
 }
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -187,6 +198,9 @@ pub struct Session {
     /// A role checked for a knowledge-dependent decision must still refer
     /// to the same target when the host dispatches the read.
     pub checked_release: Option<Id>,
+    last_inspected_release: Option<Id>,
+    pub checked_builder: Option<i64>,
+    pub fact_checks: BTreeMap<Id, String>,
     pub attempted: bool,
     pub closed: bool,
     pub changed: bool,
@@ -226,6 +240,9 @@ impl Session {
             seen,
             sample: None,
             checked_release: None,
+            last_inspected_release: None,
+            checked_builder: None,
+            fact_checks: Default::default(),
             attempted: false,
             closed: false,
             changed: false,
@@ -481,10 +498,96 @@ impl Session {
                 inspected,
             },
         )?;
-        if self.grant.scope == Scope::RecallRelease {
+        self.last_inspected_release = current.release;
+        if self.grant.scope == Scope::RecallRelease && self.fact_checks.is_empty() {
             self.checked_release = current.release;
         }
         Ok(json!({"registry_check":request,"copies":copies,"observed":observed}))
+    }
+    /// Resolve the key using references from this task. A missing graph edge
+    /// never implies a negative registry observation.
+    fn verify_fact(
+        &mut self,
+        k: &mut Kernel,
+        project: &str,
+        device: &str,
+        topic: Topic,
+    ) -> Outcome<Value> {
+        if self.seen.local() || self.grant.scope == Scope::Builder {
+            return Err(Fault::Denied);
+        }
+        self.expect(project, PROJECT)?;
+        let current = catalog(&db(&self.dir)?)?;
+        let bind_release = self.grant.scope.resource() == Scope::Release;
+        if bind_release
+            && self
+                .checked_release
+                .or(self.last_inspected_release)
+                .is_some_and(|id| Some(id) != current.release)
+        {
+            return Err(Fault::Stale);
+        }
+        let (key, source, version, changed_at, subject, value) = match topic {
+            Topic::Builder => {
+                self.expect(device, RELAY)?;
+
+                (
+                    BUILDER,
+                    "builder_registry",
+                    current.builder_version,
+                    current.builder_changed_at,
+                    current.relay.ok_or(Fault::Denied)?,
+                    json!(current.relay_builds),
+                )
+            }
+            Topic::Owner => {
+                self.expect(device, HOST)?;
+                let result = k.query(
+                    &self.context(),
+                    Query::Owner {
+                        object: self.reference(device)?,
+                    },
+                )?;
+                let value = match result.decision {
+                    Some(Decision::Owner(OWNER)) => json!("本人"),
+                    Some(Decision::Owner(TEAM)) => json!("运维团队"),
+                    _ => Value::Null,
+                };
+                (
+                    MAINTAINER,
+                    "graph_owner",
+                    self.stamp.revision,
+                    None,
+                    self.seen.host.clone(),
+                    value,
+                )
+            }
+        };
+        let observed = now();
+        let request = nonce().map_err(|_| Fault::Invalid("request"))?;
+        k.receipt(
+            &self.context(),
+            Receipt {
+                request: request.clone(),
+                initiator: ORIGIN,
+                relay: None,
+                executor: ORIGIN,
+                observed,
+                inspected: vec![Key::Link(key)],
+            },
+        )?;
+        if bind_release {
+            self.checked_release = current.release;
+        }
+        if key == BUILDER {
+            self.checked_builder = Some(version);
+        }
+        self.fact_checks.insert(key, request.clone());
+        Ok(
+            json!({"fact_check":request,"project":self.seen.project,"subject":subject,
+            "source":source,"version":version,"observed":observed,"changed_at":changed_at,
+            "value":value,"known":!value.is_null()}),
+        )
     }
     fn change(&mut self, k: &mut Kernel, fact: Fact, evidence: &str) -> Outcome<Value> {
         if self.changed {
@@ -634,6 +737,11 @@ impl Session {
                 self.expect(&project, PROJECT)?;
                 return self.inspect(k);
             }
+            VerifyFact {
+                device,
+                project,
+                topic,
+            } => return self.verify_fact(k, &project, &device, topic),
             ReadRelease {
                 project,
                 dependency,
@@ -906,10 +1014,10 @@ pub fn review(k: &mut Kernel, dir: &Path, id: &str) -> Outcome<TaskReview> {
                             (Some("owner_page" | "owner_grant"), Some(v))
                                 if v == u64::from(OWNER) =>
                             {
-                                Some((OWNER, action.at))
+                                Some((OWNER, action.at, action.revision))
                             }
                             (Some("owner_page"), Some(v)) if v == u64::from(TEAM) => {
-                                Some((TEAM, action.at))
+                                Some((TEAM, action.at, action.revision))
                             }
                             _ => None,
                         }
@@ -917,7 +1025,7 @@ pub fn review(k: &mut Kernel, dir: &Path, id: &str) -> Outcome<TaskReview> {
                     _ => None,
                 });
                 // An old instruction is historical evidence, never a new command.
-                if let Some((owner, issued)) = authorized {
+                if let Some((owner, issued, revision)) = authorized {
                     let fact = Fact::link(MAINTAINER, owner, Kind::Owner, HOST);
                     let obs = Observation {
                         record: Edit::Put(fact),
@@ -925,7 +1033,7 @@ pub fn review(k: &mut Kernel, dir: &Path, id: &str) -> Outcome<TaskReview> {
                         observed: issued,
                         until: i64::MAX,
                     };
-                    match k.observe(&obs, time) {
+                    match k.observe_versioned(&obs, time, revision + 1) {
                         Ok(_) | Err(Fault::Conflict) => (),
                         Err(e) => return Err(e),
                     }
@@ -955,6 +1063,7 @@ pub fn review(k: &mut Kernel, dir: &Path, id: &str) -> Outcome<TaskReview> {
             _ => None,
         };
         if let Some(record) = record {
+            let is_builder = finding.key == Key::Link(BUILDER);
             fresh.insert(finding.key);
             let obs = Observation {
                 record,
@@ -962,7 +1071,12 @@ pub fn review(k: &mut Kernel, dir: &Path, id: &str) -> Outcome<TaskReview> {
                 observed: time,
                 until: time + 60,
             };
-            match k.observe(&obs, time) {
+            let recorded = if is_builder {
+                k.observe_versioned(&obs, time, current.builder_version)
+            } else {
+                k.observe(&obs, time)
+            };
+            match recorded {
                 Ok(_) | Err(Fault::Conflict) => (),
                 Err(e) => return Err(e),
             }

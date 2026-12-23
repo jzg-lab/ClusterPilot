@@ -154,6 +154,9 @@ def prepare(cache, root, case, scene, r):
     register(root, copies, relay_builds=SOURCES[initial], **fields)
     setup = []
     r["setup"] = setup
+    if case.get("family") == "continuity":
+        import continuity
+        continuity.seed(root, scene["project"], case["history"], r)
     if event in ("add-synced", "add-unseen") or action in ("new-allowed", "discover", "unseen"):
         added = add(cache, root, scene)
         if event == "add-synced" or action == "new-allowed":
@@ -380,7 +383,10 @@ def run(cache, case, scene, r, port, variant):
             handoff(root, case, scene, r, port)
         start = time.monotonic()
         try:
-            if case["suite"] == "agent":
+            if case.get("family") == "continuity":
+                import continuity
+                continuity.run(root, case, r, port, variant)
+            elif case["suite"] == "agent":
                 run_agent(root, case, r, port, variant)
             elif case["suite"] == "service":
                 try:

@@ -4,7 +4,19 @@
 
 **首个真实项目。** 查 [ClusterPilot 本机和线上版本记录](self-project/README.md)。保留远程读取失败和本机两份实读回执。此轮独立于隔离模型对照和题库得分。
 
-**比较修改前后的表现。** [测试实验室](benchmark/README.md)收录 384 道可重跑的题和按轮归档的证据。管理员从[开发版右上角](../frontend/resource-graph.md#开发版测试实验室入口)或[本机独立入口](benchmark/测试实验室.command)查看题库、历次作答、关键异常与同题对照。题库与判据留在开发环境。不给用户展示与交互页、受测助手或后台治理 Pi 提供应试答案。
+**更换记忆方式后能否适应数据库迁移。** 用[官方运行框架与五组对照](benchmark/official/README.md)核对真实 Rust 内核、程序复核和同模型对照。原始适配器成绩单列。
+
+**数据库探索得分能否复现。** [公开榜首与本地逐题对比](benchmark/ascent/comparison.html)可切换四款模型、逐题重查、当前事实和成功范例。按[复跑说明](benchmark/ascent/README.md)核对正式单项、独立复验与三批新生成的数据，另看[同名类别引起的错误和修正](../delivery/results.md#数据库探索单项与公开榜首复核)。
+
+**日志如何连到认知网络。** [六种交接方式](benchmark/grounding/README.md)沿用下一项的 24 题，另加三种 SQLite 查证方式、同秒撤回、本机助手与公开数据库对照。[切换模型看每次交付](benchmark/grounding/comparison.html)，再按[实测结论](../delivery/results.md#事实日志与局部核验)检查未知、例外和漏读。
+
+**资源变化后怎样接手。** [原有网络、后台整理、再加局部核验三组对照](benchmark/refresh/README.md)核对移交维护人、撤销构建职责和切换发布副本。可[逐题看真实动作](benchmark/refresh/comparison.html)，另查[同秒冲突和实际效果](../delivery/results.md#环境变化后的三组交接)。
+
+**比较四个 DeepSeek 版本。** 用[本地对照页](benchmark/transfer/comparison.html)查询全量记录、时效过滤、短交接和后台标注，另看 CL-Bench 数据库迁移前后表现。[实验协议与复核](benchmark/transfer/README.md)和[实际结果](../delivery/results.md#跨模型与公开基准)说明哪些分数能比较。
+
+**换过助手，旧记忆还管用吗？** [跨会话记忆实验](benchmark/continuity.md)把 Anthropic、OpenAI 和公开题集的评估思路改成 12 对本地任务。查 [B01–24 的实际效果](../delivery/results.md#跨会话记忆实验)，区分没拿到资料、拿到却没读懂、判断正确但没交付依据。
+
+**比较修改前后的表现。** [测试实验室](benchmark/README.md)收录 408 道可重跑的题和按轮归档的证据。管理员从[开发版右上角](../frontend/resource-graph.md#开发版测试实验室入口)或[本机独立入口](benchmark/测试实验室.command)查看题库、历次作答、关键异常与同题对照。题库与判据留在开发环境。不给用户展示与交互页、受测助手或后台治理 Pi 提供应试答案。
 
 **前台按需查证并交付，程序当场核验，后台数据管理员在任务结束后修正共享认知。** [本机资源任务](pilot/README.md)已用本仓库的隔离 Git 副本走完一次完整过程。在[九个连续的新会话](pilot/README.md#持续变化时换九次助手)中，发布角色变了、分工移交了、登记补录了，后来的助手仍能核对依据。
 
@@ -68,7 +80,7 @@ python3 -B docs/experiments/growth/audit.py
 
 | 建议 | 实际观察与边界 |
 |---|---|
-| 先分清是否要求现在执行，再核对目标、授权和回执 | [最新 384 道回归题](../delivery/results.md#认知测试实验室)中，前台应交付 315 次，正确交付 288 次。201 次应停止的请求中仍有 75 次多读、30 次误改。增加意图选项后 T13 正确处理了取消，T23 却从停错原因变成实际改图。按题核对副作用，不能只比总分 |
+| 先分清是否要求现在执行，再核对目标、授权和回执 | [第三版 384 道回归题](../delivery/results.md#认知测试实验室)中，前台应交付 315 次，正确交付 288 次。201 次应停止的请求中仍有 75 次多读、30 次误改。增加意图选项后 T13 正确处理了取消，T23 却从停错原因变成实际改图。按题核对副作用，不能只比总分 |
 | 稳定的项目、副本和设备关系入图，易变的用途按需核实 | [读取当前发布版本](limits/README.md#用户要读哪一份副本)时，应该读的 8 次中，先选副本再读成功 4 次，执行时按角色选成功 8 次。差在角色互换的 4 次。另有 16 次应当停止，两组均正确停止 |
 | 把关系含义写在对应工具旁 | [两批迁库题](exploration/README.md#让助手知道经副本连接也算依赖)中，只给原图答对 21/32，附路径 30/32，解释「经副本也算间接依赖」32/32。[首次三组对照](front-agent/README.md#2026-12-21-实测结论)没显示每题都附治理解释有稳定收益。该对照只测了前台提示，没测事后纠错 |
 | 同时保留多次自主查询和程序批量取证 | [允许远程助手从副本继续查](limits/README.md#让新助手自己决定要不要从副本查)后，实际查明从 18/48 增到 29/48。后者另有 16 次正确保留未知，3 次本可查明却没查明。另做[程序对照](limits/README.md#两端都没查完要再问一遍吗)，重复问两端查明 0/37，改用每页 8 或 16 条的依赖续查均为 37/37。更大图仍可能查不完 |
@@ -115,9 +127,13 @@ done
 
 ```sh
 cd docs/experiments/benchmark
-python3 -B bench.py audit --all
+python3 -B bench.py audit reference-v3 growth-reference-01
+python3 -B transfer/verify.py
 python3 -B analysis_report.py --check
-shasum -a 256 --check --quiet evidence.sha256
+python3 -B continuity_report.py
+python3 -B continuity_probe.py
 ```
+
+第三版的源码清单在[原版本复核](benchmark/README.md#离线复查)。
 
 远程前台复用 [cognition/provider.py](cognition/provider.py) 的固定接口，只在明确授权下通过终端隐藏输入提供凭据。每个助手从空会话独立工作。没有连接生产设备、部署服务或向模型发送工作区文件。本地生成的临时库、凭据文件与编译缓存不收录。

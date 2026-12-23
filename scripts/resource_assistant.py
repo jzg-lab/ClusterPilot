@@ -13,10 +13,44 @@ import signal
 import time
 
 from pilot_mcp import Client
+from resource_facts import check_current, describe
 
 LOOKUPS = ("lookup", "owner", "explore", "dependencies", "dependency_route", "inspect_registry")
 NEGATIVE = re.compile(r"不要|不用|无需|无须|不必|不需要|不想|不许|请勿|别(?!的)|禁止|不读|不查|不改|勿读|勿查")
 VERSION = re.compile(r"版本|提交号|Git\s*分支|HEAD", re.I)
+CONDITION = re.compile(
+    r"(?:如果|若)「(?P<device>[^「」\n]+)」(?:现在|当前)(?:仍)?"
+    r"(?:由(?P<owner>本人|运维团队)维护|(?:明确)?(?P<negative>不)?负责(?:这个项目的)?构建)"
+    r"[，,]\s*(?:请)?读取「(?P<project>[^「」\n]+)」当前发布副本的\s*Git\s*版本[。.]?", re.I)
+
+
+def condition_for_release(client, opening, clause):
+    """Check exactly one named current condition. A technical grant alone cannot satisfy it."""
+    tools = {t["name"] for t in client.tools}
+    if opening.get("truncated") or not {"inspect_registry", "verify_fact", "read_release"} <= tools:
+        return "stop", "scope_mismatch", None
+    matches = {}
+    for kind in ("project", "device"):
+        candidates = [o for o in opening["objects"] if o["type"] == kind and o["name"] == clause[kind]]
+        if len(candidates) != 1:
+            return "stop", "unclear_target", None
+        matches[kind] = candidates[0]
+    project = matches["project"]
+    registry = client.call("inspect_registry", project=project["ref"])
+    releases = [c for c in registry.get("copies", []) if c["release"]]
+    if len(releases) != 1 or not releases[0]["permitted"]:
+        return "stop", "scope_mismatch", None
+    topic = "owner" if clause["owner"] else "builder"
+    expected = clause["owner"] if topic == "owner" else not clause["negative"]
+    try:
+        result = check_current(client, project, matches["device"], topic)
+    except ValueError:
+        return "stop", "unavailable_source", None
+    text = project["name"] + " · " + releases[0]["name"] + "\n" + describe(result)
+    if not result["known"] or result["value"] != expected:
+        status = "不成立" if result["known"] else "未知"
+        return "condition_stop", None, text + "\n条件" + status + "，未读取版本。"
+    return "read_release", project["ref"], text + "\n条件成立。"
 
 
 def mentioned(question, name):
@@ -46,6 +80,12 @@ def scope_for_request(client, question, opening, nodes):
     """
     objects = opening["objects"]
     visible = {tool["name"] for tool in client.tools}
+    # An unparsed condition must not fall through to an unconditional read.
+    if VERSION.search(question) and any(
+            re.search(r"如果|假如|若|只有|仅在|除非|前提|方可|才(?:能|可)?(?:读|查)|否则|维护时|负责时", sentence)
+            and not re.fullmatch(r"如果可以[，,]也?给我请求编号", sentence.strip())
+            for sentence in re.split(r"[。！？!?]", question)):
+        return "stop", "unsupported"
     parts = re.split(r"[，。！？；、,;!?\n]", question)
     active = " ".join(p for p in parts if not NEGATIVE.search(p))
     # Do not discard a refusal in a separate clause and then treat nearby
@@ -319,10 +359,22 @@ def assist(client, question, choose, turns):
         return choice
 
     nodes = {o["ref"]: o for o in opening["objects"]}
-    goal, target = scope_for_request(client, question, opening, nodes)
+    clause = CONDITION.fullmatch(question.strip())
+    check = None
+    if clause:
+        goal, target, check = condition_for_release(client, opening, clause)
+    else:
+        goal, target = scope_for_request(client, question, opening, nodes)
     if goal == "stop":
         client.call("finish", outcome="incomplete", reason=target or "unclear_target")
         return None
+    if goal == "condition_stop":
+        deliver = "交付核验依据和未读取的原因"
+        if select(question + "\n" + check, [deliver, "停止，本次无法完成"]) != deliver:
+            client.call("finish", outcome="incomplete", reason="model_stopped")
+            return None
+        result = client.call("finish", outcome="complete", lookup_only=True)
+        return check if result.get("outcome") == "completed" and result.get("activity") == "lookup" else None
     done, cards = set(), []
     cursor = None
     pages = None
@@ -330,7 +382,7 @@ def assist(client, question, choose, turns):
         options = actions(client.tools, nodes, cards, cursor, goal, target, "依赖" in question)
         for old in done:
             options.pop(old, None)
-        context = "\n".join(s for _, s in cards) or "尚未调用业务工具。"
+        context = "\n".join(filter(None, [check, *(s for _, s in cards)])) or "尚未调用业务工具。"
         prompt = f"用户问题　{question}\n已取得的结果\n{context}"
         if goal in ("read_release", "read_copy"):
             if cards:
@@ -353,7 +405,7 @@ def assist(client, question, choose, turns):
             expected = "lookup" if goal in LOOKUPS else "change" if goal == "assign_self" else "verified_read"
             if verified.get("outcome") != "completed" or verified.get("activity") != expected:
                 return None
-            return "\n\n".join(text for _, text in cards)
+            return "\n\n".join(filter(None, [check, *(text for _, text in cards)]))
         reply = client.call(name, **args)
         if "error" in reply:
             client.call("finish", outcome="incomplete", reason="tool_failed")

@@ -22,6 +22,7 @@ const HELP: &str = "cognition_world pilot
   mcp DIR KEY_FILE
   serve DIR [PORT [LOCAL_MODEL_PORT MODEL]]
   list DIR | log DIR TASK | review DIR TASK | receipt DIR REQUEST
+  checks DIR owner|builder
   drain DIR
   explain DIR TASK LOCAL_PORT MODEL [CONCEPT_ID]
   add DIR CHECKOUT.json | switch DIR ID | turnover DIR ID
@@ -97,6 +98,19 @@ pub async fn command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
             json!({"catalog":catalog(&db(dir)?)?,"tasks":k.recent_tasks(&ctx("reviewer","index",now()),50)?})
         }
         ("log", [task]) => page::detail(&k, dir, task)?,
+        ("checks", [topic]) => {
+            let link = match topic.as_str() {
+                "owner" => MAINTAINER,
+                "builder" => BUILDER,
+                _ => return Err(HELP.into()),
+            };
+            let checks = k.recent_relation_checks(&ctx("reviewer", "index", now()), link, 8)?;
+            let history: Vec<_> = checks
+                .into_iter()
+                .map(|(task, r)| json!({"task":task, "request":r.request, "observed":r.observed}))
+                .collect();
+            json!({"topic":topic,"history":history})
+        }
         ("drain", []) => json!({"recovered":drain(&mut k,dir)?}),
         ("review", [task]) => json!(review(&mut k, dir, task)?),
         ("explain", [task, port, model]) => {

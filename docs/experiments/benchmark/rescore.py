@@ -22,7 +22,7 @@ def rescore(tag, reason):
     p.check(reason.strip(), "请说明为什么需要重新判卷")
     run = p.load_run(tag, rescore=False, original=True)
     old = run["protocol"]["source"]["judge"]
-    current = p.version(p.JUDGES)
+    current = p.judge_version(run["bank"])
     p.check(old != current, "本批次已使用当前判卷器，可直接 audit")
     rows = p.replay(tag, run["bank"], run["protocol"]["repeat"])
     previous = run["metrics"]["events"]
@@ -45,7 +45,7 @@ def rescore(tag, reason):
 
 
 def adopt(tag, bank, original, protocol):
-    current = p.version(p.JUDGES)
+    current = p.judge_version(bank)
     old = protocol["source"]["judge"]
     if current == old:
         return original, None

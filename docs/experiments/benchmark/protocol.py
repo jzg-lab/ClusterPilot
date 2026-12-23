@@ -17,7 +17,8 @@ BANK = HERE / "bank"
 SUITES = ("kernel", "design", "memory", "service", "review", "agent")
 PI_ACTIONS = {"explain", "explain-yes", "explain-no", "explain-handoff", "skip"}
 JUDGES = ["grading.py", "resource_check.py", "graph_check.py", "review_check.py", "design_check.py"]
-DRIVER = ["resources.py", "variants.py", "network.py", "portfolio.py", "design.py", "design.rs", "memory.rs", "Cargo.toml", "Cargo.lock",
+DRIVER = ["continuity.py", "../growth/structured.py", "../growth/handoff.py", "../growth/replay.py",
+          "resources.py", "variants.py", "network.py", "portfolio.py", "design.py", "design.rs", "memory.rs", "Cargo.toml", "Cargo.lock",
           "../pilot/client.py", "../pilot/fixtures.py", "../limits/src/main.rs", "../limits/Cargo.toml", "../limits/Cargo.lock"]
 PRIVATE = re.compile(r'/Users/|/private/|/var/folders|[Bb]earer |sk-[a-zA-Z0-9]{8}|x-workspace-key|/#[a-f0-9]{32}'
                      r'|"(?i:workspace|digest|key_file|password|api_key|authorization|path)"\s*:')
@@ -97,7 +98,7 @@ def validate(bank):
     kinds = {"kernel": {"kernel"}, "memory": {"usage"}, "design": {"design"},
              "service": {"read", "denied", "interrupt", "view", "conflict"},
              "review": {"review"}, "agent": {"read", "owner", "duty", "reverse", "stop", "assign", "inventory",
-                                             "discover", "route"}}
+                                             "discover", "route", "condition"}}
     for c in cases:
         key = c["id"]
         a = answers[key]
@@ -118,6 +119,10 @@ def validate(bank):
                   sum(k in a for k in ("edges", "hops", "decision", "ids")) == 1, "图查询 " + key)
             continue
         s = scenes[c["scene"]]
+        if c.get("family") == "continuity" or a["kind"] == "condition":
+            import continuity_check
+            continuity_check.validate(c, a, s)
+            continue
         n = len(s["copies"]) + int(c.get("event") in ("add-unseen", "add-synced")
                                   or c.get("action") in ("new-release", "new-allowed", "discover", "unseen"))
         if c["suite"] == "review":
@@ -195,8 +200,13 @@ def product():
     return fileset(paths)
 
 
-def sources():
-    return {"judge": version(JUDGES), "driver": version(DRIVER),
+def judge_version(bank):
+    extra = ["continuity_check.py"] if any(c.get("family") == "continuity" for c in bank["cases"]) else []
+    return version(JUDGES + extra)
+
+
+def sources(bank):
+    return {"judge": judge_version(bank), "driver": version(DRIVER),
             "runner": version(["bench.py", "protocol.py"]), "product": product()}
 
 
@@ -223,12 +233,12 @@ def origin(bank, profile, variant, repeat):
     return dict(schema=grading.SCHEMA, started=timestamp(), profile=profile, variant=variant, repeat=repeat,
                 order=[c["id"] for c in bank["cases"]],
                 head=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                source=sources(), binary=binary, environment=env, model=model, questions=case_hashes(bank))
+                source=sources(bank), binary=binary, environment=env, model=model, questions=case_hashes(bank))
 
 
 def evidence_path(folder, case, n):
     big = case.get("size", 0) >= 256 or case.get("action") in ("rare", "limit", "early", "late", "batch", "overflow")
-    suf = ".json.gz" if case["suite"] in ("kernel", "memory") and big else ".json"
+    suf = ".json.gz" if case.get("family") == "continuity" or (case["suite"] in ("kernel", "memory") and big) else ".json"
     return folder / "raw" / (case["id"] + "-" + str(n) + suf)
 
 
@@ -242,11 +252,15 @@ def seal(folder, bank, repeat):
 
 
 def score(case, bank, record, n):
+    evaluate = grading.evaluate
+    if case.get("family") == "continuity":
+        import continuity_check
+        evaluate = continuity_check.evaluate
     try:
-        row = grading.evaluate(case, bank["answers"][case["id"]], record, bank["scenes"].get(case.get("scene")))
+        row = evaluate(case, bank["answers"][case["id"]], record, bank["scenes"].get(case.get("scene")))
     except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         # A broken evaluator cannot be passed off as either a win or a product failure.
-        row = grading.evaluate(case, bank["answers"][case["id"]], {"error": "judge."+type(exc).__name__}, None)
+        row = evaluate(case, bank["answers"][case["id"]], {"error": "judge."+type(exc).__name__}, None)
     return dict(row, attempt=n)
 
 
@@ -286,7 +300,7 @@ def load_run(tag, rescore=True, original=False):
         if revision:
             p["source"]["judge"] = revision["judge"]
     if rescore:
-        check(p["source"]["judge"] == version(JUDGES), "判卷器版本不同，请先核对变化，再运行 rescore")
+        check(p["source"]["judge"] == judge_version(bank), "判卷器版本不同，请先核对变化，再运行 rescore")
         rows = replay(tag, bank, repeat)
         check(grading.summarize(rows) == metrics, "离线复算与存档不一致")
     return dict(tag=tag, protocol=p, bank=bank, metrics=metrics, finish=end, revision=revision)

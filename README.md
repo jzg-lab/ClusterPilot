@@ -176,7 +176,13 @@
 | 要做的事 | 推荐阅读顺序 |
 | --- | --- |
 | 从其他窗口接手认知内核 | [内核交接](docs/delivery/cognition-handoff.md) → [本机资源任务](docs/delivery/cognition-handoff.md#本机资源任务) → [实验总览](docs/experiments/README.md) → [验收方法](docs/delivery/acceptance.md#资源管理试点验收) → [新窗口提示词](docs/delivery/cognition-handoff.md#新窗口提示词) |
-| 管理员查看习题、逐次结果、实验条件和两版差异 | [测试实验室与 384 道题](docs/experiments/benchmark/README.md) · [本机管理员启动器](docs/experiments/benchmark/测试实验室.command) · [验收判据](docs/delivery/acceptance.md#认知实验的回归判据) · [实测结果](docs/delivery/results.md#认知测试实验室) |
+| 管理员查看习题、逐次结果、实验条件和两版差异 | [测试实验室与 408 道题](docs/experiments/benchmark/README.md) · [本机管理员启动器](docs/experiments/benchmark/测试实验室.command) · [验收判据](docs/delivery/acceptance.md#认知实验的回归判据) · [实测结果](docs/delivery/results.md#认知测试实验室) |
+| 对比 DeepSeek 的四个版本，核对后台标注、记忆过滤和 CL-Bench 数据库单项 | [可交互的逐题对照](docs/experiments/benchmark/transfer/comparison.html) · [实验设计和复核](docs/experiments/benchmark/transfer/README.md) · [实测结论](docs/delivery/results.md#跨模型与公开基准) |
+| 选择事实日志的记法、追溯核验依据或复算公开数据库试验 | [六组逐题对照](docs/experiments/benchmark/grounding/comparison.html) · [日志实验与复算](docs/experiments/benchmark/grounding/README.md) · [执行结果和取舍](docs/delivery/results.md#事实日志与局部核验) |
+| 改动认知网络前，核对同一模型接入 CL-Bench 官方框架的效果 | [逐题对照](docs/experiments/benchmark/official/comparison.html) · [执行与复算](docs/experiments/benchmark/official/README.md) · [阶段决策](docs/delivery/cognition-handoff.md#改动认知网络前的对照) · [五组结果](docs/delivery/results.md#官方框架下的数据库迁移) |
+| 核对数据库探索单项与公开榜首的差距，复查换模型、重做和同名误判 | [逐题对比](docs/experiments/benchmark/ascent/comparison.html) · [实验方法与复跑](docs/experiments/benchmark/ascent/README.md) · [分数与压力测试](docs/delivery/results.md#数据库探索单项与公开榜首复核) |
+| 判断环境变化后应由前台主动查证还是由程序提前核验 | [三组逐题对照](docs/experiments/benchmark/refresh/comparison.html) · [隔离实验与缺边复现](docs/experiments/benchmark/refresh/README.md) · [执行效果和建议](docs/delivery/results.md#环境变化后的三组交接) |
+| 判断换助手后哪些记忆帮助了执行，哪些导致错读，复查 Anthropic 和 OpenAI 的公开方法 | [跨会话记忆研究与 24 道配对题](docs/experiments/benchmark/continuity.md) · [实际动作和依据](docs/delivery/results.md#跨会话记忆实验) |
 | 复查为什么看到了正确的资料仍会读错、漏读或忽视例外 | [24 题条件判断逐轮对照](docs/experiments/growth/comparison.md) · [独立实验的运行方法](docs/experiments/README.md#自主组织和条件读取) |
 | 复查早期版本实读、换助手与纠错 | [本机实验记录、批次与复跑](docs/experiments/pilot/README.md) · [离线指标](docs/experiments/pilot/metrics.json) · [页面实测](docs/frontend/resource-graph.md#本机资源任务入口) |
 | 理解产品与目标 | [项目愿景与工程原则](docs/product/vision.md) → [一人公司与团队](docs/product/company-operations.md) → [开发路线](docs/product/roadmap.md) |

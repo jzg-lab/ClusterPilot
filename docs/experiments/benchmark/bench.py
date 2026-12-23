@@ -8,7 +8,7 @@ import sys
 import time
 
 import grading
-from variants import CHOICES
+from variants import CHOICES, compatible
 from protocol import (ROOT, check, current_bank, directory, evidence_path, load_run, needs_model, origin,
                       read, score, seal, sources, subset, timestamp, write)
 
@@ -58,9 +58,8 @@ def run(args, bank):
     check(not folder.exists(), "批次已存在，旧记录不可覆盖")
     check(args.repeat >= 1, "至少运行一次")
     need_model = any(needs_model(c) for c in bank["cases"])
-    if args.variant != "standard":
-        check(all(c["suite"] == "agent" for c in bank["cases"]), "工具对照组仅用于前台题")
-    before = sources()
+    check(compatible(bank["cases"], args.variant), "请单独选择记忆题或普通前台题对应的变量")
+    before = sources(bank)
     build(bank)
     protocol = origin(bank, args.profile, args.variant, args.repeat)
     check(protocol["source"] == before, "构建期间代码改变，请重新运行")
@@ -98,7 +97,7 @@ def run(args, bank):
                 print(attempt, row["id"], row["result"], row["error"] or "", " ".join(row["issues"]), flush=True)
     metrics = grading.summarize(rows)
     write(folder/"metrics.json", metrics)
-    end = dict(ended=timestamp(), attempts=len(rows), source_unchanged=sources() == before)
+    end = dict(ended=timestamp(), attempts=len(rows), source_unchanged=sources(bank) == before)
     write(folder/"finish.json", end)
     with (folder/"evidence.sha256").open("x") as f:
         f.write(seal(folder, bank, args.repeat))

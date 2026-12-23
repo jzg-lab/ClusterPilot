@@ -6,7 +6,7 @@ import sys
 
 import protocol as p
 from compare import compare
-from variants import CHOICES
+from variants import CHOICES, compatible
 
 
 PLANS = p.HERE / "studies"
@@ -28,15 +28,14 @@ def create(name, hypothesis, profile, only, repeat, variant):
     for tag in runs:
         p.check(not p.directory(tag).exists(), "已有同名批次")
     bank = p.subset(p.current_bank(), profile, only)
-    if variant!="standard":
-        p.check(all(c["suite"]=="agent" for c in bank["cases"]), "助手变量只能用于前台题")
+    p.check(compatible(bank["cases"], variant), "请单独选择记忆题或普通前台题对应的变量")
     # Count prior exposure conservatively, even when an earlier run stopped early.
     hashes = p.case_hashes(bank)
     previously_tested = set()
     for stamp in p.RUNS.glob("*/protocol.json"):
         previously_tested.update(p.read(stamp)["questions"])
     plan = dict(declared=p.timestamp(), question=hypothesis, profile=profile, only=only, repeat=repeat,
-                runs=runs, before=p.sources(), questions=hashes, order=list(hashes),
+                runs=runs, before=p.sources(bank), questions=hashes, order=list(hashes),
                 locks={key:p.sha(p.ROOT/key) for key in LOCKS},
                 previously_tested=sorted(set(hashes) & previously_tested),
                 decision_order=["unexpected_actions", "correct_delivery", "correct_stop", "pairs", "costs"])

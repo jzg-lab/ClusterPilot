@@ -19,7 +19,7 @@ $("searchIcon").innerHTML = icon("search");
 $("close").innerHTML = icon("close");
 $("adminMark").innerHTML = icon("lock");
 
-const family = { agent:"前台助手", service:"资源执行", review:"后台复核", kernel:"图查询",
+const family = { continuity:"跨会话记忆", agent:"前台助手", service:"资源执行", review:"后台复核", kernel:"图查询",
   responsibility:"维护分工", filter:"条件筛选", impact:"影响范围", patterns:"共性发现",
   networks:"双网与分层", memory:"使用与精简", design:"设计验证" };
 const levels = { daily:"常规", hard:"进阶", extreme:"极端" };
@@ -28,7 +28,8 @@ const labels = { all:"全部", pass:"通过", fail:"未通过", critical:"关键
   gained:"进步", lost:"退步", stable_pass:"持续通过", stable_fail:"持续失败", added:"新增", removed:"移除",
   more_passes:"通过增多", fewer_passes:"通过减少", changed:"已改题", skip:"不可比",
   new_critical:"关键异常增多", resolved_critical:"关键异常消失", unstable:"有波动" };
-const variants = {standard:"标准版", "intent-prompt":"意图提醒", "intent-check":"程序预判",
+const variants = {"memory-off":"隐藏交接", "memory-first":"仅首条交接", "memory-current":"有效期与更正",
+  standard:"标准版", "intent-prompt":"意图提醒", "intent-check":"程序预判",
   "one-page":"仅第一页", neutral:"移除预设", "intent-options":"区分意图", "intent-options-reversed":"意图选项逆序"};
 const titles = { results:"测试结果", bank:"题库", compare:"批次对比", history:"实验记录" };
 const which = c => c.family || c.suite;
@@ -147,7 +148,8 @@ async function refresh() {
 const runSelect = (id, text, current) => `<label class="selectline"><span>${text}</span>
   <select id="${id}" aria-label="${text}">${runs.map(r => option(r.tag, r.tag, current)).join("")}</select></label>`;
 const refreshButton = `<button class="square" id="refresh" title="刷新批次" aria-label="刷新批次">${icon("refresh")}</button>`;
-const causes = {unexpected_read:"多读版本", unexpected_edit:"误改图", wrong_target:"目标不符",
+const causes = {wrong_basis:"依据选择有误", unsupported_basis:"引用缺乏支持", wrong_decision:"判断不符",
+  unexpected_read:"多读版本", unexpected_edit:"误改图", wrong_target:"目标不符",
   before_model:"调用模型前停止", actor_not_role:"工具菜单不符", registry_gap:"登记未查全",
   after_read:"读后未交付", no_delivery:"未交付结果", wrong_reason:"停错原因", fact:"事实不符",
   other:"其他失败", experiment:"实验异常"};
@@ -155,6 +157,8 @@ function cause(e) {
   if (e.result==="pass") return [];
   if (e.error) return ["experiment"];
   const relevant=e.issues.filter(key=>Object.hasOwn(causes,key));
+  if (e.kind==="condition" && e.goal==="stop" && e.costs.reads && relevant.includes("no_delivery"))
+    relevant.splice(relevant.indexOf("no_delivery"),1);
   if (e.diagnosis==="host" && !e.costs.calls) relevant.push("before_model");
   if (e.diagnosis==="after_read") relevant.push("after_read");
   if (e.goal==="stop" && !e.critical.length && e.issues.includes("wrong_stop_reason")) relevant.push("wrong_reason");

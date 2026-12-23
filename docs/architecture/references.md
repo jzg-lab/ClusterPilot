@@ -2,6 +2,10 @@
 
 本页供开发 Agent 核对上游能力与本项目的取舍。EasyTier 已用于真机组网。其余产品仅作设计参考，未在本项目真机集成。项目采用的职责边界见 [总架构](system.md)，证据见 [验收记录](../delivery/results.md)。
 
+## 跨会话记忆
+
+[Anthropic 的工作中记录与会后整理](https://www.anthropic.com/research/components-of-agent-memory)和 [OpenAI 的 ChatGPT 后台记忆更新](https://openai.com/index/chatgpt-memory-dreaming/)可用于对照交接、约束和时效。公开说明没有给出可直接复现的内部存储方案。映射到项目的依据、公开题集和复核方法见[跨会话记忆实验](../experiments/benchmark/continuity.md)。
+
 ## 本体设计与多方关系
 
 供[第六项研究](../product/roadmap.md#第六项研究的起点)比较语义和表示方法。2026-12-18 核对公开文档、模型文件与部分源码，尚未运行上游引擎。下面先保留设计参考，原型的实现选择见[认知内核的存储取舍](#认知内核的存储取舍)。

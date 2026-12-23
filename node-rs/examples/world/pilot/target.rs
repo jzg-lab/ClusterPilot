@@ -17,6 +17,7 @@ struct Ticket {
     policy: i64,
     expected: Registration,
     fixed: Option<Id>,
+    builder_version: Option<i64>,
     until: i64,
 }
 
@@ -92,6 +93,12 @@ fn serve(dir: &Path, ticket: Ticket) -> Outcome<Sample> {
         return Err(Fault::Denied);
     }
     let c = catalog(&tx)?;
+    if ticket
+        .builder_version
+        .is_some_and(|v| v != c.builder_version)
+    {
+        return Err(Fault::Stale);
+    }
     let slot = c.target(ticket.fixed)?;
     let id = slot.registration.replica;
     let r = &slot.registration;
@@ -210,6 +217,12 @@ impl Session {
         }
         let db = db(&self.dir)?;
         let current = catalog(&db)?;
+        if self
+            .checked_builder
+            .is_some_and(|v| v != current.builder_version)
+        {
+            return Err(Fault::Stale);
+        }
         let slot = current.target(fixed)?;
         let r = &slot.registration;
         if self
@@ -248,6 +261,7 @@ impl Session {
             policy: grant.version,
             expected: r.clone(),
             fixed,
+            builder_version: self.checked_builder,
             request: request.clone(),
             until: selected.until.min(grant.until),
         };
@@ -256,13 +270,18 @@ impl Session {
             &self.context(),
             "dispatch",
             json!({"request":request,"copy":r.replica,"mode":role(fixed),
-                "policy":grant.version,"generation":r.generation}),
+                "policy":grant.version,"generation":r.generation,
+                "fact_checks":self.fact_checks.values().collect::<Vec<_>>()}),
         )?;
         self.attempted = true;
         let sample = send(&self.dir, &ticket)?;
         self.check(k)?;
         let current = catalog(&db)?;
-        if current.target(fixed)?.registration != sample.registration {
+        if current.target(fixed)?.registration != sample.registration
+            || self
+                .checked_builder
+                .is_some_and(|v| v != current.builder_version)
+        {
             return Err(Fault::Stale);
         }
         k.recheck_read(
@@ -339,9 +358,103 @@ mod tests {
             policy: g.version,
             expected,
             fixed: None,
+            builder_version: None,
             until: g.until,
         };
         (tmp, dir, ticket)
+    }
+
+    #[test]
+    fn fact_receipts_distinguish_absence_and_retraction() {
+        let (_tmp, dir, ticket) = setup();
+        let mut k = Kernel::open(dir.join("graph.sqlite")).unwrap();
+        let mut s = Session::start(&k, &dir, &ticket.key).unwrap();
+        s.call(&mut k, "overview", json!({})).unwrap();
+        let project = s.object(PROJECT).unwrap();
+        let device = s.object(RELAY).unwrap();
+        let args = json!({"device":device,"project":project,"topic":"builder"});
+        assert!(
+            s.call(
+                &mut k,
+                "verify_fact",
+                json!({"device":device,"project":project,"topic":"owner"})
+            )
+            .is_err()
+        );
+        let first = s.call(&mut k, "verify_fact", args.clone()).unwrap();
+        assert!(first["value"].is_null());
+        assert_eq!(first["known"], false);
+        assert_eq!(first["version"], 1);
+        change(&dir, Change::Builder(Some(false))).unwrap();
+        change(&dir, Change::Builder(Some(false))).unwrap();
+        let second = s.call(&mut k, "verify_fact", args.clone()).unwrap();
+        assert_eq!(second["known"], true);
+        assert_eq!(second["value"], false);
+        assert_eq!(second["version"], 2);
+        assert_eq!(second["fact_check"], s.fact_checks[&BUILDER]);
+        assert_ne!(first["fact_check"], second["fact_check"]);
+        assert!(matches!(
+            k.recent_relation_checks(&s.context(), BUILDER, 1),
+            Err(Fault::Denied)
+        ));
+        let auditor = ctx("reviewer", "index", now());
+        let checks = k.recent_relation_checks(&auditor, BUILDER, 8).unwrap();
+        assert_eq!(checks.len(), 2);
+        assert_eq!(checks[0].0, s.id);
+        assert_eq!(second["fact_check"], checks[0].1.request);
+        assert_eq!(first["fact_check"], checks[1].1.request);
+        assert!(
+            k.recent_relation_checks(&auditor, MAINTAINER, 8)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(k.recent_relation_checks(&auditor, BUILDER, 0).is_err());
+        assert_eq!(
+            k.recent_relation_checks(&auditor, BUILDER, 1)
+                .unwrap()
+                .len(),
+            1
+        );
+        s.end(&mut k, TaskState::Completed).unwrap();
+        let mut next = Session::start(&k, &dir, &ticket.key).unwrap();
+        next.call(&mut k, "overview", json!({})).unwrap();
+        assert!(next.call(&mut k, "verify_fact", args).is_err());
+        next.end(&mut k, TaskState::Incomplete).unwrap();
+    }
+
+    #[test]
+    fn conditional_read_pins_inspected_release_and_rechecks_builder_version() {
+        let (_tmp, dir, mut ticket) = setup();
+        let mut k = Kernel::open(dir.join("graph.sqlite")).unwrap();
+        let mut s = Session::start(&k, &dir, &ticket.key).unwrap();
+        s.call(&mut k, "overview", json!({})).unwrap();
+        let project = s.object(PROJECT).unwrap();
+        let request = json!({"device":s.object(HOST).unwrap(),"project":project,"topic":"owner"});
+        s.call(&mut k, "inspect_registry", json!({"project":project}))
+            .unwrap();
+        change(&dir, Change::Switch(FIRST_COPY + 1)).unwrap();
+        assert!(matches!(
+            s.call(&mut k, "verify_fact", request.clone()),
+            Err(Fault::Stale)
+        ));
+        change(&dir, Change::Switch(FIRST_COPY)).unwrap();
+        let owner = s.call(&mut k, "verify_fact", request).unwrap();
+        assert_eq!(owner["value"], "运维团队");
+        change(&dir, Change::Switch(FIRST_COPY + 1)).unwrap();
+        assert!(matches!(s.read_version(&mut k, None), Err(Fault::Stale)));
+        change(&dir, Change::Switch(FIRST_COPY)).unwrap();
+        change(&dir, Change::Builder(Some(true))).unwrap();
+        let query = json!({"project":project,"device":s.object(RELAY).unwrap(),"topic":"builder"});
+        let result = s.call(&mut k, "verify_fact", query).unwrap();
+        assert_eq!(result["value"], true);
+        ticket.builder_version = s.checked_builder;
+        change(&dir, Change::Builder(Some(false))).unwrap();
+        change(&dir, Change::Builder(Some(true))).unwrap();
+        assert!(matches!(s.read_version(&mut k, None), Err(Fault::Stale)));
+        assert!(!s.attempted);
+        assert!(matches!(serve(&dir, ticket.clone()), Err(Fault::Stale)));
+        assert!(recorded(&dir, &ticket.request).is_err());
+        s.end(&mut k, TaskState::Incomplete).unwrap();
     }
 
     #[test]

@@ -57,8 +57,16 @@ pub struct Catalog {
     pub host: String,
     pub relay: Option<String>,
     pub relay_builds: Option<bool>,
+    /// Absent in workspaces created before ordered builder observations.
+    #[serde(default = "first_version")]
+    pub builder_version: i64,
+    #[serde(default)]
+    pub builder_changed_at: Option<i64>,
     pub slots: Vec<Slot>,
     pub release: Option<Id>,
+}
+fn first_version() -> i64 {
+    1
 }
 impl Catalog {
     pub fn slot(&self, id: Id) -> Outcome<&Slot> {
@@ -334,6 +342,8 @@ pub fn init(dir: &Path, input: Manifest) -> Result<(), Box<dyn std::error::Error
         host: input.host,
         relay: Some(input.relay),
         relay_builds: input.relay_builds,
+        builder_version: first_version(),
+        builder_changed_at: Some(now()),
         slots: vec![],
         release: None,
     };
@@ -376,6 +386,8 @@ pub fn local(dir: &Path, path: &Path) -> Result<(), Box<dyn std::error::Error>> 
         dependency: None,
         relay: None,
         relay_builds: None,
+        builder_version: first_version(),
+        builder_changed_at: None,
         slots: vec![],
         release: None,
     };
@@ -617,7 +629,13 @@ pub fn change(dir: &Path, change: Change) -> Outcome<Catalog> {
                 }
             }
         }
-        Change::Builder(state) => c.relay_builds = state,
+        Change::Builder(state) => {
+            if c.relay_builds != state {
+                c.builder_version = c.builder_version.checked_add(1).ok_or(Fault::Conflict)?;
+                c.builder_changed_at = Some(now());
+                c.relay_builds = state;
+            }
+        }
     }
     tx.execute(
         "UPDATE registry SET body=? WHERE id=1",
