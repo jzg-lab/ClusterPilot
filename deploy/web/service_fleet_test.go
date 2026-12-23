@@ -54,16 +54,31 @@ func testFleetUntil(t *testing.T, g *gateway, until int64) (map[string]string, m
 		for name, id := range m["units"].(map[string]any) {
 			unit(name, fmt.Sprintf("registered-%.0f", id), "running", 1)
 		}
-		for i := 0; i < 95; i++ {
-			unit(fmt.Sprintf("common-%d.service", i), fmt.Sprintf("run-%s-%d", node, i), "running", 1)
+		for i := 0; i < 90; i++ {
+			unit(fmt.Sprintf("getty@tty%d.service", i), fmt.Sprintf("run-%s-%d", node, i), "inactive", 0)
+		}
+		for _, name := range []string{"systemd-journald", "docker", "nginx", "clusterpilot-inventory", "local-helper"} {
+			unit(name+".service", "run-"+node+"-"+name, "running", 1)
 		}
 		unit("old-job.service", "old", "failed", 0)
 		coverage = append(coverage, map[string]any{"source": "systemd", "ok": true, "count": len(rows)})
 		if node != "A" {
-			for _, kind := range []string{"compose", "docker"} {
-				coverage = append(coverage, map[string]any{"source": kind, "ok": true, "count": 1})
-				rows = append(rows, map[string]any{"source": kind, "scope": "test-" + node, "role": kind + "-worker", "identity": "batch-" + node + kind, "instances": 2, "running": 2, "state": "running"})
+			container := func(kind, scope, role, state string, running int) {
+				rows = append(rows, map[string]any{"source": kind, "scope": scope, "role": role, "identity": "batch-" + node + "-" + scope + "-" + role, "instances": 2, "running": running, "state": state})
 			}
+			start := len(rows)
+			container("compose", "gallery", "web", "running", 2)
+			if node == "B" {
+				for _, role := range []string{"backend", "redis", "postgres", "worker"} {
+					container("compose", "gallery", role, "running", 2)
+				}
+				container("compose", "gallery", "migrate", "exited", 0)
+				container("compose", "gallery-studio", "web", "running", 2)
+				container("compose", "gallery-studio", "redis", "running", 2)
+			}
+			coverage = append(coverage, map[string]any{"source": "compose", "ok": true, "count": len(rows) - start})
+			container("docker", "docker", "docker-worker", "running", 2)
+			coverage = append(coverage, map[string]any{"source": "docker", "ok": true, "count": 1})
 		}
 		reports[node] = map[string]any{"profile": m["profile"], "observed": time.Now().Unix() - 3600, "coverage": coverage, "items": rows}
 		records = append(records, map[string]any{"node": node, "request_id": hex.EncodeToString(randomBytes(16)), "services": reports[node]})
@@ -340,5 +355,84 @@ func TestFleetAfterExpiry(t *testing.T) {
 		if json.Unmarshal(f.exchangeOwner(check), &answer) != nil || answer.Error != "denied" {
 			t.Fatal("expired device accepted a new read", s.Node)
 		}
+	}
+}
+
+// Same deployment label, different service identities. Selecting a subset
+// must not overwrite prior choices, include stopped jobs, or cross devices.
+func TestFleetAssignmentScope(t *testing.T) {
+	if os.Getenv("CP_FLEET_BROWSER") != "1" {
+		t.Skip("requires clusterpilot-services")
+	}
+	g := newGateway("", "")
+	testFleet(t, g)
+	call := func(body any) map[string]any {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		var result map[string]any
+		if err := json.Unmarshal(g.fleet.owner(g, raw, ""), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	var stamp, device, receipt any
+	var rows map[string]map[string]any
+	refresh := func() {
+		view := call("workspace")
+		stamp = view["at"]
+		rows = map[string]map[string]any{}
+		for _, data := range view["inventories"].([]any) {
+			scan := data.(map[string]any)
+			node := scan["node"].(string)
+			if node == "B" {
+				device, receipt = scan["device"], scan["request"]
+			}
+			for _, row := range scan["items"].([]any) {
+				item := row.(map[string]any)
+				rows[node+"/"+item["scope"].(string)+"/"+item["role"].(string)] = item
+			}
+		}
+	}
+	action := func(keys ...string) map[string]any {
+		t.Helper()
+		var services []any
+		for _, key := range keys {
+			if rows[key] == nil {
+				t.Fatal("missing test service", key)
+			}
+			services = append(services, rows[key]["id"])
+		}
+		return map[string]any{"service": map[string]any{"op": "assign", "at": stamp, "device": device,
+			"request": receipt, "projects": []int{1}, "services": services}}
+	}
+	refresh()
+	selected := "B/gallery/web"
+	for _, other := range []string{"C/gallery/web", "B/gallery/migrate", "B/gallery-studio/redis", "B/docker/docker-worker", "B/system/nginx.service", selected} {
+		if call(action(selected, other))["error"] != "denied" {
+			t.Fatal("mixed assignment", other)
+		}
+	}
+	saved := action(selected, "B/gallery/backend")
+	if result := call(saved); result["error"] != nil {
+		t.Fatalf("assign %v", result["error"])
+	}
+	if call(saved)["error"] != "stale" {
+		t.Fatal("expected current revision check")
+	}
+	refresh()
+	if call(action(selected, "B/gallery/redis"))["error"] != "denied" {
+		t.Fatal("included previously associated role")
+	}
+	for _, key := range []string{"B/gallery/web", "B/gallery/backend", "B/gallery/redis", "B/gallery/migrate", "B/gallery-studio/web", "C/gallery/web"} {
+		want := 0
+		if key == selected || key == "B/gallery/backend" {
+			want = 1
+		}
+		if len(rows[key]["projects"].([]any)) != want || (rows[key]["receipt"] != nil) != (want > 0) {
+			t.Fatal("wrong project or receipt", key)
+		}
+	}
+	if call(action("B/gallery-studio/web", "B/gallery-studio/redis"))["error"] != nil {
+		t.Fatal("could not select a different deployment explicitly")
 	}
 }

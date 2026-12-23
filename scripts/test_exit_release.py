@@ -1,4 +1,5 @@
 """Exercise the exact catalog change in private files without system access."""
+import base64
 import importlib.util
 import json
 from pathlib import Path
@@ -66,14 +67,19 @@ class GatewayProtectionTest(unittest.TestCase):
             ("20261223-r19-spaces3", "web19-spaces3", ["35m", "12m"]),
             ("20261223-r20-services", "web20-services", ["12m"]),
             ("20261223-r21-inventory", "web21-inventory", ["12m"]),
+            ("20261224-r22-groups", "web22-groups", ["12m"]),
         ]:
             g = self.load(folder)
             self.assertEqual(g.TIMER, "clusterpilot-protect-" + version)
             previous = "20261223-web19-spaces3" if version == "web20-services" else "20261222-web16-mist"
             if version=="web21-inventory":
                 previous = "20261223-web20-services"
+            if version == "web22-groups":
+                previous = "20261223-web21-inventory"
+                self.assertTrue(g.ORGANIZED)
+                self.assertFalse(g.INVENTORY)
             self.assertEqual(g.PREVIOUS.name, previous)
-            self.assertEqual(g.WEB.name, "20261223-" + version)
+            self.assertEqual(g.WEB.name, folder[:9] + version)
             self.assertEqual(g.GRAPH.name, "cognition-20261223-v4")
             with patch.object(g, "run") as run:
                 g.protect()
@@ -88,6 +94,45 @@ class GatewayProtectionTest(unittest.TestCase):
                 if len(times) == 1:
                     with self.assertRaises(RuntimeError):
                         g.await_reports()
+
+    def test_groups_reuse_the_existing_inventory_and_enrollment(self):
+        g = self.load("20261224-r22-groups")
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            g.RELEASES = root
+            g.STAGE, g.PREVIOUS, g.WEB = [root / name.name for name in (g.STAGE, g.PREVIOUS, g.WEB)]
+            g.POLICY, g.KEYS = root / "policy", root / "keys"
+            g.POLICY.write_bytes(b"policy")
+            g.POLICY.chmod(0o600)
+            keys = {name: base64.b64encode(bytes([i])*32).decode() for i, name in enumerate(["A", "B", "C", "Mac"])}
+            g.KEYS.write_text(json.dumps(keys))
+            g.GRAPH = root / "graph"
+            g.GRAPH.mkdir()
+            work = root / "inventory-21"
+            work.mkdir()
+            original = [work / "services.sqlite", work / "schedule.json", g.GRAPH / "project.json"]
+            for file in original:
+                file.write_text(file.name)
+            g.PREVIOUS.mkdir()
+            (g.PREVIOUS / g.SERVICE).write_text("web21 unit")
+            (g.PREVIOUS / "enrollment.json").write_text("original enrollment")
+            (g.STAGE / "public/static").mkdir(parents=True)
+            for name in ("index.html", "style.css", "cognition.html", "static/scene.js", "static/app.js",
+                         "static/cognition.js", "static/cognition.css"):
+                (g.STAGE / "public" / name).write_text(name)
+            for name in ("clusterpilot-web", "clusterpilot-cognition", "clusterpilot-services"):
+                (g.STAGE / name).write_text("new package")
+            with patch.object(g, "run") as run, patch.object(g, "check_inventory_upgrade") as guard, \
+                    patch.object(g, "live_catalog", return_value="ok"), patch.object(g, "catalogs", return_value=["", "ok"]), \
+                    patch.object(g, "check_projection"), patch.object(g, "check_status"), patch.object(g.subprocess, "run"):
+                g.prepare()
+                guard.assert_called_once()
+                self.assertEqual(run.call_args_list[0].kwargs["cwd"], root / "20261223-r21-inventory")
+            self.assertEqual((g.WEB / "enrollment.json").read_text(), "original enrollment")
+            self.assertEqual((g.WEB / "clusterpilot-services").read_text(), "new package")
+            self.assertEqual((g.WEB / g.SERVICE).read_text(), "web21 unit")
+            for file in original:
+                self.assertEqual(file.read_text(), file.name)
 
     def test_report_wait_cannot_disable_the_total_deadline(self):
         g = self.load("20261223-r19-spaces3")

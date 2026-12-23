@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {allowed,catalog,inventory,reading,sample,localHost,serviceGroups,attachObservations} from "../ui/cognition/world/catalog.js";
+import {organizedGroups,matchesService,purpose,projectLead} from "../ui/cognition/world/organization.js";
 import {directoryScene} from "../ui/cognition/world/directory.js";
 
 const registry=JSON.parse(await readFile(new URL("../deploy/web/workspace/project.json",import.meta.url),"utf8"));
@@ -159,4 +160,77 @@ test("the live directory reader includes an independent machine and continues th
     assert.equal(independent.projects[0].project.id,14001);
     assert.equal(independent.projects[0].via[0].id,14002);
   });
+});
+
+test("fleet overview separates observations from graph facts and never invents ownership",()=>{
+  const projects=[{project:{name:"相册",id:77}},{project:{name:"共享",id:78}}];
+  const item=(id,role,options={})=>({id,name:role,observation:{id,role,scope:"gallery",source:"compose",
+    running:1,instances:1,state:"running",current:true,projects:[],...options}});
+  const system={source:"systemd",scope:"system"};
+  const programs=[
+    item(2,"web",{projects:[77]}),item(3,"redis",{projects:[78,77]}),item(4,"postgres"),
+    item(5,"migrate",{state:"exited",running:0}),item(6,"web",{scope:"gallery-alt"}),
+    item(7,"worker",{projects:[77],current:false}),item(8,"db",{source:"docker",scope:"docker"}),
+    item(9,"ssh.service",system),item(10,"nginx.service",system),item(11,"clusterpilot-inventory.service",system),
+    item(12,"cron.service",{...system,state:"failed",running:0}),item(13,"zz-22.service",system),
+    item(14,"redis.service",{...system,projects:[78,77]}),item(15,"nginx.service",{...system,projects:[77,78]}),
+    {id:16,name:"仅登记"}];
+  const device={discovery:{node:"B"},programs,projects};
+  const original=structuredClone(device);
+  const groups=serviceGroups(device,"overview"),gallery=groups.find(g=>g.group==="gallery");
+  assert.equal(gallery.assigned,2);
+  assert.deepEqual(gallery.related.sort(),["共享","相册"]);
+  assert.match(gallery.summary,/相册.*网页前端.*数据库.*缓存/);
+  assert.deepEqual(groups.find(g=>g.kind==="project").items.map(n=>n.id).sort(),[14,15]);
+  assert.deepEqual(groups.find(g=>g.kind==="system").items.map(n=>n.id),[9]);
+  assert.deepEqual(groups.find(g=>g.kind==="unknown").items.map(n=>n.id),[13]);
+  assert.deepEqual(groups.find(g=>g.kind==="failed").items.map(n=>n.id),[12]);
+  assert.deepEqual(groups.flatMap(g=>g.items.map(n=>n.id)).sort((a,b)=>a-b),[2,3,4,5,6,8,9,10,11,12,13,14,15,16]);
+  const all=key=>organizedGroups(device,key).flatMap(g=>g.items.map(n=>n.id)).sort((a,b)=>a-b);
+  assert.deepEqual(all("history"),[7]);
+  assert.deepEqual(all("containers"),[2,3,4,5,6,8]);
+  assert.deepEqual(all("system"),[9,12]);
+  assert.deepEqual(all("stopped"),[5,12]);
+  assert.deepEqual(all("failed"),[12]);
+  assert.deepEqual(all("unknown"),[4,5,6,8,9,10,11,12,13]);
+  assert.deepEqual(device,original);
+  const other={...device,programs:[item(17,"worker")]};
+  assert.deepEqual(organizedGroups(other)[0].related,[]);
+  assert.deepEqual(organizedGroups(other)[0].items.map(n=>n.id),[17]);
+});
+
+test("service names remain hints, generic containers and misleading substrings are not host infrastructure",()=>{
+  for(const [source,role,expected] of [
+    ["systemd","clusterpilot-web.service","网页网关"],["systemd","systemd-journald.service","系统日志"],
+    ["systemd","systemd-fsck@volume.service","文件系统维护"],["systemd","nginx.service","网站入口"],
+    ["systemd","docker.service","容器运行环境"],["docker","docker","用途待识别"],["compose","systemd-journald","用途待识别"],
+    ["systemd","not-a-redistribution.service","用途待识别"],["compose","gallery-redis","缓存"],
+    ["compose","migrate","数据迁移"],["docker","constructor","用途待识别"],["compose","__proto__","用途待识别"]
+  ])assert.equal(purpose({source,role}).title,expected,role);
+  assert.equal(matchesService({current:false,source:"systemd",role:"ssh.service",state:"failed"},"failed"),false);
+});
+test("only current, unambiguous project leads are shown, never prefix matches",()=>{
+  const item={role:"web",scope:"albums",source:"compose",current:true,projects:[]};
+  const similar={...item,scope:"albums-shop",projects:[2]};
+  const linked={...item,role:"worker",projects:[2]};
+  const projects=[{id:2,name:"相册"},{id:3,name:"其他"}];
+  const lead=(items,p=projects)=>projectLead(item,{items},p);
+  assert.equal(lead([similar]),null);
+  assert.equal(lead([{...linked,current:false}]),null);
+  assert.equal(lead([{...linked,source:"docker"}]),null);
+  assert.equal(lead([linked]).project.name,"相册");
+  assert.equal(lead([{...linked,projects:[2,3]}]),null);
+  assert.equal(lead([linked,{...linked,projects:[3]}]),null);
+  const exact=[...projects,{id:5,name:"Albums"}];
+  assert.equal(lead([],exact).project.id,5);
+  assert.equal(lead([linked],exact),null);
+  assert.equal(lead([],[...exact,{id:6,name:"albums"}]),null);
+  assert.equal(projectLead({...item,skipped:true},{items:[linked]},projects),null);
+  assert.deepEqual(item.projects,[]);
+  const programs=["albums-shop","demo","demo-api","albums","different","common-frontend","common-db"].map((scope,id)=>
+    ({id,name:"web",observation:{...item,scope}}));
+  const groups=organizedGroups({programs,projects:[]});
+  assert.equal(groups.length,programs.length);
+  assert.deepEqual(groups.filter(g=>g.prefix).map(g=>g.group),["albums","albums-shop"]);
+  assert.ok(groups.every(g=>!g.assigned&&g.items.length===1));
 });

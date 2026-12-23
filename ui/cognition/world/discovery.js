@@ -1,5 +1,6 @@
 import {$,el,button,icon,rpc,show,close} from "../view.js";
 import {owner} from "./catalog.js";
+import {purpose,projectLead} from "./organization.js";
 import {checkDate,checkDetails,scheduleDialog} from "./schedule.js";
 import {artwork,person} from "./art.js";
 import {reduced} from "./globe.js";
@@ -53,7 +54,10 @@ export function serviceDiscovery({fail,refresh,choose}) {
       }
     }
     scanButton.lastChild.textContent=scan.request?"重新自检":"发现服务";
-    if(scan.asking.length)question(scan.asking.map(id=>catalog.objects.get(id)).filter(Boolean));
+    if(scan.asking.length){
+      const nodes=scan.asking.map(id=>catalog.objects.get(id));
+      if(nodes.every(n=>n?.observation?.current))question(nodes);
+    }
   }
   function expectCheck() {
     clearTimeout(poll);
@@ -112,6 +116,11 @@ export function serviceDiscovery({fail,refresh,choose}) {
       });
     }catch(err){if(scan===sample)message(err.message)}
     finally{busy=false}
+  }
+  function focusServices(lists) {
+    if(!scan?.node||!active?.length)return;
+    const visible=lists.some(g=>g.items.some(n=>active.includes(n)));
+    bubble.hidden=!visible;
   }
   function view(node,device,advanced,previous) {
     hide();
@@ -189,10 +198,10 @@ export function serviceDiscovery({fail,refresh,choose}) {
   function edit(node) {
     const obs=node.observation;
     if(!obs.current)return el("p","fine","仅有历史记录，当前状态未知。");
-    if(!obs.editable)return el("p","fine",obs.identity?"这项服务沿用项目登记。":"缺少稳定的部署标识，暂不沿用业务归属。");
+    if(!obs.editable)return el("p","fine",obs.identity?"这项服务沿用项目登记。":"未记录可用于关联的实例标识。");
     const current=assigned(node);
     const transient=scan?.live&&/^(batch|run)-/.test(obs.identity);
-    const holder=el("div","ownership",el("p","fine",current.length?"已确认用途 · "+nameList(current):"用途待补充"),
+    const holder=el("div","ownership",el("p","fine",current.length?"已关联项目 · "+nameList(current):"尚未关联项目"),
       button(current.length?"调整归属":"关联项目","FolderOpen",()=>editor([node])));
     if(transient)holder.append(el("p","fine","仅关联这批实例。实例更换后会重新核对。"));
     if(obs.receipt)holder.append(el("details","receipt",el("summary","","确认记录"),el("code","",obs.receipt)));
@@ -211,12 +220,20 @@ export function serviceDiscovery({fail,refresh,choose}) {
     const list=el("div","project-choice");
     const shared=nodes.length===1?assigned(nodes[0]):[];
     const checked=new Set(shared);
+    const picked=new Set(nodes);
+    const roles=el("div","project-choice bundle-roles");
+    if(scan.node&&nodes.length>1)for(const node of nodes){
+      const check=el("input");check.type="checkbox";check.checked=true;
+      check.onchange=()=>{if(check.checked)picked.add(node);else picked.delete(node);sync()};
+      roles.append(el("label","",check,el("span","",node.name,el("small","",purpose(node.observation).title))));
+    }
     const field=el("input","project-name");
     field.placeholder="新项目名称，如「客户相册」";field.maxLength=60;
     field.setAttribute("aria-label","新项目名称");
     field.oninput=sync;
-    const submit=button("确认关联","Check",()=>write("assign",nodes,[...checked],field.value.trim()),"confirm-uses");
+    const submit=button("确认关联","Check",()=>write("assign",nodes.filter(n=>picked.has(n)),[...checked],field.value.trim()),"confirm-uses");
     function sync() {
+      if(!picked.size){submit.disabled=true;submit.lastChild.textContent="请选择服务";return}
       const unchanged=checked.size===shared.length&&shared.every(p=>checked.has(p));
       if(field.value.trim()){
         const duplicate=catalog.projects.some(p=>p.name===field.value.trim());
@@ -234,6 +251,11 @@ export function serviceDiscovery({fail,refresh,choose}) {
     }
     if(scan.live)list.append(field);
     sync();
+    if(roles.childElementCount){
+      show("关联项目",el("b","",nodes[0].observation.scope+" · 选择服务"),roles,
+        el("p","fine","只关联勾选的实例。共用的服务可以选择多个项目，实例更换后需重新确认。"),list,submit);
+      return;
+    }
     show("关联项目",el("p","",nodes[0].observation.scope+" · "+nameList(nodes)),
       el("p","fine","可以多选。只更新这次列出的服务。"),list,submit);
   }
@@ -241,15 +263,22 @@ export function serviceDiscovery({fail,refresh,choose}) {
     if(!nodes.length)return;
     active=nodes;
     const first=nodes[0],scope=first.observation.scope;
-    const title=nameList(nodes)+" 给哪个项目用？";
-    const note=nodes.length>1?"它们都来自 "+scope+"，可以一起选。":scope+" · "+first.name;
+    const multiple=scan.node&&nodes.length>1;
+    const lead=scan.node&&projectLead(first.observation,scan,catalog.projects);
+    const info=scan.node&&purpose(first.observation);
+    const title=multiple?scope+" · "+nodes.length+" 项可一起关联":
+      scan.node?(first.observation.source==="compose"?scope:first.name)+" · "+info.title:nameList(nodes)+" 给哪个项目用？";
+    const note=lead?lead.reason+"「"+lead.project.name+"」，可核对后关联。":
+      multiple?"同一部署中的 "+[...new Set(nodes.map(n=>purpose(n.observation).title))].join("、")+"，可按需勾选。":
+      scan.node?(first.observation.source==="compose"?first.name+" · ":"独立容器 · ")+"需要时可以关联项目。":
+      nodes.length>1?"它们都来自 "+scope+"，可以一起选。":scope+" · "+first.name;
     const actions=el("div","answers");
-    for(const project of catalog.projects.filter(p=>p.id!==catalog.focus).slice(0,2)) {
+    if(!scan.node)for(const project of catalog.projects.filter(p=>p.id!==catalog.focus).slice(0,2)) {
       const b=button(project.name,"FolderOpen",()=>write("assign",nodes,[project]),"choose-project");
       b.title="将 "+nameList(nodes)+" 关联到 "+project.name;
       actions.append(b);
     }
-    if(nodes.length>1)actions.append(button("分开选",null,()=>{
+    if(nodes.length>1&&!multiple)actions.append(button("分开选",null,()=>{
       show("分开关联",...nodes.map(node=>button(node.name,"Package",()=>editor([node]),"single-use")));
     }));
     actions.append(button(scan.live?"选择或新建项目":"更多项目",null,()=>editor(nodes)),button("先跳过",null,()=>write("skip",nodes),"skip-use"));
@@ -267,5 +296,5 @@ export function serviceDiscovery({fail,refresh,choose}) {
     const {x,width}=bubble.getBoundingClientRect();
     return {x,width,list:$("overview").querySelector(".programs-on-host")?.getBoundingClientRect()};
   }
-  return {bind,activate,view,clear,hide,edit,receipt,ask,position,controls};
+  return {bind,activate,view,clear,hide,edit,editor,receipt,ask,position,controls,focusServices};
 }

@@ -21,6 +21,16 @@ export function checkDetails(sample,action,open){
   action.disabled=inProgress;
   const history=inProgress?"正在核对…":
     last?checkDate(last.at)+" · "+outcomes[last.outcome]:sample.observed?checkDate(sample.observed):"尚未自检";
+  if(sample.node){
+    const time=el("span","",automatic?frequency(p):"仅手动");
+    const status=el("span","",sample.observed?checkDate(sample.observed)+" 采集":"尚未自检");
+    const compact=el("section","live-check check-strip",
+      el("div","check-heading",el("div","",status,time),title.lastChild,action));
+    const next=automatic?(s.next?"下次 "+checkDate(s.next):"授权期内无下次安排"):"";
+    if(inProgress||last&&last.outcome!=="unchanged"||next)compact.append(el("p","fine",
+      [inProgress?"正在核对…":last&&last.outcome!=="unchanged"?outcomes[last.outcome]:"",next,"北京时间"].filter(Boolean).join(" · ")));
+    return compact;
+  }
   const previous=row(inProgress?"本次":"上次",history);
   if(last)previous.title=sources[last.source]+"自检 · 北京时间";
   const holder=el("section","live-check",title,previous);

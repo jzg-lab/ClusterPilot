@@ -203,6 +203,14 @@ impl Fleet {
                 let mut scan = serde_json::to_value(&sample)?;
                 scan["live"] = json!(true);
                 scan["node"] = json!(member.node);
+                // Optional owner action, independent of automatic reminders.
+                scan["bundles"] = json!(
+                    sample
+                        .questions()
+                        .into_iter()
+                        .filter(|ids| ids.len() > 1)
+                        .collect::<Vec<_>>()
+                );
                 scan["status_at"] = json!(sample.observed);
                 scan["until"] = json!(member.until);
                 scans.push(scan)

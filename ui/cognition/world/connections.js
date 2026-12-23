@@ -1,4 +1,5 @@
 import {$,el,button,icon,type,show as dialog,close} from "../view.js";
+import {purpose} from "./organization.js";
 import {serviceGroups} from "./catalog.js";
 import {artwork,ns,observationText,person} from "./art.js";
 import {reduced} from "./globe.js";
@@ -7,7 +8,7 @@ import {reduced} from "./globe.js";
 // project → resource edges, never an inference from names or co-location.
 export function connections({choose,ask,inspect}) {
   const panel=$("connections"),canvas=$("stack"),pages=$("stack-pages"),trail=$("stack-trail");
-  let host,selected,focusId,filter,offset=0,size=0,visible,source,paths,edges;
+  let host,selected,focusId,filter,expanded,offset=0,size=0,visible,source,paths,edges;
   const perPage=()=>Math.max(2,Math.min(6,Math.floor((canvas.clientWidth-37)/127)));
   function label(text) {return el("span","tier-name",text)}
   function node(item,cls,...parts) {
@@ -57,7 +58,12 @@ export function connections({choose,ask,inspect}) {
     }
   }
   function draw(follow=false) {
-    const groups=serviceGroups(host,filter),all=groups.flatMap(g=>g.items);
+    let groups=serviceGroups(host,filter);
+    if(filter==="overview"){
+      const primary=groups.filter(g=>expanded?g.key===expanded:!g.background);
+      if(primary.length)groups=primary;
+    }
+    const all=groups.flatMap(g=>g.items);
     size=perPage();
     if(follow){
       const related=host.projects.find(({project})=>project.id===selected.id)?.via;
@@ -87,7 +93,8 @@ export function connections({choose,ask,inspect}) {
     trail.replaceChildren(root,icon("ChevronRight"),full);
     const total=all.length;
     const count=all.reduce((sum,n)=>sum+(n.observation?.instances??0),0);
-    const descriptor=filter==="history"?total+" 项历史记录":host.discovery&&all.every(n=>n.observation?.current)
+    const descriptor=filter==="overview"?("图中 "+total+" 项 · 清单 "+host.discovery.items.filter(i=>i.current).length+" 项"):
+      filter==="history"?total+" 项历史记录":host.discovery&&all.every(n=>n.observation?.current)
       ?total+" 项服务，"+count+" 个实例":total+" 项登记";
     source=node(host,"tag machine base-card",artwork(host),el("span","",el("b","",host.name),el("small","",descriptor)));
     if(host.home)source.prepend(person());
@@ -106,14 +113,17 @@ export function connections({choose,ask,inspect}) {
       if(group.source==="compose") {
         frame.classList.add("compose");
         frame.append(el("small","deployment",icon("Boxes"),el("span","",group.group)));
-        const pending=items.filter(n=>host.discovery?.asking.includes(n.id));
-        if(pending.length)destinations.push({pending:true,via:pending});
       }
+      const pending=items.filter(n=>host.discovery?.asking.includes(n.id));
+      if(pending.length)destinations.push({pending:true,via:pending});
       for(const item of items) {
         const obs=item.observation;
         const sub=el("small",obs?.current&&obs.running&&!obs.status_at?"online":"",obs?observationText(obs):type(item)[1]);
-        const card=node(item,"service-card",artwork(item),el("b","",item.name),sub);
-        if(obs?.scope)card.title=obs.scope+" / "+item.name;
+        const info=obs&&host.discovery?.node&&purpose(obs);
+        const title=info&&info.kind!=="unknown"?info.title:item.name;
+        const card=node(item,"service-card",artwork(item),el("b","",title),sub);
+        if(obs?.scope)card.title=obs.scope+" / "+obs.role;
+        if(info)card.setAttribute("aria-label",title+" · "+card.title+" · "+sub.textContent);
         if(host.discovery?.asking.includes(item.id))card.classList.add("asking");
         frame.append(card);program.set(item,card);connect(source,card);
       }
@@ -155,8 +165,9 @@ export function connections({choose,ask,inspect}) {
     align();
     focus(null);
   }
-  function show(device,item,rootId,nextFilter) {
-    const changed=host!==device||filter!==nextFilter;
+  function show(device,item,rootId,nextFilter,nextGroup) {
+    const changed=host!==device||filter!==nextFilter||expanded!==nextGroup;
+    expanded=nextGroup;
     filter=nextFilter;
     if(changed)offset=0;
     host=device;selected=item;

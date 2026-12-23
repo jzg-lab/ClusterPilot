@@ -90,6 +90,7 @@ SPACE_BUILDS = {
     "20261223-r19-spaces3": "20261223-web19-spaces3",
     "20261223-r20-services": "20261223-web20-services",
     "20261223-r21-inventory": "20261223-web21-inventory",
+    "20261224-r22-groups": "20261224-web22-groups",
 }
 HERE = Path(__file__).resolve().parent
 SPACES = HERE.parent == RELEASES and HERE.name in SPACE_BUILDS
@@ -97,11 +98,14 @@ SPACES2 = HERE == RELEASES / "20261223-r18-spaces2"
 REPORT_WAIT = HERE == RELEASES / "20261223-r19-spaces3"
 SERVICES = HERE == RELEASES / "20261223-r20-services"
 INVENTORY = HERE == RELEASES / "20261223-r21-inventory"
+ORGANIZED = HERE == RELEASES / "20261224-r22-groups"
 if SPACES:
     UPGRADE = GLOBE = COGNITION = True
     PREVIOUS = RELEASES / ("20261223-web19-spaces3" if SERVICES else "20261222-web16-mist")
     if INVENTORY:
         PREVIOUS = RELEASES / "20261223-web20-services"
+    if ORGANIZED:
+        PREVIOUS = RELEASES / "20261223-web21-inventory"
     STAGE = HERE
     WEB = RELEASES / SPACE_BUILDS[HERE.name]
     TIMER = "clusterpilot-protect-" + WEB.name.split("-", 1)[1]
@@ -275,6 +279,24 @@ def change_catalog(reverse=False):
     check(live_catalog() == destination, "inventory migration failed")
 
 
+def check_inventory_upgrade():
+    # The original workspace stays in place for activation and rollback.
+    # No bootstrap input or credential transfer is part of this release.
+    previous = PREVIOUS / "enrollment.json"
+    check(previous.is_file() and not previous.is_symlink() and previous.stat().st_nlink == 1
+          and previous.stat().st_uid == 0 and not previous.stat().st_mode & 0o022, "unexpected enrollment")
+    schedule = POLICY.parent / "inventory-21" / "schedule.json"
+    check(schedule.is_file() and not schedule.is_symlink() and schedule.stat().st_nlink == 1
+          and schedule.stat().st_uid == POLICY.stat().st_uid and not schedule.stat().st_mode & 0o077,
+          "unexpected schedule")
+    for name in ("clusterpilot-web", "clusterpilot-cognition", "public/index.html", "public/style.css",
+                 "public/static/app.js", "public/static/scene.js", "public/cognition.html"):
+        run("cmp", STAGE / name, PREVIOUS / name)
+    run("cmp", STAGE / "project.json", GRAPH / "project.json")
+    for name in ("members.json", "inventory_release.py"):
+        run("cmp", STAGE / name, RELEASES / "20261223-r21-inventory" / name)
+
+
 def prepare():
     if GLOBE:
         prior_tool = "20261214-r11-globe1" if COGNITION else "20261214-r11"
@@ -286,6 +308,8 @@ def prepare():
             prior_tool = "20261223-r19-spaces3" if SERVICES else "20261222-r16-mist"
         if INVENTORY:
             prior_tool = "20261223-r20-services"
+        if ORGANIZED:
+            prior_tool = "20261223-r21-inventory"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)
@@ -294,7 +318,9 @@ def prepare():
         expected = {"index.html", "style.css", "static", "static/app.js", "static/scene.js"}
         if COGNITION:
             expected.update({"cognition.html", "static/cognition.css", "static/cognition.js"})
-            if INVENTORY:
+            if ORGANIZED:
+                check_inventory_upgrade()
+            elif INVENTORY:
                 run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=PREVIOUS)
                 run("cmp", STAGE / "project.json", GRAPH / "project.json")
                 check(not os.path.lexists(POLICY.parent / "inventory-21"), "review private inventory")
@@ -357,15 +383,18 @@ def prepare():
     if COGNITION:
         shutil.copy(STAGE / "clusterpilot-cognition", WEB)
         files.append("clusterpilot-cognition")
-    if INVENTORY:
+    if INVENTORY or ORGANIZED:
         shutil.copy(STAGE / "clusterpilot-services", WEB)
         files.extend(["clusterpilot-services", "enrollment.json"])
+    if ORGANIZED:
+        shutil.copy(PREVIOUS / "enrollment.json", WEB)
+    elif INVENTORY:
         # The private administrative input is never in a release, shell
         # argument, browser API or log. Only non-secret verifiers reach WEB.
         sys.path.insert(0, str(STAGE))
         from inventory_release import seed
         seed(STAGE, WEB, GRAPH, POLICY, sys.stdin.buffer)
-    if COGNITION and not (ORBIT or SPACES2 or REPORT_WAIT or SERVICES or INVENTORY):
+    if COGNITION and not (ORBIT or SPACES2 or REPORT_WAIT or SERVICES or INVENTORY or ORGANIZED):
         identity = POLICY.stat()
         check(identity.st_uid != 0 and identity.st_uid == identity.st_gid, "unexpected web identity")
         GRAPH.mkdir(mode=0o700)
@@ -463,7 +492,11 @@ def main(action):
               and path.stat().st_nlink == 1 and path.stat().st_uid == GRAPH.stat().st_uid == POLICY.stat().st_uid
               and not (GRAPH.stat().st_mode | path.stat().st_mode) & 0o077, "unexpected projection")
         run("cmp", STAGE / "project.json", path)
-    if INVENTORY:
+    if ORGANIZED:
+        check_inventory_upgrade()
+        check(not (WEB / "enrollment.json").is_symlink(), "unexpected enrollment copy")
+        run("cmp", PREVIOUS / "enrollment.json", WEB / "enrollment.json")
+    if INVENTORY or ORGANIZED:
         run("cmp", STAGE / "clusterpilot-services", WEB / "clusterpilot-services")
         folder = POLICY.parent / "inventory-21"
         db = folder / "services.sqlite"

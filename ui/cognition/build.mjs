@@ -18,8 +18,8 @@ const js=bundle.outputFiles[0].text.replace(/<\/script/gi,"<\\/script");
 if(published){
   const output=lab?"concept-dist/services":"web-dist";
   await mkdir(output+"/static",{recursive:true});
-  const [world,technician,art,styles,connections]=await Promise.all(
-    ["index.html","technician.html","art.html","style.css","connections.css"].map(file=>read("cognition/world/"+file)));
+  const [world,technician,art,styles,connections,shelf]=await Promise.all(
+    ["index.html","technician.html","art.html","style.css","connections.css","shelf.css"].map(file=>read("cognition/world/"+file)));
   const modes=shell.match(/<nav id="modes"[\s\S]*?<\/nav>/)[0];
   const html=shell.replace("<!--style-->",'<link rel="stylesheet" href="/static/cognition.css">')
     .replace("<!--app-->",'<script src="/static/cognition.js"></script>')
@@ -39,7 +39,7 @@ if(published){
     .replace("<main>",()=>"<main>\n"+world.replace("<!--technician-->",()=>technician+art)+
       modes.replace('aria-label="查看方式">','aria-label="查看方式"><button data-mode="host" aria-pressed="false"><i data-icon="Layers3"></i>服务关系</button>'));
   await Promise.all([writeFile(output+"/cognition.html",html),
-    writeFile(output+"/static/cognition.css",css+"\n"+styles+"\n"+connections),
+    writeFile(output+"/static/cognition.css",css+"\n"+styles+"\n"+connections+"\n"+shelf),
     writeFile(output+"/static/cognition.js",js)]);
 }else{
   await mkdir("concept-dist",{recursive:true});

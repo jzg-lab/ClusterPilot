@@ -280,27 +280,46 @@ impl Snapshot {
                 answered,
             });
         }
-        let mut groups = BTreeMap::<_, Vec<_>>::new();
-        for row in &state.items {
+        state.asking = state.questions().into_iter().next().unwrap_or_default();
+        Ok(state)
+    }
+    // Group only the question. A Compose scope labels a deployment on one
+    // device, never an identity. Keep ambiguous duplicate roles separate.
+    pub(super) fn questions(&self) -> Vec<Vec<Id>> {
+        let mut groups = BTreeMap::<_, Vec<&Item>>::new();
+        for row in &self.items {
+            let r = &row.reading;
             if row.current
                 && row.editable
                 && row.projects.is_empty()
                 && !row.skipped
-                && (!live || row.reading.running > 0)
-                && (row.reading.source == "compose" || live && row.reading.source == "docker")
+                && (!self.live || r.running > 0)
+                && (r.source == "compose" || self.live && r.source == "docker")
             {
-                groups
-                    .entry((&row.reading.identity, &row.reading.scope))
-                    .or_default()
-                    .push(row.id);
+                let key = if self.shared() && r.source == "compose" {
+                    (None, &r.scope, None)
+                } else {
+                    (
+                        r.identity.as_ref(),
+                        &r.scope,
+                        (r.source == "docker").then_some(row.id),
+                    )
+                };
+                groups.entry(key).or_default().push(row);
             }
         }
-        // One small question at a time. Remaining services can be associated
-        // explicitly from their own inspector, including a previously skipped one.
-        if let Some(first) = groups.into_values().next() {
-            state.asking = first.into_iter().take(6).collect()
+        let mut batches = Vec::new();
+        for rows in groups.into_values() {
+            let roles: BTreeSet<_> = rows.iter().map(|r| &r.reading.role).collect();
+            if roles.len() != rows.len() {
+                batches.extend(rows.into_iter().map(|row| vec![row.id]));
+            } else {
+                for batch in rows.chunks(6) {
+                    batches.push(batch.iter().map(|row| row.id).collect());
+                }
+            }
         }
-        Ok(state)
+        batches
     }
     pub fn shared(&self) -> bool {
         self.live && self.project_index != self.device
@@ -339,7 +358,15 @@ impl Snapshot {
             || a.services.is_empty()
             || !unique(&a.services)
             || !unique(&a.projects)
-            || a.services.len() > 1 && a.services != self.asking
+            || a.services.len() > 1
+                && a.services != self.asking
+                && !(self.shared()
+                    && a.op == "assign"
+                    && a.services.len() <= 6
+                    && self
+                        .questions()
+                        .iter()
+                        .any(|group| a.services.iter().all(|id| group.contains(id))))
             || a.op == "skip" && (!a.projects.is_empty() || a.services != self.asking)
             || a.projects.iter().any(|id| !self.projects.contains_key(id))
         {

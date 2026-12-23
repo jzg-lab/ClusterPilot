@@ -1,0 +1,76 @@
+/* Inventory overview inside the existing device inspector. */
+.fleet-sheet .object-head{margin-bottom:12px}
+.fleet-sheet .live-check{padding:7px 0 12px;border:none;border-bottom:var(--line);border-radius:0;margin:0 0 11px}
+.check-strip .check-heading{font-size:12px;gap:6px;flex-wrap:wrap}
+.check-strip .check-heading>div{display:grid;color:var(--ink);margin-right:auto}
+.check-strip .check-heading>div span+span{color:var(--muted)}
+.check-strip button{font-size:12px;margin:0;gap:4px;padding:5px;white-space:nowrap}
+.check-strip .inspect-live{padding-inline:9px}
+.check-strip .fine{margin:5px 0 0}
+.shelf-title{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.shelf-title h2{font-size:16px;letter-spacing:-.25px}
+.shelf-title .cross{padding:5px 0;min-height:35px;width:auto;margin:0;color:var(--accent);font-size:12px;background:none;gap:4px}
+.shelf-title .cross:hover:enabled{background:none;text-decoration:underline}
+.shelf-title .cross svg{width:15px}
+.shelf-title .cross svg:last-child{display:none}
+.fleet-sheet .inventory-lead{font-size:12px;color:#685d52;margin:0 0 7px;line-height:1.55}
+.organized-filters{margin:5px 0 8px;gap:3px}
+.organized-filters button,.service-options{font-size:12px;color:var(--muted);min-height:33px;padding:5px 8px}
+.service-options{margin-left:auto;background:transparent;border:0;border-radius:7px;max-width:62px}
+.service-options.active{max-width:100%;background:var(--wash);color:var(--accent)}
+.fleet-sheet .organized-list .group{margin:0;padding:0}
+.fleet-sheet .organized .fold-button{gap:7px;margin:0;padding:11px 0;text-align:left;font-weight:450}
+.fleet-sheet .organized .fold-button>svg{order:1;margin:0;flex:none}
+.fleet-sheet .organized .fold-button[aria-expanded=true]>svg{color:var(--accent)}
+.deployment-family{display:flex;align-items:center;gap:7px;margin:9px 0;padding:4px 0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.deployment-family svg{width:15px;height:15px}
+.group-heading{display:flex;align-items:center;gap:11px;flex:1;min-width:0}
+.fleet-sheet .group-heading>svg{margin:0;order:0;height:19px;width:19px;color:#976644}
+.group-name{flex:1;min-width:0;display:grid;gap:3px;line-height:1.45;overflow-wrap:anywhere}
+.group-name b{font-size:14px;font-weight:600}
+.group-label{display:flex;align-items:baseline;gap:3px 7px;flex-wrap:wrap}
+.group-label .source-note,.fleet-sheet .organized .group-label .assignment{color:var(--muted);font-size:11px;font-weight:450}
+.group-label .confirmed,.fleet-sheet .organized .group-label .new-service{color:#346653}
+.fleet-sheet .organized .fold-button .group-heading svg{transform:none}
+.fleet-sheet .organized .fold-button .group-name{font-weight:400}
+.fleet-sheet .organized .fold-button .group-purpose{text-wrap:pretty}
+.group-purpose{color:var(--muted);font-size:12px}
+.group-purpose>span{display:inline-block;max-width:100%}
+.group-count{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none;text-align:right}
+.failure-count{display:block;color:#a63f26}
+.fleet-sheet .failed .group-heading>svg,.fleet-sheet .failed .group-name b{color:#a63f26}
+.fleet-sheet :is(.registered,.system,.idle) .group-heading>svg{color:#857768}
+.fleet-sheet .organized .fold-button:is(:hover,[aria-expanded=true]) .group-name b{color:var(--accent)}
+.fleet-sheet .organized .fold-button .assignment{display:flex;align-items:center;gap:5px}
+.fleet-sheet .organized .fold-button .assignment svg{margin:0;color:inherit;width:13px}
+.fleet-sheet .organized .fold>div>.fine{line-height:1.65;padding:0 5px 7px 0}
+.organized .paged-rows{border-left:2px solid #eddfcd;padding-left:6px;margin:3px 0 11px 8px}
+.fleet-sheet .organized .service-row{min-height:46px;gap:5px;margin:1px 0;padding:7px 6px}
+.fleet-sheet .service-row .program-name{display:grid;gap:2px}
+.service-row small{color:var(--muted);overflow-wrap:anywhere}
+.service-row .observed-state{white-space:nowrap}
+.fleet-sheet .service-row .observed-state.running{background:transparent;color:#376c54;padding:0}
+.service-row .observed-state.failed{color:#a63f26}
+.service-row .observed-state.running:before{display:none}
+.fleet-sheet .organized .assignment{display:block;color:#346653;font-size:12px;max-width:none;text-align:left;overflow-wrap:anywhere}
+.organized .bundle,.return-to-host{font-size:12px;min-height:35px;color:var(--accent);padding:6px 9px}
+.organized .bundle{background:var(--wash);margin:3px 0 8px}
+.bundle svg,.return-to-host svg{width:15px;height:15px}
+.explanation{padding:13px 15px;border-radius:12px;background:var(--paper);margin:10px 0 16px;font-size:14px}
+.explanation p{line-height:1.65;margin-top:6px}
+.explanation code{font-size:12px;overflow-wrap:anywhere}
+.bundle-roles{margin:9px 0 16px}
+.bundle-roles label{padding-block:7px;overflow-wrap:anywhere}
+.bundle-roles small{display:block;font-size:12px}
+.project-choice label{overflow-wrap:anywhere}
+.request-use>div{min-width:0}
+@media(max-width:400px){
+  .fleet-sheet .group-heading{gap:7px}
+  .organized-filters button,.service-options{padding:5px 6px;min-height:36px}
+  .check-strip .check-heading{gap:3px}
+  .check-strip button svg{display:none}
+  .group-name b{font-size:13.5px}
+}
+@media(prefers-reduced-motion:reduce){
+  .organized .fold,.organized .fold-button svg{transition:none}
+}

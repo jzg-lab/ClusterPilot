@@ -1,4 +1,5 @@
 import {currentCapacity, reasons} from "../../capacity.js";
+import {organizedGroups} from "./organization.js";
 import {isDesktop} from "../../topology.js";
 
 // Only read the management service via the existing, logged-in owner session.
@@ -104,6 +105,7 @@ export function catalog(scene, details, live) {
 }
 
 export function serviceGroups(device,filter="current") {
+  if(device.discovery?.node)return organizedGroups(device,filter);
   const groups=new Map();
   for(const node of device.programs) {
     const observation=node.observation;
@@ -116,9 +118,8 @@ export function serviceGroups(device,filter="current") {
     const scope=observation?.scope,source=observation?.source;
     const group=source==="compose"?scope:source==="docker"?"Docker 容器":source==="systemd"?"系统服务":
       node.layers.includes("resources")?"其他资源":"已登记程序";
-    // Display a deployment together even when its individual roles use
-    // different instance identities. No service IDs or confirmations merge.
-    const key=JSON.stringify([source,group,source==="compose"&&!device.discovery?.node?observation?.identity:null]);
+    // The isolated exercise still groups by deployment identity.
+    const key=JSON.stringify([source,group,source==="compose"?observation?.identity:null]);
     if(!groups.has(key))groups.set(key,{key,group,source,items:[]});
     groups.get(key).items.push(node);
   }

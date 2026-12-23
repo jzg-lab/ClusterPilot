@@ -1,6 +1,6 @@
 import {$,el,button,rpc,sameVersion} from "../view.js";
 import {browse} from "../dialogs.js";
-import {owner,inventory,catalog,allowed,sample,reading,localHost,attachObservations} from "./catalog.js";
+import {owner,inventory,catalog,allowed,sample,reading,localHost,attachObservations,serviceGroups} from "./catalog.js";
 import {globe,reduced} from "./globe.js";
 import {itinerary} from "./walk.js";
 import {conversation} from "./chat.js";
@@ -39,7 +39,12 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
   const service=serviceDiscovery({refresh,fail,choose});
   const stack=connections({choose,ask:service.ask,inspect:node=>openGraph(node,false,false,true)});
   const ui=panels({choose,enter:node=>change(true,node,true,true),locate:node=>change(false,node),check,service,
-    filtered:()=>{if(local)stack.show(device,ui.selected(),data.focus,ui.filter())}});
+    filtered:()=>{focusQuestion();if(local)stack.show(device,ui.selected(),data.focus,ui.filter(),ui.expanded())}});
+  function focusQuestion(){
+    if(!device?.discovery?.node||!ui.selected()?.programs||graph&&!local)return;
+    const key=ui.expanded();
+    service.focusServices(serviceGroups(device,ui.filter()).filter(g=>!key||key===g.key));
+  }
   const patrol=$("patrol"),step=$("step"),report=$("report");
   const overview=$("overview"),identity=$("identity"),summary=$("summary");
   if (location.hash) history.replaceState(null,"",location.pathname+location.search);
@@ -80,13 +85,14 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     if (graph&&!local)ui.graph(node);
     else {
       ui.show(node,device);
-      if(local)stack.show(device,node,data.focus,ui.filter());
+      if(local)stack.show(device,node,data.focus,ui.filter(),ui.expanded());
       else {
         map.select(device?.id,focus&&device?.id!==lastSite);
         lastSite=device?.id;
       }
     }
     service.view(node,device,graph&&!local,previousQuestion);
+    focusQuestion();
     previousQuestion=null;
     talk.select(node);
     remember(node);
