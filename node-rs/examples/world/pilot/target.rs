@@ -17,6 +17,8 @@ struct Ticket {
     policy: i64,
     expected: Registration,
     fixed: Option<Id>,
+    exclude_release: bool,
+    release_version: Option<i64>,
     builder_version: Option<i64>,
     until: i64,
 }
@@ -73,7 +75,10 @@ fn validate(ticket: &Ticket, sample: &Sample, now: i64) -> Outcome<()> {
     Ok(())
 }
 pub fn recorded(dir: &Path, id: &str) -> Outcome<Sample> {
-    let raw: String = db(dir)?
+    recorded_in(&db(dir)?, id)
+}
+pub(super) fn recorded_in(db: &rusqlite::Connection, id: &str) -> Outcome<Sample> {
+    let raw: String = db
         .query_row("SELECT body FROM receipts WHERE request=?", [id], |r| {
             r.get(0)
         })
@@ -93,6 +98,12 @@ fn serve(dir: &Path, ticket: Ticket) -> Outcome<Sample> {
         return Err(Fault::Denied);
     }
     let c = catalog(&tx)?;
+    if (ticket.exclude_release && (ticket.fixed.is_none() || ticket.fixed == c.release))
+        || ticket.release_version
+            != (ticket.fixed.is_none() || ticket.exclude_release).then_some(c.release_version)
+    {
+        return Err(Fault::Stale);
+    }
     if ticket
         .builder_version
         .is_some_and(|v| v != c.builder_version)
@@ -208,15 +219,26 @@ fn send(dir: &Path, ticket: &Ticket) -> Outcome<Sample> {
 }
 
 impl Session {
-    pub fn read_version(&mut self, k: &mut Kernel, fixed: Option<Id>) -> Outcome<Sample> {
+    pub fn read_version(
+        &mut self,
+        k: &mut Kernel,
+        fixed: Option<Id>,
+        exclude_release: bool,
+    ) -> Outcome<Sample> {
         if !self.grant.permits(fixed) {
             return Err(Fault::Denied);
         }
         if self.attempted {
             return Err(Fault::Invalid("read_already_attempted"));
         }
+        if !self.unknown_checks.is_empty() {
+            return Err(Fault::Invalid("unknown_condition"));
+        }
         let db = db(&self.dir)?;
         let current = catalog(&db)?;
+        if exclude_release && (fixed.is_none() || current.release == fixed) {
+            return Err(Fault::Denied);
+        }
         if self
             .checked_builder
             .is_some_and(|v| v != current.builder_version)
@@ -227,7 +249,7 @@ impl Session {
         let r = &slot.registration;
         if self
             .checked_release
-            .is_some_and(|expected| expected != r.replica)
+            .is_some_and(|expected| Some(expected) != current.release_at())
             || self.seen.slot(r.replica)?.registration != *r
             || self.grant.generation != r.generation
         {
@@ -261,6 +283,9 @@ impl Session {
             policy: grant.version,
             expected: r.clone(),
             fixed,
+            exclude_release,
+            release_version: (fixed.is_none() || exclude_release)
+                .then_some(current.release_version),
             builder_version: self.checked_builder,
             request: request.clone(),
             until: selected.until.min(grant.until),
@@ -271,6 +296,12 @@ impl Session {
             "dispatch",
             json!({"request":request,"copy":r.replica,"mode":role(fixed),
                 "policy":grant.version,"generation":r.generation,
+                "use_scope":guidance::use_scope(r, ticket.release_version, exclude_release)?,
+                "exclude_release":exclude_release,
+                "registry_check":self.registry_check,
+                "release_version":ticket.release_version,
+                "builder_version":self.checked_builder,
+                "checked_owner":self.fact_checks.contains_key(&MAINTAINER),
                 "fact_checks":self.fact_checks.values().collect::<Vec<_>>()}),
         )?;
         self.attempted = true;
@@ -278,6 +309,8 @@ impl Session {
         self.check(k)?;
         let current = catalog(&db)?;
         if current.target(fixed)?.registration != sample.registration
+            || ticket.release_version
+                != (fixed.is_none() || exclude_release).then_some(current.release_version)
             || self
                 .checked_builder
                 .is_some_and(|v| v != current.builder_version)
@@ -358,10 +391,50 @@ mod tests {
             policy: g.version,
             expected,
             fixed: None,
+            exclude_release: false,
+            release_version: Some(1),
             builder_version: None,
             until: g.until,
         };
         (tmp, dir, ticket)
+    }
+
+    #[test]
+    fn pinned_exclusion_is_also_enforced_inside_target() {
+        let (_tmp, dir, mut ticket) = setup();
+        let mut k = Kernel::open(dir.join("graph.sqlite")).unwrap();
+        let (g, key) = issue(
+            &dir,
+            &mut k,
+            "agent-pinned",
+            Scope::Copy(FIRST_COPY),
+            600,
+            None,
+        )
+        .unwrap();
+        ticket.actor = g.actor;
+        ticket.policy = g.version;
+        ticket.key = key;
+        ticket.fixed = Some(FIRST_COPY);
+        ticket.exclude_release = true;
+        assert!(matches!(serve(&dir, ticket.clone()), Err(Fault::Stale)));
+        let switched = change(&dir, Change::Switch(FIRST_COPY + 1)).unwrap();
+        ticket.release_version = Some(switched.release_version);
+        // No-op assignment must not invalidate a safe pending operation.
+        change(&dir, Change::Switch(FIRST_COPY + 1)).unwrap();
+        assert_eq!(
+            serve(&dir, ticket).unwrap().registration.replica,
+            FIRST_COPY
+        );
+    }
+
+    #[test]
+    fn old_catalog_does_not_invent_past_switches() {
+        let (_tmp, dir, _) = setup();
+        let mut c = json!(catalog(&db(&dir).unwrap()).unwrap());
+        c.as_object_mut().unwrap().remove("release_version");
+        let restored: Catalog = serde_json::from_value(c).unwrap();
+        assert_eq!(restored.release_at(), Some((FIRST_COPY, 1)));
     }
 
     #[test]
@@ -384,6 +457,11 @@ mod tests {
         let first = s.call(&mut k, "verify_fact", args.clone()).unwrap();
         assert!(first["value"].is_null());
         assert_eq!(first["known"], false);
+        assert!(matches!(
+            s.read_version(&mut k, None, false),
+            Err(Fault::Invalid("unknown_condition"))
+        ));
+        assert!(!s.attempted);
         assert_eq!(first["version"], 1);
         change(&dir, Change::Builder(Some(false))).unwrap();
         change(&dir, Change::Builder(Some(false))).unwrap();
@@ -398,6 +476,15 @@ mod tests {
             Err(Fault::Denied)
         ));
         let auditor = ctx("reviewer", "index", now());
+        assert!(matches!(
+            k.reviewed_dispatches(&s.context(), "selection"),
+            Err(Fault::Denied)
+        ));
+        assert!(
+            k.reviewed_dispatches(&auditor, "selection")
+                .unwrap()
+                .is_empty()
+        );
         let checks = k.recent_relation_checks(&auditor, BUILDER, 8).unwrap();
         assert_eq!(checks.len(), 2);
         assert_eq!(checks[0].0, s.id);
@@ -438,19 +525,42 @@ mod tests {
             Err(Fault::Stale)
         ));
         change(&dir, Change::Switch(FIRST_COPY)).unwrap();
+        // The original name is back, but this is a different role assignment.
+        assert!(matches!(
+            s.call(&mut k, "verify_fact", request.clone()),
+            Err(Fault::Stale)
+        ));
+        s.call(&mut k, "inspect_registry", json!({"project":project}))
+            .unwrap();
         let owner = s.call(&mut k, "verify_fact", request).unwrap();
         assert_eq!(owner["value"], "运维团队");
         change(&dir, Change::Switch(FIRST_COPY + 1)).unwrap();
-        assert!(matches!(s.read_version(&mut k, None), Err(Fault::Stale)));
+        assert!(matches!(
+            s.read_version(&mut k, None, false),
+            Err(Fault::Stale)
+        ));
         change(&dir, Change::Switch(FIRST_COPY)).unwrap();
+        assert!(matches!(
+            s.read_version(&mut k, None, false),
+            Err(Fault::Stale)
+        ));
+        assert!(matches!(serve(&dir, ticket.clone()), Err(Fault::Stale)));
+        s.end(&mut k, TaskState::Incomplete).unwrap();
+        let mut s = Session::start(&k, &dir, &ticket.key).unwrap();
+        s.call(&mut k, "overview", json!({})).unwrap();
+        let project = s.object(PROJECT).unwrap();
         change(&dir, Change::Builder(Some(true))).unwrap();
         let query = json!({"project":project,"device":s.object(RELAY).unwrap(),"topic":"builder"});
         let result = s.call(&mut k, "verify_fact", query).unwrap();
         assert_eq!(result["value"], true);
         ticket.builder_version = s.checked_builder;
+        ticket.release_version = Some(catalog(&db(&dir).unwrap()).unwrap().release_version);
         change(&dir, Change::Builder(Some(false))).unwrap();
         change(&dir, Change::Builder(Some(true))).unwrap();
-        assert!(matches!(s.read_version(&mut k, None), Err(Fault::Stale)));
+        assert!(matches!(
+            s.read_version(&mut k, None, false),
+            Err(Fault::Stale)
+        ));
         assert!(!s.attempted);
         assert!(matches!(serve(&dir, ticket.clone()), Err(Fault::Stale)));
         assert!(recorded(&dir, &ticket.request).is_err());

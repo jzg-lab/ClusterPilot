@@ -116,6 +116,9 @@ impl Kernel {
             CREATE INDEX IF NOT EXISTS trace_single_link ON cognition_trace(
                 json_extract(event,'$.execution.inspected[0].link'),seq DESC
             ) WHERE receipt IS NOT NULL AND json_array_length(event,'$.execution.inspected')=1;
+            CREATE INDEX IF NOT EXISTS trace_dispatch_scope ON cognition_trace(
+                json_extract(event,'$.tool.result.use_scope'),seq DESC
+            ) WHERE json_extract(event,'$.tool.name')='dispatch';
             CREATE TABLE IF NOT EXISTS cognition_task(
                 task TEXT PRIMARY KEY, actor TEXT NOT NULL, policy INTEGER NOT NULL,
                 started INTEGER NOT NULL, ended INTEGER, state TEXT NOT NULL, review TEXT

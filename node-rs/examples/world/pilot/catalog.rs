@@ -64,11 +64,17 @@ pub struct Catalog {
     pub builder_changed_at: Option<i64>,
     pub slots: Vec<Slot>,
     pub release: Option<Id>,
+    /// A role can move away and back without changing either checkout.
+    #[serde(default = "first_version")]
+    pub release_version: i64,
 }
 fn first_version() -> i64 {
     1
 }
 impl Catalog {
+    pub fn release_at(&self) -> Option<(Id, i64)> {
+        self.release.map(|id| (id, self.release_version))
+    }
     pub fn slot(&self, id: Id) -> Outcome<&Slot> {
         self.slots
             .iter()
@@ -346,6 +352,7 @@ pub fn init(dir: &Path, input: Manifest) -> Result<(), Box<dyn std::error::Error
         builder_changed_at: Some(now()),
         slots: vec![],
         release: None,
+        release_version: first_version(),
     };
     create(dir, c, input.copies)
 }
@@ -390,6 +397,7 @@ pub fn local(dir: &Path, path: &Path) -> Result<(), Box<dyn std::error::Error>> 
         builder_changed_at: None,
         slots: vec![],
         release: None,
+        release_version: first_version(),
     };
     create(
         dir,
@@ -619,7 +627,10 @@ pub fn change(dir: &Path, change: Change) -> Outcome<Catalog> {
         Change::Add(slot) => add(&tx, &mut c, slot)?,
         Change::Switch(id) => {
             c.slot(id)?;
-            c.release = Some(id);
+            if c.release != Some(id) {
+                c.release_version = c.release_version.checked_add(1).ok_or(Fault::Conflict)?;
+                c.release = Some(id);
+            }
         }
         Change::Turnover(id) => {
             let host = c.slot(id)?.registration.host;

@@ -111,6 +111,8 @@ pub enum Tool {
         object: String,
         #[serde(default)]
         shared: bool,
+        #[serde(default)]
+        registered: bool,
     },
     DependencyRoute {
         from: String,
@@ -145,6 +147,8 @@ pub enum Tool {
     ReadCopy {
         copy: String,
         dependency: Option<String>,
+        #[serde(default)]
+        exclude_release: bool,
     },
     AssignSelf {
         device: String,
@@ -197,10 +201,12 @@ pub struct Session {
     pub sample: Option<target::Sample>,
     /// A role checked for a knowledge-dependent decision must still refer
     /// to the same target when the host dispatches the read.
-    pub checked_release: Option<Id>,
-    last_inspected_release: Option<Id>,
+    pub checked_release: Option<(Id, i64)>,
+    last_inspected_release: Option<(Id, i64)>,
     pub checked_builder: Option<i64>,
     pub fact_checks: BTreeMap<Id, String>,
+    pub unknown_checks: BTreeSet<Id>,
+    pub registry_check: Option<String>,
     pub attempted: bool,
     pub closed: bool,
     pub changed: bool,
@@ -243,6 +249,8 @@ impl Session {
             last_inspected_release: None,
             checked_builder: None,
             fact_checks: Default::default(),
+            unknown_checks: Default::default(),
+            registry_check: None,
             attempted: false,
             closed: false,
             changed: false,
@@ -471,11 +479,55 @@ impl Session {
         }
         Ok(value)
     }
+    /// Complete, read-only inventory for the current host (at most 32 slots).
+    /// A registration may not yet have a graph node. Display references
+    /// deliberately stay outside the object and relationship handle maps.
+    fn registered_dependencies(&self, object: &str) -> Outcome<Value> {
+        if self.grant.scope == Scope::Builder {
+            return Err(Fault::Denied);
+        }
+        self.expect(object, HOST)?;
+        let project = self.object(PROJECT)?;
+        let current = catalog(&db(&self.dir)?)?;
+        let observed = now();
+        let mut objects = vec![
+            json!({"ref":project,"type":"project","name":current.project}),
+            json!({"ref":object,"type":"device","name":current.host}),
+        ];
+        let mut links = vec![];
+        for (i, slot) in current.slots.iter().enumerate() {
+            let r = &slot.registration;
+            if r.host != HOST || r.project != PROJECT || observed >= r.until {
+                return Err(Fault::Stale);
+            }
+            let copy = format!("v{}-{}-{i}", &self.id[..12], self.calls);
+            objects.push(json!({"ref":copy, "type":"replica", "name":slot.name,
+                "source":"target_registry", "display_only":true}));
+            links.push(
+                json!({"ref":format!("{copy}-project"),"from":project,"kind":"has_copy",
+                "to":copy,"source":"target_registry","display_only":true}),
+            );
+            links.push(
+                json!({"ref":format!("{copy}-host"),"from":copy,"kind":"hosted_on",
+                "to":object,"source":"target_registry","display_only":true}),
+            );
+        }
+        Ok(json!({"objects":objects,"links":links,"truncated":false,
+            "source":"target_registry","observed":observed}))
+    }
     fn inspect(&mut self, k: &mut Kernel) -> Outcome<Value> {
         if self.grant.scope == Scope::Builder {
             return Err(Fault::Denied);
         }
-        let current = catalog(&db(&self.dir)?)?;
+        let conn = db(&self.dir)?;
+        let tx = conn.unchecked_transaction()?;
+        let current = catalog(&tx)?;
+        if self
+            .checked_release
+            .is_some_and(|r| Some(r) != current.release_at())
+        {
+            return Err(Fault::Stale);
+        }
         let request = nonce().map_err(|_| Fault::Invalid("request"))?;
         let mut inspected = vec![];
         let mut copies = vec![];
@@ -487,6 +539,8 @@ impl Session {
                     && (self.grant.permits(Some(id))||(Some(id)==current.release&&self.grant.permits(None)))}));
         }
         let observed = now();
+        let usage = self.guidance(k, &tx, &current, self.object(PROJECT)?, observed)?;
+        tx.commit()?;
         k.receipt(
             &self.context(),
             Receipt {
@@ -498,11 +552,12 @@ impl Session {
                 inspected,
             },
         )?;
-        self.last_inspected_release = current.release;
+        self.registry_check = Some(request.clone());
+        self.last_inspected_release = current.release_at();
         if self.grant.scope == Scope::RecallRelease && self.fact_checks.is_empty() {
-            self.checked_release = current.release;
+            self.checked_release = current.release_at();
         }
-        Ok(json!({"registry_check":request,"copies":copies,"observed":observed}))
+        Ok(json!({"registry_check":request,"copies":copies,"observed":observed,"usage":usage}))
     }
     /// Resolve the key using references from this task. A missing graph edge
     /// never implies a negative registry observation.
@@ -519,11 +574,12 @@ impl Session {
         self.expect(project, PROJECT)?;
         let current = catalog(&db(&self.dir)?)?;
         let bind_release = self.grant.scope.resource() == Scope::Release;
+        let release = current.release_at();
         if bind_release
             && self
                 .checked_release
                 .or(self.last_inspected_release)
-                .is_some_and(|id| Some(id) != current.release)
+                .is_some_and(|role| Some(role) != release)
         {
             return Err(Fault::Stale);
         }
@@ -577,12 +633,17 @@ impl Session {
             },
         )?;
         if bind_release {
-            self.checked_release = current.release;
+            self.checked_release = release;
         }
         if key == BUILDER {
             self.checked_builder = Some(version);
         }
         self.fact_checks.insert(key, request.clone());
+        if value.is_null() {
+            self.unknown_checks.insert(key);
+        } else {
+            self.unknown_checks.remove(&key);
+        }
         Ok(
             json!({"fact_check":request,"project":self.seen.project,"subject":subject,
             "source":source,"version":version,"observed":observed,"changed_at":changed_at,
@@ -611,6 +672,12 @@ impl Session {
         self.objects.clear();
         self.links.clear();
         self.cursor.clear();
+        self.registry_check = None;
+        self.last_inspected_release = None;
+        self.checked_release = None;
+        self.checked_builder = None;
+        self.fact_checks.clear();
+        self.unknown_checks.clear();
     }
     fn write_knowledge(
         &mut self,
@@ -705,7 +772,21 @@ impl Session {
                 },
                 budget,
             },
-            Dependencies { object, shared } => Query::Dependencies {
+            Dependencies {
+                object,
+                shared: true,
+                registered: true,
+            } => {
+                return self.registered_dependencies(&object);
+            }
+            Dependencies {
+                registered: true, ..
+            } => return Err(Fault::Invalid("reverse_only")),
+            Dependencies {
+                object,
+                shared,
+                registered: false,
+            } => Query::Dependencies {
                 object: self.reference(&object)?,
                 shared,
                 budget,
@@ -747,11 +828,15 @@ impl Session {
                 dependency,
             } => {
                 self.expect(&project, PROJECT)?;
-                return self.read(k, None, dependency, budget);
+                return self.read(k, None, dependency, budget, false);
             }
-            ReadCopy { copy, dependency } => {
+            ReadCopy {
+                copy,
+                dependency,
+                exclude_release,
+            } => {
                 let id = self.reference(&copy)?.id;
-                return self.read(k, Some(id), dependency, budget);
+                return self.read(k, Some(id), dependency, budget, exclude_release);
             }
             AssignSelf { device } => {
                 if !matches!(self.grant.scope, Scope::Maintain | Scope::Page) {
@@ -825,11 +910,12 @@ impl Session {
         fixed: Option<Id>,
         dependency: Option<String>,
         budget: Budget,
+        exclude_release: bool,
     ) -> Outcome<Value> {
         if let Some(target) = &dependency {
             self.expect(target, DATABASE)?;
         }
-        let s = self.read_version(k, fixed)?;
+        let s = self.read_version(k, fixed, exclude_release)?;
         let id = s.registration.replica;
         let name = self.seen.slot(id)?.name.clone();
         let mut result = json!({"request":s.request,"role":s.role,"sampled":s.observed,"project":self.seen.project,
@@ -922,6 +1008,10 @@ impl Session {
             }
             Ok(v) if name == "details" => {
                 json!({"fields":v["fields"].as_object().map(serde_json::Map::len),"note":!v["note"].is_null(),"links":v["links"].as_array().map(Vec::len)})
+            }
+            Ok(v) if name == "dependencies" && v["source"] == "target_registry" => {
+                json!({"source":"target_registry","observed":v["observed"],
+                    "objects":v["objects"],"truncated":v["truncated"]})
             }
             Ok(v)
                 if matches!(

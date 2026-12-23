@@ -7,6 +7,7 @@ use std::fs;
 mod assistant;
 mod catalog;
 mod curator;
+mod guidance;
 mod mcp;
 pub(super) mod page;
 mod session;
