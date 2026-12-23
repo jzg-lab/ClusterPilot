@@ -47,7 +47,7 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 ## 原网限期服务自检
 
-**当前批次 web21。** 用户要求「看看服务器上有哪些程序」。开发 Agent 经所有者授权在 A 部署用户展示与交互页和独立工作区，在 A、B、C 加装限时采集程序。A 网关按所有者操作或计划派单，各机只读取[已核准的摘要](../architecture/access.md#原网限期采集)。D 只使用原先取得的那份摘要，不登录 D、不安装、不补采。旧控制器、UI 服务、目标进程、容量权限及业务服务保持原状。
+**采集端与持久工作区沿用 web21。** 用户要求「看看服务器上有哪些程序」。开发 Agent 经所有者授权在 A 部署用户展示与交互页和独立工作区，在 A、B、C 加装限时采集程序。A 网关按所有者操作或计划派单，各机只读取[已核准的摘要](../architecture/access.md#原网限期采集)。D 只使用原先取得的那份摘要，不登录 D、不安装、不补采。旧控制器、UI 服务、目标进程、容量权限及业务服务保持原状。
 
 ### 只核对现有结果
 
@@ -86,7 +86,7 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 ## 真实项目认知网络发布
 
-所有者登录用户展示与交互页，进入[现实空间](https://cluster.aglearn.ai/)或[数字空间](https://cluster.aglearn.ai/?view=cognition)，由 A 上的 Go 网关核验会话和同源请求。`POST /api/cognition` 经标准输入输出调用固定的 Rust 子进程。web21 使用[原网限期服务自检](#原网限期服务自检)的持久工作区，开放限定的服务发现和项目关联操作。web20 等旧版从[发布快照](../experiments/self-project/spaces/project.json)导入内存 SQLite 后撤销导入写权，重启时重新导入。两种路径都未开放通用设备执行、任意改图、治理 Pi 或管理员题库权限。
+所有者登录用户展示与交互页，进入[现实空间](https://cluster.aglearn.ai/)或[数字空间](https://cluster.aglearn.ai/?view=cognition)，由 A 上的 Go 网关核验会话和同源请求。`POST /api/cognition` 经标准输入输出调用固定的 Rust 子进程。web21 起使用[原网限期服务自检](#原网限期服务自检)的持久工作区，开放限定的服务发现和项目关联操作。web20 等旧版从[发布快照](../experiments/self-project/spaces/project.json)导入内存 SQLite 后撤销导入写权，重启时重新导入。两种路径都未开放通用设备执行、任意改图、治理 Pi 或管理员题库权限。
 
 **设备和对话。** 同一页面经 `/api/inventory` 读取 A 的目录，按设备编号关联。所有者点击「读取容量」或「让管理员巡查」后，页面重新核对目录，再用 `/api/resources` 逐台请求。A 以 management 身份发起，目标设备核验权限并返回结果。气泡打开时读取 `/api/chat`，发送时由 `/api/chat/send` 交给 A 的管理 Pi。正式站的日常复核只取网页、目录、状态、项目登记和已有清单，无需点击自检、巡查或发消息。其他管理功能从[设备管理](https://cluster.aglearn.ai/?view=devices)进入。
 
@@ -94,6 +94,8 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 | 站点目录 | 工具目录 | 源提交 | 数据目录名 |
 | --- | --- | --- | --- |
+| `20261224-web23-groups2` | `20261224-r23-groups2` | 应用 `c82a0239`，发布工具 `945aacc2` | 沿用 web21 两个目录 |
+| `20261224-web22-groups` | `20261224-r22-groups` | `c82a0239` | 沿用 web21 两个目录 |
 | `20261223-web21-inventory` | `20261223-r21-inventory` | `b9ee882e` | `cognition-20261223-v4` 和 `inventory-21` |
 | `20261223-web20-services` | `20261223-r20-services` | `9c5227d7` | `cognition-20261223-v4` |
 | `20261223-web19-spaces3` | `20261223-r19-spaces3` | 网页与程序 `1da4fec`，发布工具 `fb0fd33` | `cognition-20261223-v4` |
@@ -108,6 +110,14 @@ python3 -IB current_receipts.py verify
 ```
 
 **本机复核。** 在管理 Mac 的同版源码执行 `npm run build:web --prefix ui -- --cognition`。在仓库根目录运行 `python3 -B deploy/web/check_owner.py --handoff --frontend --cognition`。检查脚本会替换未使用的临时交接并退出本次会话，不要和其他交接同时运行。仅需隔离测试时，按[四台合成设备回归](../experiments/self-project/README.md#四台服务器的限期自检)构建网页和两个 Rust 程序，启用相应测试选项。
+
+**从 web21 发布服务归纳。** 核对 [16 项清单](../experiments/self-project/discovery/SHA256SUMS.web22)，按下方流程交付至全新 r22 目录。先在 r21 运行两项核验，再在 r22 执行 `python3 -IB link_gateway.py prepare`。准备时只在 A 内复制原登记文件，沿用同一 `inventory-21` 数据库、计划和 v4 快照。不要重跑首次导入、安装采集端或重新计算七天有效期。核对生产工作区内四份清单的对象、状态、项目、回执、授权、计划及下一次时间。确认 Pi 无执行中任务。
+
+r22 仅有 12 分钟保护，禁止执行 `await-reports`。激活和核验按下方第 4–6 步。核对香港 B 的「归纳 → 一组部署 → 查看服务关系 → 现实空间」，只读，不触发自检或提交关联。同一正式域名核对 7 份静态文件、目录、图查询、退出前后的访问限制，逐台复查清单与计划，再核对 4 端状态。未收齐时保留回退保护。需回退时在 r22 执行 `python3 -IB link_gateway.py rollback`，复验 web21。两版共享持久数据，不替换或恢复旧库。已准备的同一批次在回退后复用前先核对两版清单、计时器停止和原网上报恢复。
+
+**服务归纳重试 web23。** 仅此重试获得延长等候上报的授权。r23 使用[核验清单](../experiments/self-project/discovery/SHA256SUMS.web23)，准备和回退仍从 web21 出发。执行 `prepare` 后核对 web22 和 web23 站点的 `SHA256SUMS` 完全相同。执行 `activate` 后，`clusterpilot-protect-web23-groups2-page.timer` 保留网页和权限 12 分钟保护，`clusterpilot-protect-web23-groups2.timer` 自切换起计时 35 分钟。先完成上段的网页、权限、原清单和回执验收，失败立即 `rollback`。通过后在 r23 执行 `python3 -IB link_gateway.py await-reports`，只停止网页计时器。核对总保护仍在原定时刻到期。四端收齐、原策略和读取送达吻合时执行 `python3 -IB link_gateway.py confirm`，核对两计时器均为 inactive，重新运行两项 verify。超时回到 web21，不操作采集程序。这次重试已在 06:17:10 [自动退回](../delivery/results.md#四台服务器的服务清单)，延时授权已用完。不要重复使用 r23 的 35 分钟窗口。
+
+**再次核对时。** 从 A 查看 `/api/network/status` 的 `observedAtMs` 是否持续推进，核对本轮的四份报告与读取送达。在管理 Mac 独立检查正式域名的登录页。网关重启后旧会话与旧报告不能用于新一轮确认。原 12 分钟流程复用已准备好的 r22 时，先核对站点仍为 web21、原始清单和回执、r22 文件摘要及所有保护计时器的状态，不再执行 `prepare`。
 
 **从 web19 发布 web20（历史）。** 按[清单](../experiments/self-project/spaces/SHA256SUMS.web20)核对 r20。旧版检查和回退目标均为 web19。复用 v4 快照。下列步骤跳过第 3 步，激活后只有 12 分钟保护，禁止执行 `await-reports`。核对「香港 B → 查看服务关系 → 观察端 → 回到现实空间」和四端基线后再确认。
 
@@ -200,7 +210,7 @@ A 的 `/opt/clusterpilot-web` 是域名服务的发布链接。更新前对照[�
 | 对象 | 在对应机器上复查 |
 | --- | --- |
 | A 的用户展示与交互页 | 按[站点链接和工具目录](#真实项目认知网络发布)选择匹配的发布包，核对网关、资源和回执 |
-| A、B、C 的限期服务自检 | [按设备核对 web21](#原网限期服务自检)的授权、上次采集和下次时间，D 只在 A 核对其原清单 |
+| A、B、C 的限期服务自检 | [按设备核对自检](#原网限期服务自检)的授权、上次采集和下次时间，D 只在 A 核对其原清单 |
 | D 的转发程序 | 在 `/opt/clusterpilot-relay` 运行 `sha256sum --strict -c SHA256SUMS`、`python3 -B standby_relay.py verify`。用 `systemctl is-enabled clusterpilot-relay` 核实开机启动。只核对运行状态、连接计数与摘要，避免输出完整配置 |
 | A、B、C 的连接 | 在 `/opt/clusterpilot-standby` 运行 `python3 -B standby_peer.py A verify`，将角色替换为本机。核对 `transport_up`、`relay_seen` 和 `original_up`。B 自身是原入口，原主动连接数为零。检查 `systemctl is-active clusterpilot-standby`。该单元在组网服务启动后补上备用连接 |
 | Mac 的连接 | 在 `~/Library/Application Support/ClusterPilotNode/standby` 运行 `python3 -B standby_peer.py Mac verify`。用户级 `org.clusterpilot.standby` 登录时和每 120 秒核对一次。两条物理路径由 `org.clusterpilot.links` 维护。按[独立出口](#mac-独立出口)区分新旧连接。未登录、睡眠和换网时可能暂时不可用 |

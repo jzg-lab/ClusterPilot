@@ -18,7 +18,9 @@
 
 [目录查询](../../ui/cognition/world/directory.js)在首次读取和同步时补齐服务器、电脑、硬件与项目平面，再分别取设备的反向 `hosted_on` 与项目的一跳关系。每条展开链用内核游标续查，同一时间最多三条，缺页时提示部分结果。各平面最多 16 页，每页 256 项，各链最多 32 页，每页输出预算 128。局部展示只画本页服务及其直接项目关系，跨机依赖可从详情和完整图核对。读导航可以重试一次，单次续查、确认和设备动作不自动重发。项目全景的 256 项上限与设备清单分开。
 
-**web21 的服务清单。** 从 `/api/cognition` 的 `workspace` 取 `inventories`，按设备对象关联，按节点编号查询对应的[自检设置](../../ui/cognition/world/schedule.js)。只有网关返回有效计划的设备才显示手动按钮。D 的一次性清单和到期后的观察保留采集时间。[确认控件](../../ui/cognition/world/discovery.js)把服务、项目、图版本及原清单编号交给 [Rust 工作区](../../node-rs/src/bin/services/fleet.rs)核对。确认用途不调用容量、管理 Pi 或执行服务。详见[原网权限](../architecture/access.md#原网限期采集)。
+**从 web21 沿用的服务清单。** 从 `/api/cognition` 的 `workspace` 取 `inventories`，按设备对象关联，按节点编号查询对应的[自检设置](../../ui/cognition/world/schedule.js)。只有网关返回有效计划的设备才显示手动按钮。D 的一次性清单和到期后的观察保留采集时间。[确认控件](../../ui/cognition/world/discovery.js)把服务、项目、图版本及原清单编号交给 [Rust 工作区](../../node-rs/src/bin/services/fleet.rs)核对。确认用途不调用容量、管理 Pi 或执行服务。详见[原网权限](../architecture/access.md#原网限期采集)。
+
+**web22 的展示归纳。** [用途与分组](../../ui/cognition/world/organization.js)只投影当前设备的已授权摘要，按同一 Compose 部署名展示角色。只有基础部署名也存在时才会把同前缀的几组相邻展示，不合并项目。项目线索限本机同部署已存在的唯一项目，或与唯一项目同名，冲突时隐藏。用户在[项目与应用](../../ui/cognition/world/shelf.js)展开一组后，数字空间同步只画该组。设备与服务的实线取自原图，项目实线仍需已有关系。提醒只对当前可见的服务显示。未运行的服务、失败项、原名、历史与未匹配的项目登记仍能核对。清单不全时不能把汇总当成全机总量。
 
 [本机实验入口](current-page.md#本地新版与线上版本的区别)用 `--service-lab` 输出到 `ui/concept-dist/services`，与 `--web` 的域名产物分开。没有清单时只据项目登记展示，容量授权独立核对。
 

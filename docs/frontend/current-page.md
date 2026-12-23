@@ -31,11 +31,21 @@
 - **调整频率。** 从设备详情点「自检设置」，也可从「设备管理 → 设备详情 → 服务自检设置」打开。正式站默认每天 04:00，可改时刻，也可选每周一次、自定义间隔（1440–10080 分钟）或仅手动。「此设备」单独设置，「全局默认」只影响跟随默认的设备。点「恢复全局默认」重新跟随。另一浏览器先保存时需重新打开再选。下一次晚于授权期时不安排。
 - **确认用途。** 每次只提示一组运行中、有标识且未归属的容器。关闭「提醒我确认用途」后仍可从「未归属」选择服务，关联已有项目、新建项目、分开关联或暂时跳过。确认只适用于当次选中的对象。缺少可靠标识的条目仅供查看。
 
-[原网实测](../delivery/results.md#四台服务器的服务清单) · [隔离样本中的容器分组](../experiments/self-project/discovery/inventory-b.png) · [一次性清单示例](../experiments/self-project/discovery/inventory-d-phone.png)。[单设备试用](../operations/runbook.md#单设备服务清单试用)另测每 12 小时等短间隔及变更通知，见[桌面](../experiments/self-project/discovery/plan-desktop.png)和[窄屏](../experiments/self-project/discovery/plan-small.png)示例。
+### 服务归纳试发版
+
+**正式站已退回 web21。** 以下供复验 web22 同一批代码，先查[发布记录](../delivery/results.md#四台服务器的服务清单)。
+
+在用户展示与交互页选[香港 B](https://cluster.aglearn.ai/?device=B)，先看「项目与应用 → 归纳」。每组显示中文用途和条目数。点开一组，再点服务看原名、状态、用途说明和确认记录。「查看服务关系」沿设备、程序和项目逐层查看，返回后仍选中原组。连接中断时点「同步内核」，再选一次设备。先核对上次时间和结果，避免重复提交。
+
+- **区别归属与推测。** 「已关联项目」来自登记或用户确认。「按部署」用同机 Compose 部署名整理角色，名称相近的部署放在一起，仍可分属不同项目。网站入口、数据迁移等用途由名称推测。已退出的任务不一定有故障。
+- **看完整记录。** 常见的系统基础服务默认收起。「失败」列出采集时报告失败的记录。「容器」包含 Compose 和独立容器。「更多」切到全部、采集时运行、采集时未运行、系统基础、未关联或历史。只显示有结果的筛选。
+- **确认归属。** 维修员一次只提示一组。展开部署，点「一起关联」，去掉暂时不想关联的角色，勾选已有项目或输入新项目名，再确认。可以多选，跳过后仍能从单项详情修改。设置中关闭「提醒我确认用途」不会删除关联。缺少实例标识的条目仅供查看。
+
+[原网实测](../delivery/results.md#四台服务器的服务清单) · [归纳示例](../experiments/self-project/discovery/web22-groups.png) · [勾选角色](../experiments/self-project/discovery/web22-choose.png) · [窄屏](../experiments/self-project/discovery/web22-mobile.png)。[单设备试用](../operations/runbook.md#单设备服务清单试用)另测每 12 小时等短间隔及变更通知，见[桌面](../experiments/self-project/discovery/plan-desktop.png)和[窄屏](../experiments/self-project/discovery/plan-small.png)示例。
 
 ### 本地新版与线上版本的区别
 
-**先体验设备、服务与项目如何连在一起。** 开发 Mac 在仓库里双击[服务发现.command](../../ui/cognition/服务发现.command)，或在仓库根执行 `bash ui/cognition/服务发现.command`。启动器使用已安装的 UI 依赖、Rust 和 Python 3，在本机打开独立的用户展示与交互页。每次启动都新建工作区，关闭终端就结束本次体验。这个入口与下方正式站分开，东京 C 的额外程序和两个业务项目是合成样本。
+**先体验设备、服务与项目如何连在一起。** 开发 Mac 在仓库里双击[服务发现.command](../../ui/cognition/服务发现.command)，或在仓库根执行 `bash ui/cognition/服务发现.command`。启动器使用已安装的 UI 依赖、Rust 和 Python 3，在本机打开独立的用户展示与交互页。每次启动都新建工作区，关闭终端就结束本次体验。这个入口与正式站分开，东京 C 的额外程序和两个业务项目是合成样本。
 
 1. 在[现实空间](../experiments/self-project/discovery/sample-earth.png)选「东京 C」，查看同一部署里的 web 两个实例和 worker 一个实例。拖动或放大地球，选「查看服务关系」。
 2. 在[数字空间](../experiments/self-project/discovery/sample-graph.png)从底层设备往上看服务和项目。点服务或悬停清单能对照相邻连接。橙色虚线只表示有待确认的问题。选「完整关系」进入实体网，仍可使用全景、抽象网、查询投影和列表。窄屏可[逐组翻页](../experiments/self-project/discovery/sample-mobile.png)。

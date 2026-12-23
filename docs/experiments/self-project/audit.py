@@ -75,6 +75,16 @@ def verify_inventory(previous):
           and site["exit-catalog.json"] == previous["exit-catalog.json"]
           and site["members.json"] == agent["members.json"], "web21 inputs differ")
 
+    organized = manifest("web22", "3eb94f760757e9beed167201622d4c69dd2a1bc474ea1b87d092304d89007480")
+    changed = {name for name, value in site.items() if organized.get(name) != value}
+    check(set(organized) == set(site) and changed == {
+        "clusterpilot-services", "link_gateway.py", "current_receipts.py",
+        "public/static/cognition.js", "public/static/cognition.css"}, "web22 unexpected package change")
+    print("OK · web22 preserved gateway, original projection, inventory inputs and management site")
+    retry = manifest("web23", "3649421c550cf432db19aad33dc3949f9f8f4fa1734bd07ee088ea42d08ee336")
+    check(set(organized) == set(retry) and {k for k in retry if retry[k] != organized[k]}
+          == {"link_gateway.py", "current_receipts.py"}, "web23 must reuse the tested site")
+    print("OK · web23 differs from web22 only in the two release tools")
     with (folder / "web21.tsv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
     sequence = [("seed", n) for n in "ABCD"] + [
@@ -116,6 +126,18 @@ def verify_inventory(previous):
             check(totals == expected[phase], "unexpected inventory totals at " + phase)
             print(f"OK · web21 {phase}, current/running/failed/containers running/history {totals}")
     check(latest["D"]["phase"] == "seed", "D must retain the original dated observation")
+    with (folder / "web22.tsv").open(encoding="utf-8", newline="") as stream:
+        counts = list(csv.DictReader(stream, delimiter="\t"))
+    check([r["device"] for r in counts] == list("ABCD"), "web22 device rows")
+    for r in counts:
+        old = latest[r["device"]]
+        containers = sum(int(old[k]) for k in ("compose", "docker") if old[k] != "-")
+        check(all(r[k] == old[k] for k in ("current", "history", "running", "failed"))
+              and int(r["containers"]) == containers and int(r["unrecognized_running"]) == 0,
+              "web22 compared a different inventory")
+    check([sum(int(r[k]) for r in counts) for k in ("system", "deployments", "unrecognized", "linked")]
+          == [329, 6, 1, 5], "web22 grouping counts")
+    print("OK · web22 four original observations, six deployments, five previously linked records")
 
 
 def main():
