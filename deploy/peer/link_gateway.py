@@ -84,15 +84,23 @@ if ORBIT:
     WEB = RELEASES / "20261222-web16-mist"
     TIMER = "clusterpilot-protect-web16-mist"
     GRAPH = POLICY.parent / "cognition-20261222-v3"
-SPACES = Path(__file__).resolve().parent == RELEASES / "20261223-r17-spaces"
-SPACES2 = Path(__file__).resolve().parent == RELEASES / "20261223-r18-spaces2"
-if SPACES or SPACES2:
+SPACE_BUILDS = {
+    "20261223-r17-spaces": "20261223-web17-spaces",
+    "20261223-r18-spaces2": "20261223-web18-spaces2",
+    "20261223-r19-spaces3": "20261223-web19-spaces3",
+}
+HERE = Path(__file__).resolve().parent
+SPACES = HERE.parent == RELEASES and HERE.name in SPACE_BUILDS
+SPACES2 = HERE == RELEASES / "20261223-r18-spaces2"
+REPORT_WAIT = HERE == RELEASES / "20261223-r19-spaces3"
+if SPACES:
     UPGRADE = GLOBE = COGNITION = True
     PREVIOUS = RELEASES / "20261222-web16-mist"
-    STAGE = RELEASES / ("20261223-r18-spaces2" if SPACES2 else "20261223-r17-spaces")
-    WEB = RELEASES / ("20261223-web18-spaces2" if SPACES2 else "20261223-web17-spaces")
-    TIMER = "clusterpilot-protect-web18-spaces2" if SPACES2 else "clusterpilot-protect-web17-spaces"
+    STAGE = HERE
+    WEB = RELEASES / SPACE_BUILDS[HERE.name]
+    TIMER = "clusterpilot-protect-" + WEB.name.split("-", 1)[1]
     GRAPH = POLICY.parent / "cognition-20261223-v4"
+PAGE_TIMER = TIMER + "-page"
 CATALOG = Path("/etc/clusterpilot/exit/catalog.json")
 PROJECTION = Path("/etc/systemd/system/clusterpilot-publication.service")
 PUBLISHERS = POLICY.with_name("publishers.json")
@@ -268,7 +276,7 @@ def prepare():
             prior_tool = "20261222-r13-cognition1"
         if ORBIT:
             prior_tool = "20261222-r15-apricot"
-        if SPACES or SPACES2:
+        if SPACES:
             prior_tool = "20261222-r16-mist"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
@@ -278,15 +286,20 @@ def prepare():
         expected = {"index.html", "style.css", "static", "static/app.js", "static/scene.js"}
         if COGNITION:
             expected.update({"cognition.html", "static/cognition.css", "static/cognition.js"})
-            if ORBIT or SPACES2:
-                # web17 timed out and rolled back to web16. Only the graph
-                # script may differ from that prepared candidate. Reuse v4.
+            if ORBIT or SPACES2 or REPORT_WAIT:
+                # Both spaces retries start from web16. Reuse the staged v4.
+                # For the longer report window, the entire site must match web18.
                 baseline = RELEASES / "20261223-web17-spaces" if SPACES2 else PREVIOUS
+                if REPORT_WAIT:
+                    baseline = RELEASES / "20261223-web18-spaces2"
                 run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=baseline)
                 run("cmp", STAGE / "project.json", GRAPH / "project.json")
                 for name in ("clusterpilot-web", "clusterpilot-cognition"):
                     run("cmp", STAGE / name, baseline / name)
-                for rel in expected - {"static", "static/cognition.js"}:
+                unchanged = expected - {"static"}
+                if not REPORT_WAIT:
+                    unchanged.remove("static/cognition.js")
+                for rel in unchanged:
                     run("cmp", assets / rel, baseline / "public" / rel)
             else:
                 check(not os.path.lexists(GRAPH), "project projection exists")
@@ -324,7 +337,7 @@ def prepare():
     if COGNITION:
         shutil.copy(STAGE / "clusterpilot-cognition", WEB)
         files.append("clusterpilot-cognition")
-    if COGNITION and not (ORBIT or SPACES2):
+    if COGNITION and not (ORBIT or SPACES2 or REPORT_WAIT):
         identity = POLICY.stat()
         check(identity.st_uid != 0 and identity.st_uid == identity.st_gid, "unexpected web identity")
         GRAPH.mkdir(mode=0o700)
@@ -355,10 +368,42 @@ def prepare():
             os.fsync(out.fileno())
 
 
+def protect():
+    # Both deadlines start before the switch. No clock restarts on acceptance.
+    # Only this release may wait past the normal page acceptance deadline.
+    guards = [(TIMER, "35m"), (PAGE_TIMER, "12m")] if REPORT_WAIT else [(TIMER, "12m")]
+    for unit, delay in guards:
+        run("systemd-run", "--quiet", "--collect", "--on-active=" + delay, "--timer-property=AccuracySec=1s",
+            "--unit=" + unit, "/usr/bin/python3", "-B", str(STAGE / "link_gateway.py"), "rollback")
+        run("systemctl", "is-active", unit + ".timer")
+
+
+def await_reports():
+    check(REPORT_WAIT, "this release has no separate report window")
+    # Operator has checked the owner page and permissions. Keep the
+    # independent total deadline armed while waiting for signed reports.
+    main("verify")
+    run("systemctl", "is-active", TIMER + ".timer")
+    run("systemctl", "is-active", PAGE_TIMER + ".timer")
+    run("systemctl", "stop", PAGE_TIMER + ".timer")
+    run("systemctl", "is-active", TIMER + ".timer")
+
+
+def unprotect():
+    if REPORT_WAIT:
+        state = subprocess.check_output(["systemctl", "show", "-p", "ActiveState", "--value",
+                                         PAGE_TIMER + ".timer"], text=True).strip()
+        check(state == "inactive", "check owner page and permissions before waiting for reports")
+    run("systemctl", "is-active", TIMER + ".timer")
+    run("systemctl", "stop", TIMER + ".timer")
+
+
 def main(action):
     check(os.geteuid() == 0 and Path(__file__).resolve().parent == STAGE
           and STAGE.stat().st_uid == 0 and not STAGE.stat().st_mode & 0o022, "wrong stage")
     check(CURRENT.is_symlink(), "check deployment")
+    if action == "await-reports":
+        return await_reports()
     if action == "rollback":
         check(CURRENT.resolve() in (PREVIOUS, WEB), "unrelated release")
         if REVIEW:
@@ -391,9 +436,7 @@ def main(action):
               and not (GRAPH.stat().st_mode | path.stat().st_mode) & 0o077, "unexpected projection")
         run("cmp", STAGE / "project.json", path)
     if action == "activate":
-        run("systemd-run", "--quiet", "--collect", "--on-active=12m", "--timer-property=AccuracySec=1s",
-            "--unit=" + TIMER, "/usr/bin/python3", "-B", str(STAGE / "link_gateway.py"), "rollback")
-        run("systemctl", "is-active", TIMER + ".timer")
+        protect()
         try:
             if DELIVERY:
                 install_status()
@@ -417,13 +460,12 @@ def main(action):
             ["systemctl", "show", "-p", "MainPID", "--value", SERVICE], text=True
         ).strip() + "/exe").resolve() == WEB / "clusterpilot-web", "unexpected running version")
     if action == "confirm":
-        run("systemctl", "is-active", TIMER + ".timer")
-        run("systemctl", "stop", TIMER + ".timer")
+        unprotect()
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=("prepare", "activate", "confirm", "rollback", "verify"))
+    p.add_argument("action", choices=("prepare", "activate", "await-reports", "confirm", "rollback", "verify"))
     args = p.parse_args()
     try:
         main(args.action)
