@@ -47,9 +47,18 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 ## 真实项目认知网络发布
 
-所有者登录[认知网络](https://cluster.aglearn.ai/?view=cognition)后，由 A 上的 Go 网关核验会话和同源请求。`POST /api/cognition` 经标准输入输出调用固定的 Rust 子进程。第一次查询导入[本次快照](../experiments/self-project/devices/project.json)，在内存 SQLite 上撤销导入写权后查询。进程重启会重新导入，旧引用需在页面重新同步。该入口没有设备执行、图写入、治理 Pi 或管理员题库权限。设备管理仍走原服务。
+所有者登录用户展示与交互页，进入[现实空间](https://cluster.aglearn.ai/)或[数字空间](https://cluster.aglearn.ai/?view=cognition)，由 A 上的 Go 网关核验会话和同源请求。`POST /api/cognition` 经标准输入输出调用固定的 Rust 子进程。第一次查询导入[发布快照](../experiments/self-project/spaces/project.json)，在内存 SQLite 上撤销导入写权后查询。进程重启会重新导入，旧引用需在页面重新同步。这个接口没有设备执行、图写入、治理 Pi 或管理员题库权限。
 
-**现行版本。** [发布证据](../delivery/results.md#真实项目认知网络上线)对应 `b7a1336`。在 A 核对 `readlink /opt/clusterpilot-web` 指向 `/opt/clusterpilot-releases/20261222-web16-mist`，再在 `/opt/clusterpilot-releases/20261222-r16-mist` 运行下列命令。
+**设备和对话。** 同一页面经 `/api/inventory` 读取 A 的目录，按设备编号关联。所有者点击「读取容量」或「让管理员巡查」后，页面重新核对目录，再用 `/api/resources` 逐台请求。A 以 management 身份发起，目标设备核验权限并返回结果。气泡打开时读取 `/api/chat`，发送时由 `/api/chat/send` 交给 A 的管理 Pi。正式站的发布复核只取网页、目录、状态和项目登记，无需点击巡查或发消息。其他管理功能从[设备管理](https://cluster.aglearn.ai/?view=devices)进入。
+
+**核对版本。** 先在 A 执行 `readlink /opt/clusterpilot-web`，按下表选择对应的工具目录，再运行下列命令。目录都位于 `/opt/clusterpilot-releases/`。首次激活和最终确认分别查看[发布证据](../delivery/results.md#真实项目认知网络上线)。
+
+| 站点目录 | 工具目录 | 源提交 | 数据目录名 |
+| --- | --- | --- | --- |
+| `20261223-web19-spaces3` | `20261223-r19-spaces3` | 网页与程序 `1da4fec`，发布工具 `fb0fd33` | `cognition-20261223-v4` |
+| `20261223-web18-spaces2` | `20261223-r18-spaces2` | `1da4fec` | `cognition-20261223-v4` |
+| `20261223-web17-spaces` | `20261223-r17-spaces` | `6ed62e5` | `cognition-20261223-v4` |
+| `20261222-web16-mist` | `20261222-r16-mist` | `b7a1336` | `cognition-20261222-v3` |
 
 ```sh
 sha256sum --strict --quiet -c SHA256SUMS
@@ -59,9 +68,22 @@ python3 -IB current_receipts.py verify
 
 **本机复核。** 在管理 Mac 的同版源码执行 `npm run build:web --prefix ui -- --cognition`。在仓库根目录运行 `python3 -B deploy/web/check_owner.py --handoff --frontend --cognition`。检查脚本会替换未使用的临时交接并退出本次会话，不要和其他交接同时运行。仅需隔离测试时，先运行 `cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cognition`，然后在 `deploy/web` 运行 `CP_WEB_BROWSER=1 CP_COGNITION_BROWSER=1 go test -count=1 -run '^TestBrowserLogin$' -v .`。
 
-**复现全景样式更新。** 基线为 web15-apricot。开发 Agent 使用 Go、Node、Rust 1.100.1 和 [Zig musl 配置](node-install.md#维护者怎样构建下一版)，在 Mac 从对应提交运行 `bash deploy/peer/build_cognition.sh /绝对路径/全新目录`。用受信管理通道交付到 A 全新的 r16 目录，由 root 持有，权限 0700，逐项比对[清单](../experiments/self-project/orbit/SHA256SUMS)。核实旧网关、回执及四端报告。运行 `python3 -IB link_gateway.py prepare`。该批只替换认知网页脚本，核对其余网页、可执行程序及原快照完全一致，沿用 v3 数据目录。运行 `python3 -IB link_gateway.py activate` 挂上 12 分钟自动回退并切换网关。核对登录、全景、四端报告、回执和进程，运行 `python3 -IB link_gateway.py confirm`，确认 `clusterpilot-protect-web16-mist.timer` 已停止。新批次用新目录，不覆盖现行数据。
+**从 web16 发布双空间。** web17 与 web18 均曾因设备上报未收齐自动回退到 web16。web19 的站点文件与 web18 完全一致。快照中的发布批次字段保留首次整理资料时的 web17。实际运行版本以 A 的站点链接、进程和清单为准。后续新批次使用新目录，并同步更新[网关切换](../../deploy/peer/link_gateway.py)、[回执核验](../../deploy/peer/current_receipts.py)和[回执发布选择](../../scripts/sync_peer_receipts.py)。
 
-**回退。** 在 r16 目录运行 `python3 -IB link_gateway.py rollback`，核对链接恢复到 `20261222-web15-apricot`，进入 `/opt/clusterpilot-releases/20261222-r15-apricot` 运行上述两项 verify。用 `78eefa6` 的网页和检查脚本核对旧版。保留两版共用的 `/var/lib/clusterpilot-web/cognition-20261222-v3/project.json`。下一版发布需要更新站点、工具和[回执发布选择](../../scripts/sync_peer_receipts.py)。
+1. 在管理 Mac 先运行 `node --test tests/check_world.mjs` 和上述隔离测试。用 Go、Node、Rust 1.100.1 和 [Zig musl 配置](node-install.md#维护者怎样构建下一版)执行 `bash deploy/peer/build_cognition.sh /绝对路径/全新目录`。核对[首轮清单](../experiments/self-project/spaces/SHA256SUMS)或[第二轮清单](../experiments/self-project/spaces/SHA256SUMS.web18)，经受信管理通道交付到 A 全新的对应工具目录，root 持有，权限 0700。
+2. 在 r16 核对旧网关、回执和四端上报。确认没有正在执行的 Pi 对话。进入待发布的工具目录，比对两端清单，执行 `sha256sum --strict --quiet -c SHA256SUMS`，再执行 `python3 -IB link_gateway.py prepare`。此时仍运行 web16。r17 首次准备时新建 `/var/lib/clusterpilot-web/cognition-20261223-v4/project.json`，保留 v3。r18 准备时核对 web17 的程序、已装快照和其余网页一致，仅认知脚本可变。若同一批已完成准备且因超时回退，先查旧版恢复和计时器状态，重新核对后可从激活继续。
+3. 仅 web19 使用已核实的 web18 交付包副本和 `fb0fd33` 的两份工具 `link_gateway.py`、`current_receipts.py`。按[新清单](../experiments/self-project/spaces/SHA256SUMS.web19)逐项比对。r19 准备时核对 web18 的全部站点和 v4 快照，再比对两个站点目录的 `SHA256SUMS`。本次准备完成后不用再准备。
+4. 执行 `python3 -IB link_gateway.py activate`。web17 与 web18 各自只有一个 12 分钟计时器。web19 同时启动两项保护，`clusterpilot-protect-web19-spaces3-page.timer` 限制网页验收 12 分钟，`clusterpilot-protect-web19-spaces3.timer` 限制本次发布总时长 35 分钟。核对计时器、运行版本和两项页面服务。重启会清空内存里的四端观察，临时登录可能失效。
+5. 立刻核对所有者登录、网页、目录、图查询、退出后拒绝和回执，打开地球，从香港 B 切到数字空间再返回。若网页或权限核验失败，立即运行本批次的 `python3 -IB link_gateway.py rollback` 并核查旧版。仅 web19 在网页验收通过后执行 `python3 -IB link_gateway.py await-reports`，核对网页保护停止、总保护仍在原定时间到期。
+6. 在设备管理核对原策略、四端报告和读取送达。报告缺失时等设备重新上报，比较切换前的基线，保留原授权和连接顺序。收齐并核对通过就执行 `python3 -IB link_gateway.py confirm`，复核所有本批计时器已停止、当前链接、网关与回执。超时由保护程序自动回退。
+
+**区分网页访问和设备上报。** 先在管理 Mac 新开连接访问正式域名，再检查 A 收到的四端报告。Mac 的[上报进程](../../deploy/web/cmd/clusterpilot-links/physical.go)单独连接 A，可能复用已有连接。[网关](../../deploy/web/network.go)每次启动都重新收集报告。没有收到时显示 `unknown`，超过[75 秒](../../deploy/web/mesh/wire.go)显示 `stale`。收到当前策略且某个联系点不通时显示 `degraded`。需要分别记录 Mac 能否打开页面、A 是否收到本轮报告、Mac 能否联系 B 和 D。不要为消除旧版已有的降级提示改动组网。
+
+**双空间回退。** 从与当前站点匹配的 r19、r18 或 r17 运行 `python3 -IB link_gateway.py rollback`，或在保护期到期后核实自动回退。三者均应恢复 web16。按表在 r16 目录执行核验，再按 `b7a1336` 核对浏览器和项目。保留两版数据目录。总计时器仍在运行时不要重新激活同一批次。若 Mac 到域名的 TLS 连接重置，分别核对 A 上同域名 HTTPS、Mac 的 `python3 -B deploy/peer/physical_mac.py verify` 和四端状态。A 上的成功只能说明该侧可用。
+
+**历史批次 web15 到 web16。** 从 web15-apricot 复建时，按上述流程使用 `b7a1336`、r16 的[清单](../experiments/self-project/orbit/SHA256SUMS)和 `clusterpilot-protect-web16-mist.timer`。该批只替换认知网页脚本及发布核验工具，其余网页、可执行程序及原快照一致，沿用 v3 数据目录。
+
+**web16 回退。** 在 r16 目录运行 `python3 -IB link_gateway.py rollback`，核对链接恢复到 `20261222-web15-apricot`，进入 `/opt/clusterpilot-releases/20261222-r15-apricot` 运行上述两项 verify。用 `78eefa6` 的网页和检查脚本核对旧版。保留两版共用的 `/var/lib/clusterpilot-web/cognition-20261222-v3/project.json`。
 
 ## 地球首页的静态更新
 

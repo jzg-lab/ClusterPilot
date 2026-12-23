@@ -136,3 +136,9 @@ if __name__ == "__main__":
         "link_gateway.py", "current_receipts.py", "public/static/cognition.js"
     }, "unexpected web18 changes")
     print("OK · web18 changed only graph navigation and release tools, same snapshot and executables")
+    retry = verify_release("spaces", "a8b2cd3262cee48ae89f5020bfff418f4eae8296f1ec9e6575c6e71c99801df1",
+                           (17, 24, 6, 9), "SHA256SUMS.web19")
+    check(retry.keys() == final.keys() and {k for k in retry if retry[k] != final[k]} == {
+        "link_gateway.py", "current_receipts.py"
+    }, "unexpected web19 changes")
+    print("OK · web19 matches web18 except the two release tools")
