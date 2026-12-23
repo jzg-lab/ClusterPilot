@@ -4,6 +4,25 @@
 
 [直接看项目图](first/graph.jpg) · [本机版本与请求](first/board.jpg) · [后台复核](first/review.jpg) · [重新打开项目](../../delivery/cognition-handoff.md#查看真实工作树)
 
+## 从设备发现服务
+
+**2026 年 12 月 23 日，开发 Mac，源码 `072ea295`。** 用户看到东京 C 只有一个程序，想让设备自检，遇到不清楚的用途再问人。开发 Agent 先对照 [web19 的快照](spaces/project.json)，再用合成服务和独立临时工作区分别检查显示、登记和换助手。下列新增名称、服务和回答都来自样本，没有联系任何目标机、调用模型或改动正式站。接入建议见[调用与授权](../../architecture/access.md#设备自检与服务归属)。
+
+| 核对内容 | [三次一致的结果](discovery/observed.json)与边界 |
+| --- | --- |
+| 现在为何只显示一个 | [网页读取程序](../../../node-rs/src/bin/clusterpilot-cognition.rs)和[目录逻辑](../../../ui/cognition/world/catalog.js)按直接部署和层级展示。A、B、C、D、Mac 分别为 2、2、1、1、2 个已登记程序。C 只有东京节点服务。此数不含其他未登记的业务 |
+| 只问一次能否记住 | [合成回放](discovery/replay.mjs)中，5 个实例对应 4 个服务。web 的两个实例只算一个服务。脚本把同一部署的 web 和 worker 放在一个问题里，模拟回答「客户相册」。重排并更换实例编号后复用原回答。同机另一套部署的新 web、其他机器、后加角色及独立 Redis 没有自动归入。这里只试了一种提问策略，测试已给定稳定部署身份，未测模型推断 |
+| 登记和业务解释能否分开 | [本机试点](discovery/check.py)用 `cognition_world ingest` 导入合成服务与 `hosted_on`。重复、只含部分对象的增量均为零修改。相同序号不同内容、跨来源撞号、过期、迟报和由设备直接写业务关系均被拒绝。增量漏报后仍可查旧登记，不证明服务仍在运行 |
+| 换助手能否找到归属 | 独立 `learn` 会话写入一个新项目和两条「使用」关系。再次登记并加入同机同名 web 后，新的 `recall` 会话从设备反查服务，再反查项目。只有原 web 和 worker 连到客户相册。后任零写入，两个会话都没有调用真实资源。三项改动两份日志配对成功，独立复核均为 `missing_evidence`。模拟回答由脚本转述，尚无独立的用户确认记录 |
+| 设备多了会不会漏 | [查询对照](discovery/reader.mjs)在快照副本中分别给 C 增加 0、30、200、300、1,000 个服务。后两组首页从首个项目查四跳，输出预算 256，均提示截断，只见 233 个。改从该设备沿 `hosted_on` 反查，使用 `resume` 续查，分别用 3 页和 8 页取齐 301、1,001 个。233 取决于本图的其他关系。另加一个完全独立的项目与主机，首页未截断也看不到，两者可分别从项目层和设备层找到。默认首页投影不适合当作全量目录 |
+
+**复验。** 先核对 `node`、`python3`、Git 和 Rust 可用。使用仓库默认构建目录，执行下列命令。脚本复用[隔离测试客户端](../pilot/fixtures.py)，每次新建临时副本、本机授权和 SQLite 工作区，结束后清理。对照结果不覆盖存档。前半段使用网页只读内核与快照副本，后半段在独立工作区通过真实 MCP 工具写入与读回。两部分没有共享数据库，线上仍未接通。
+
+```sh
+cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cognition --example cognition_world
+python3 -B docs/experiments/self-project/discovery/check.py | diff -u docs/experiments/self-project/discovery/observed.json -
+```
+
 ## 线上批次
 
 **web17 和 web18 现实空间与数字空间。** 所有者希望从一台服务器一直看到它支撑的项目，在同一处问管理员。开发 Agent 用本机 `main` 的 `6ed62e5` 构建[首轮交付包](spaces/SHA256SUMS)和[项目快照](spaces/project.json)。以 web16 为对照，仍为 17 个对象、24 条关系、6 个登记层，新增五台设备的编号和职责、四处示意位置。管理机 A 的区域码 `cn-bj2` 按 [UCloud 地域表](https://docs.ucloud.cn/api/summary/regionlist)定位到北京。香港 B、东京 C 标城市，土耳其 D 标国家。没有从公网地址推断 Mac 位置。
