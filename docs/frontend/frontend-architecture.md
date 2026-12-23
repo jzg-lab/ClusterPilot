@@ -12,9 +12,16 @@
 
 ## 域名首页和设备管理
 
-用户登录后访问根路径，[域名入口](../../ui/web-entry.js)选择地球预览。[三维入口](../../ui/web-scene.js)按需载入页面模板、样式和场景，模拟记录仅在浏览器内使用。设备管理、Pi 对话和模型配置分别使用 `?view=devices`、`?view=chat`、`?view=model`，由原管理应用处理。这两个入口互斥，浏览器切换时重新加载页面。
+用户选中香港 B，想看上面运行的程序和关联项目。[A 的网页网关](../../deploy/web/gateway.go)把登录后的 `/` 与 `/?view=cognition` 交给同一份 `cognition.html`。前者显示地球，后者进入数字空间。[切换逻辑](../../ui/cognition/world/index.js)用对象 ID 保留选择，在页内切换视角。两边各用自己的坐标、相机和布局。设备详情可带节点编号打开 `?view=devices&node=B`，从设备管理返回时使用 `?device=B`。参数只负责定位。
 
-[域名构建](../../ui/build.mjs)沿用 web11 已登录用户可读的四个路径。普通管理页只在进入 3D 时载入含地球资源的 `/static/scene.js`。地球加载过程中保留「设备管理」链接。回环服务和离线原型沿用各自入口。发布步骤见[运行说明](../operations/runbook.md#地球首页的静态更新)。
+| 用户操作 | 代码和数据来源 | 核对边界 |
+| --- | --- | --- |
+| 选服务器或项目 | [目录适配](../../ui/cognition/world/catalog.js)把 `/api/cognition` 的项目投影与 `/api/inventory` 的 A 目录关联，[详情](../../ui/cognition/world/panels.js)保留中间程序 | 仅凭唯一设备编号匹配，按直接登记的部署关系列程序。缺少目录时仍可看项目，不能采样。只有目录的设备可单独显示 |
+| 从地球切到数字空间 | [地球](../../ui/cognition/world/globe.js)共享原来的地形渲染，[图工作区](../../ui/cognition/app.js)沿用实体分层、全景和查询视图 | [导航读取](../../ui/cognition/view.js)遇到短暂网络中断时，同一工作区、项目投影或详情与维护者查询在原 10 秒时限内再试一次。收到 HTTP 错误、权限拒绝或版本变化时停止。切换失败时同步内核 |
+| 读取容量或巡查 | [巡查动画](../../ui/cognition/world/walk.js)显示核对顺序，A 经 `/api/resources` 向目标发起读取 | 事前重新取得目录。核对来源、身份、目标、动作、请求编号、采样与记录时间。两分钟后不再展示旧容量。失败不自动补发 |
+| 点维修员 | [气泡](../../ui/cognition/world/chat.js)取管理 Pi 最近四轮，用户可移除对象引用或进入完整对话 | 仅在提交时调用 `/api/chat/send`。未确认时提示先查完整对话。相同内容手动重试沿用请求编号 |
+
+[域名构建](../../ui/build.mjs)传入 `--cognition` 才生成上述入口。[原管理应用](../../ui/web-entry.js)保留 `?view=devices`、`?view=chat`、`?view=model` 和独立的 `?view=preview` 模拟地球。普通管理页只在进入 3D 时载入 `/static/scene.js`。回环服务和离线原型沿用各自入口。复查[正式发布流程](../operations/runbook.md#真实项目认知网络发布)与[隔离浏览器测试](../../tests/check_web.cjs)。
 
 ## 五种视角的实现
 

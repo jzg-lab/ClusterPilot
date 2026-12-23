@@ -51,7 +51,7 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 **设备和对话。** 同一页面经 `/api/inventory` 读取 A 的目录，按设备编号关联。所有者点击「读取容量」或「让管理员巡查」后，页面重新核对目录，再用 `/api/resources` 逐台请求。A 以 management 身份发起，目标设备核验权限并返回结果。气泡打开时读取 `/api/chat`，发送时由 `/api/chat/send` 交给 A 的管理 Pi。正式站的发布复核只取网页、目录、状态和项目登记，无需点击巡查或发消息。其他管理功能从[设备管理](https://cluster.aglearn.ai/?view=devices)进入。
 
-**核对版本。** 先在 A 执行 `readlink /opt/clusterpilot-web`，按下表选择对应的工具目录，再运行下列命令。目录都位于 `/opt/clusterpilot-releases/`。首次激活和最终确认分别查看[发布证据](../delivery/results.md#真实项目认知网络上线)。
+**核对版本。** 先在 A 执行 `readlink /opt/clusterpilot-web`，按下表选择对应的工具目录，再运行下列命令。目录都位于 `/opt/clusterpilot-releases/`。本次[已确认 web19](../delivery/results.md#从地球进入同一个项目)，对应 r19。日常复查只做核验，无需重复准备、激活或确认。
 
 | 站点目录 | 工具目录 | 源提交 | 数据目录名 |
 | --- | --- | --- | --- |
@@ -518,7 +518,7 @@ sudo node-rs/target/release/clusterpilot-prepare \
 
 ### 当前复核
 
-本节的基线为 `20261214-r11` 和 `20261214-web11`。发布地球首页后，使用[静态更新](#地球首页的静态更新)中对应的包目录和站点目录。在 A 依次执行 `sha256sum --strict -c SHA256SUMS`、`python3 -B link_gateway.py verify`、`python3 -IB current_receipts.py verify`。检查 `clusterpilot-publication.service` 和 `clusterpilot-read-status.service` 均已启用并运行。前者只读现有公开名单与单独传入的验证公钥，网络隔离，无法进入签名目录。仅将签名、字段和有效期合格的名单投影至 `/run/clusterpilot-publication/approved.signed`，网关组只读。网关无法配发原网管理凭据。以网关私有目录中的 `publishers.json` 核对修订、退役保留位和最近 64 次决定。损坏时保留原件，从已核实的最新记录恢复。禁止用空文件覆盖。重启后等待设备重新回报。
+名册功能的历史基线为 `20261214-r11` 和 `20261214-web11`。先按[现行站点和工具目录](#真实项目认知网络发布)选取配套版本。在 A 依次执行 `sha256sum --strict -c SHA256SUMS`、`python3 -B link_gateway.py verify`、`python3 -IB current_receipts.py verify`。检查 `clusterpilot-publication.service` 和 `clusterpilot-read-status.service` 均已启用并运行。前者只读现有公开名单与单独传入的验证公钥，网络隔离，无法进入签名目录。仅将签名、字段和有效期合格的名单投影至 `/run/clusterpilot-publication/approved.signed`，网关组只读。网关无法配发原网管理凭据。以网关私有目录中的 `publishers.json` 核对修订、退役保留位和最近 64 次决定。损坏时保留原件，从已核实的最新记录恢复。禁止用空文件覆盖。重启后等待设备重新回报。
 
 在这台 Mac 的项目目录依次执行以下只读检查。`--publisher` 除验证名册，还要求已部署的 Mac 当前确认运行。不要并发使用登录交接。
 
@@ -547,7 +547,7 @@ python3 -B deploy/web/check_owner.py --handoff --continuity
 
 用户在用户展示与交互页选择一台机器预览退出影响时，A 的域名网关核验本地登记和可信通道交付的签名报告。仅所有者可读[接口](../network/contact-order.md#用户想带走一台设备)。没有给浏览器、管理 Pi、执行服务或 D 提供上传报告、直接排空或永久退网的权限。报告不得包含密码、地址、主机名原值或文件内容。
 
-**现行 web11 网关。** 先按[当前复核](#当前复核)验证部署。地球首页回退见[静态更新中的人工回退](#地球首页的静态更新)。`--review` 对 B、C、Mac、D 逐台拿到并立即复核同一份预演，要求原期限保持、无退网权限，并检查 Mac 的项目依赖。网关重启会清空观察，须等待四端重新确认。r9 保留读取摘要，r10 保留名单投影与配发器。r11 只切换网关和目录，不重新安装其他服务。
+**web11 引入的退网预演。** 先按[当前复核](#当前复核)验证部署。双空间版本的回退见[认知网络发布](#真实项目认知网络发布)。`--review` 对 B、C、Mac、D 逐台拿到并立即复核同一份预演，要求原期限保持、无退网权限，并检查 Mac 的项目依赖。网关重启会清空观察，须等待四端重新确认。r9 保留读取摘要，r10 保留名单投影与配发器。r11 只切换网关和目录，不重新安装其他服务。
 
 **历史切换。** 以下三项仅用于 web10 与原 web11 之间的切换。
 
@@ -573,7 +573,7 @@ python3 -B deploy/web/check_owner.py --handoff --continuity
 
 ### 只读授权送达摘要
 
-**web9 引入的送达投影继续运行。** 当前网关见 [web16](#真实项目认知网络发布)。r9 的采集器读取 r7 控制器的实际回执。所有者从[网络状态或退网预演](../network/contact-order.md#读取权限是否已经送达)取得结果。检查静态资源、所有者入口和新请求时，按顺序执行，避免并发消费同一个临时登录交接。
+**web9 引入的送达投影继续运行。** 当前网关见[站点和工具目录](#真实项目认知网络发布)。r9 的采集器读取 r7 控制器的实际回执。所有者从[网络状态或退网预演](../network/contact-order.md#读取权限是否已经送达)取得结果。检查静态资源、所有者入口和新请求时，按顺序执行，避免并发消费同一个临时登录交接。
 
 ```sh
 python3 -Bu deploy/web/check_links.py --delivery --wait 65
@@ -591,7 +591,7 @@ python3 -Bu deploy/web/check_owner.py --handoff --continuity
 
 运维端备有三台机器的受信 SSH 别名时，可以从仓库执行 `python3 -B scripts/sync_peer_receipts.py --manager "$A_ALIAS" --source "$B_ALIAS" --target "$C_ALIAS"`。默认同步两边并在 A 发布所有者摘要，`--ledger-only` 只合并，`--side B` 或 `--side C` 只导入一边。它使用[脱敏同步工具](../../scripts/sync_peer_receipts.py)核对导出程序、角色及主体。任一侧暂时不可达时另一侧仍可同步，返回 2 并列出未送达的设备。恢复后重复执行不会重派原请求。
 
-**适用组合。** A 的 r7 控制器、r4 所有者历史导出程序、web16 和 r16。按[现行发布](#真实项目认知网络发布)选择与现行页面匹配的目录，使用[现行核验工具](../../deploy/peer/current_receipts.py)。r9 内旧工具仅配 web9，r7 内旧工具仅配 web8。
+**适用组合。** A 沿用 r7 控制器和 r4 所有者历史导出程序。按[现行发布](#真实项目认知网络发布)选择与站点匹配的工具目录，本次为 web19 和 r19。进入该目录，使用[现行核验工具](../../deploy/peer/current_receipts.py)。r9 内旧工具仅配 web9，r7 内旧工具仅配 web8。
 
 ```sh
 sha256sum --strict -c SHA256SUMS

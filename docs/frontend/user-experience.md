@@ -8,9 +8,13 @@
 | 设计下一版画面 | [同一个世界的五种视角](#同一个世界的五种视角) → [美术与视觉](visual-design.md) → [设备库](device-library.md) | 用同一批模拟资产评审[五种视角](implementation.md#五种视角的本地原型)和[地理层级](implementation.md#三个关键画面) |
 | 实现交互 | [资源联动与返回](spatial-interaction.md#切换观察方式) → [联动复查](implementation.md#切换与资源联动复查) | 从设备、搜索和待确认事项进入同一个项目，能带着原选择返回 |
 | 接入数据 | [对象关系](data-model.md) → [组件与接口](frontend-architecture.md) | 核对来源、执行设备、权限和结果，改变查看范围后只显示获准内容 |
-| 维护已发布页面 | [现行页面](current-page.md#现行页面) → [本地构建与演示](current-page.md#本地构建与演示) | 依照[页面回归](../delivery/archive-trials.md#用户展示与交互页本地回归)和[当前发布记录](../delivery/results.md#七天只读授权与项目历史上线)核对 |
+| 维护已发布页面 | [现行页面](current-page.md#现行页面) → [本地构建与演示](current-page.md#本地构建与演示) | 依照[页面回归](../delivery/archive-trials.md#用户展示与交互页本地回归)和[当前发布记录](../delivery/results.md#从地球进入同一个项目)核对 |
 
-**交付边界。** [五种视角的本地原型](implementation.md#五种视角的本地原型)使用虚构客户和模拟记录。「问 Pi」只保留草稿。线上登录后默认打开地球预览，左上角「设备管理」进入真实目录，见[现行页面](current-page.md#快速上手)。正式能力以 [MVP 方案](../delivery/mvp.md)为准。
+**已发布的交互。** [现实空间](https://cluster.aglearn.ai/)回答「我有哪些设备，在哪儿」，[数字空间](https://cluster.aglearn.ai/?view=cognition)回答「这台设备上有哪些程序，连着什么项目」。选中对象后切换空间，共用目录和对象编号。地球上的距离是地理示意，认知球的位置由图布局决定。没有位置的设备仍可从目录进入。设备管理保留操作、历史和设置。具体入口、权限和数据来源见[使用说明](current-page.md#快速上手)与[验收记录](../delivery/results.md#真实项目认知网络上线)。
+
+**动效跟随操作。** [资源目录](../../ui/cognition/world/panels.js)借鉴 [React Bits 的逐项展开](https://reactbits.dev/components/animated-list)、[Animate UI 的可折叠分组](https://animate-ui.com/docs/primitives/base-ui/collapsible)和 [Aceternity UI 的悬停摘要](https://ui.aceternity.com/components/tooltip-card)。[维修员旁的对话](../../ui/cognition/world/chat.js)借鉴 [Motion Primitives 的原位展开](https://motion-primitives.com/docs/morphing-popover)和 [Cult UI 的人物气泡](https://www.cult-ui.com/docs/components/speech-bubble)。[巡查路线](../../ui/cognition/world/walk.js)借鉴 [World Map 的细弧线](https://ui.aceternity.com/components/world-map)与 [Multi Step Loader 的分步反馈](https://ui.aceternity.com/components/multi-step-loader)。动效使用本地 SVG、CSS 和 JavaScript。只有收到回执才能展示采样结果，跳过动画不改变读取流程。
+
+**后续设计范围。** 下文的[五种视角原型](implementation.md#五种视角的本地原型)使用虚构客户和模拟记录，原型里的「问 Pi」只保留草稿。正式页的气泡接 A 上的管理 Pi。项目图当前只读，前台改图、用户纠正和后台复核的完整联动仍待接入。正式能力以 [MVP 方案](../delivery/mvp.md)为准。
 
 **在五种视角中回答[三个核心问题](../product/vision.md#三个核心问题)。** 点开东京服务器，先认出它关联的项目。选中官网，看到自己能做预览、发布还需批准。准备带走 Mac 时，分别显示这次任务能否继续、其他工作是否仍依赖它。沿当前选择切换问题，保留视角和返回位置，无需给每一问新增一个页面。用[同一批回放样本](data-model.md#后端交给页面的三项产物)核对页面与 AI，实际授权范围分别校验。
 

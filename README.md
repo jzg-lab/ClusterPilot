@@ -13,7 +13,7 @@
 
 ### 先看真实项目
 
-**[线上查看 ClusterPilot 认知网络](https://cluster.aglearn.ai/?view=cognition)** · [设备分层截图](docs/experiments/self-project/devices/live-devices.jpg) · [淡橘色全景球](https://cluster.aglearn.ai/?view=cognition&mode=atlas&layout=sphere) · [全景截图](docs/experiments/self-project/orbit/live.jpg) · [本次发布证据](docs/delivery/results.md#真实项目认知网络上线)。登录后由 A 上的 Rust 认知内核查询 12 月 22 日的项目快照。从底层的 4 台服务器和 1 台电脑往上看程序、应用和项目。点「全部关系」查看代码、依赖和依据。图中没有预设概念。实际设备状态和远程读取仍从[设备管理](https://cluster.aglearn.ai/?view=devices)进入。
+**[登录查看现实空间](https://cluster.aglearn.ai/)** · [数字空间](https://cluster.aglearn.ai/?view=cognition) · [淡橘色全景球](https://cluster.aglearn.ai/?view=cognition&mode=atlas&layout=sphere) · [本次发布证据](docs/delivery/results.md#真实项目认知网络上线)。在地球上选香港 B，再点「查看设备上的程序」。两边都能看到这台机器、程序和关联项目。当前有 4 台服务器和 1 台电脑，Mac 没有登记地理位置，保留在资源目录中。A 上的 Rust 认知内核读取发布时核对的项目快照。容量按需读取，历史和权限从[设备管理](https://cluster.aglearn.ai/?view=devices)查看。
 
 在安装依赖的 Mac 上双击[查看本项目.command](ui/cognition/查看本项目.command)，点「在图中查看」或「读取本机版本」。它直接核对 ClusterPilot 主工作树的 Git 引用。未提交改动和线上版本需另查。[接手步骤](docs/delivery/cognition-handoff.md#查看真实工作树) · [首次项目图](docs/experiments/self-project/first/graph.jpg) · [核对线上部署、本机提交及失败记录时读这里](docs/experiments/self-project/README.md)。
 
@@ -215,7 +215,7 @@
 - 做节点导航和项目排序时看[空间交互](docs/frontend/spatial-interaction.md#导航层级)。接入目录和请求时看[数据模型](docs/frontend/data-model.md)与[组件分工](docs/frontend/frontend-architecture.md)。
 - 体验离线空间示例、改名、设备摆放和可见范围模拟时看[空间交互样例](docs/frontend/implementation.md#空间交互样例)。安排后续工作、复现异常和记录性能时看[实施计划](docs/frontend/implementation.md)。
 
-**前端入口。** 线上登录后默认打开模拟地球，左上角「设备管理」进入真实目录。五种视角和微缩工作室的截图来自并行开发的本地原型，本批次的五种视角已随[真实项目图](docs/delivery/results.md#真实项目认知网络上线)发布，地球上的项目仍是模拟数据。用户已认可[本地原型](docs/frontend/implementation.md#五种视角的本地原型)的地理、资源、组织、项目、Agent 五种视角及联动。新窗口从[关系图任务书](docs/frontend/resource-graph.md)开始，按[现行接口](docs/frontend/frontend-architecture.md#现行接口映射)区分模拟关系与真实证据。线上页面看[使用说明](docs/frontend/current-page.md#现行页面)，部署和回退见[运行说明](docs/operations/runbook.md)。
+**前端入口。** 从[用户展示与交互页的使用说明](docs/frontend/current-page.md#快速上手)核对现实空间和数字空间，按[现行接口](docs/frontend/frontend-architecture.md#域名首页和设备管理)区分项目登记、管理目录和目标回执。发布与回退按[运行说明](docs/operations/runbook.md#真实项目认知网络发布)执行。原先地理、资源、组织、项目和 Agent 的[五种视角](docs/frontend/implementation.md#五种视角的本地原型)仍可在[模拟预览](https://cluster.aglearn.ai/?view=preview)查看。下一步的关系修正交互见[前端任务书](docs/frontend/resource-graph.md)。
 
 ### 本地复验
 
