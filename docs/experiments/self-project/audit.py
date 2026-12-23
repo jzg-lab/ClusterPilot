@@ -1,5 +1,7 @@
 """Offline checks for the first real checkout. No live services or grants."""
 import collections
+import csv
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -55,6 +57,57 @@ def verify_release(folder, checksum, counts, manifest="SHA256SUMS"):
     print(f"OK · {folder}/{manifest}, {len(objects)} objects, {len(edges)} links, "
           f"{counts[2]} levels, {len(direct)}/{len(seen)} objects at depths 1/4")
     return files
+
+
+def verify_inventory(previous):
+    """Check release identities and the redacted owner observations off-line."""
+    folder = HERE.parent / "discovery"
+
+    def manifest(name, digest):
+        raw = (folder / ("SHA256SUMS." + name)).read_bytes()
+        check(hashlib.sha256(raw).hexdigest() == digest, name + " package manifest changed")
+        return {name: value for value, name in (line.split("  ") for line in raw.decode().splitlines())}
+
+    site = manifest("web21", "706135aa35e2c960806afd046841064af456949bf678162f74b39028e0bd526e")
+    agent = manifest("inventory21", "3c18c151d5b3cf34090c7a3fb4cc104809bdf3f53c43699f076faa0a37f83898")
+    check(set(site) == set(previous) | {"clusterpilot-services", "members.json", "inventory_release.py"}
+          and site["project.json"] == previous["project.json"]
+          and site["exit-catalog.json"] == previous["exit-catalog.json"]
+          and site["members.json"] == agent["members.json"], "web21 inputs differ")
+
+    with (folder / "web21.tsv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    check(len({r["request"] for r in rows}) == len(rows), "duplicate inventory receipt")
+    latest = {}
+    for row in rows:
+        phase, node = row["phase"], row["node"]
+        count = int(row["current"])
+        containers = sum(int(row[k]) for k in ("compose", "docker") if row[k] != "-")
+        check(count == int(row["systemd"]) + containers and
+              0 <= int(row["running_containers"]) <= min(containers, int(row["running"])) and
+              0 <= int(row["failed"]) <= count - int(row["running"]), "invalid source totals")
+        check((row["compose"] == "-") == (row["docker"] == "-") == (node == "A"),
+              "wrong container scope")
+        if phase == "seed":
+            check(node not in latest and row["next"] == row["accepted"] == "-" and
+                  row["request"] == row["anchor"], "unexpected seed")
+        else:
+            old = latest[node]
+            check(node in ("A", "B", "C") and old["observed"] < row["observed"] < row["next"]
+                  and row["outcome"] in ("changed", "unchanged"), "unexpected inventory observation")
+            anchor = row["request"] if row["outcome"] == "changed" else old["anchor"]
+            check(row["anchor"] == anchor, "wrong inventory anchor")
+            if phase == "schedule":
+                elapsed = datetime.fromisoformat(row["observed"]) - datetime.fromisoformat(old["next"])
+                check(0 <= elapsed.total_seconds() < 60, "unexpected scheduled observation time")
+        latest[node] = row
+    check([(r["phase"], r["node"]) for r in rows] ==
+          [("seed", n) for n in "ABCD"] + [("manual", n) for n in "ABC"], "unexpected web21 sequence")
+    check(sum(int(r["current"]) for r in rows if r["phase"] == "seed") == 395,
+          "unexpected initial inventory")
+    totals = [sum(int(r[key]) for r in latest.values()) for key in ("current", "running", "failed")]
+    check(totals == [400, 92, 4], "unexpected inventory totals")
+    print(f"OK · web21, {len(rows)} dated records, D snapshot only, latest totals {totals}")
 
 
 def main():
@@ -149,3 +202,4 @@ if __name__ == "__main__":
         "public/cognition.html", "public/static/cognition.css", "public/static/cognition.js"
     }, "unexpected web20 changes")
     print("OK · web20 retained gateway, device management, catalog and project snapshot")
+    verify_inventory(services)

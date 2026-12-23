@@ -45,14 +45,36 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 **独立引导服务。** 用 [bootstrap 构建入口](../../deploy/bootstrap/build.sh)单独生成。执行端以 `cp-executor` 身份运行 [执行单元](../../deploy/bootstrap/clusterpilot-executor.service)，只写自己的状态和登记目录。默认只允许本机通信。管理员在独立的 systemd drop-in 中逐台放行获准机器的 SSH 地址和私网验证地址，不能改为全网允许。所有者核对主机指纹、授权范围和目标身份后，独立执行服务才可用限定 SSH 命令交付安装包。控制器通过本地接口查询结果，凭据不进入管理 Pi。重复申请先查登记和审计，按[引导试验](../../tests/bootstrap_package.py)核对双端请求 ID。
 
+## 原网限期服务自检
+
+**当前批次 web21。** 用户要求「看看服务器上有哪些程序」。开发 Agent 经所有者授权在 A 部署用户展示与交互页和独立工作区，在 A、B、C 加装限时采集程序。A 网关按所有者操作或计划派单，各机只读取[已核准的摘要](../architecture/access.md#原网限期采集)。D 只使用原先取得的那份摘要，不登录 D、不安装、不补采。旧控制器、UI 服务、目标进程、容量权限及业务服务保持原状。
+
+### 只核对现有结果
+
+1. 先按[正式站版本表](#真实项目认知网络发布)核对 A 的站点、网关和原网回执。核对 A 的 `clusterpilot-protect-web21-inventory.timer` 为 inactive。首次七天授权截止于北京时间 2026-12-30 20:15:14，即 Unix 秒 `1798632914`。默认每天 04:00，允许另行手动读取。未启用变更通知。
+2. 授权内在 A、B、C 各自的 `/opt/clusterpilot-releases/20261223-inventory21` 执行 `sha256sum --strict --quiet -c SHA256SUMS` 和 `python3 -IB install.py A verify`，把 A 换成本机编号。输出的 accepted 是本次 socket 启动以来的采集次数。B、C 的容器助手另计。核对各机 `clusterpilot-protect-inventory21.timer` 为 inactive。不要连接采集 socket 来检查健康，连接本身就会触发一次读取。
+3. 登录后核对[设备清单与时间](../frontend/current-page.md#已授权设备自检)。A 上 `/var/lib/clusterpilot-web/inventory-21/` 下的 `schedule.json` 存共享默认计划、单机覆盖和最近一次结果，`services.sqlite` 存清单、项目和日志。用网页工作区 `inventories` 核对每台的 `schedule.last`、来源和下次时间。对齐 `last_request`，缺省时用 `request`。在对应设备检查 `journalctl -u clusterpilot-inventory.service -o cat` 中同一编号的 `delivered=true`。已送达仍须看工作区结果。D 的 `until` 为 0、无计划，编号与[首次导入](../experiments/self-project/README.md#四台服务器的限期自检)一致。
+4. 看到「未取得摘要」先检查有效期、最近结果和设备回执。临时断线可能错过本次请求。核对旧清单的时间，不回填成功。页面「同步内核」只刷新登记。计划运行失败不会密集补采。确需另查时在授权内手动发起并分开记录。
+5. 到期后 A、B、C 不再接受新任务，设备等候进程结束，旧清单和关联仍在。此时安装工具的 `verify` 会因到期拒绝。用服务状态、停止增长的计数和页面无采集入口核对。时限不会被重启或设置变更延长，已安装的单元和私有文件不会自行删除。未来续用需要所有者重新指定范围，保持旧工作区和历史，不重跑初始化。
+
+### 发布与回退记录
+
+以下仅供复核从 web20 到 web21 的交付。正式机已确认。版本、路径和清单见[本批验收](../delivery/results.md#四台服务器的服务清单)。新批次需另行核对目录、基线与数据迁移。
+
+1. 在管理 Mac 从本批代码按下方工具链分别运行 `bash deploy/peer/build_cognition.sh /绝对路径/新网页目录` 和 `bash deploy/peer/build_inventory.sh /绝对路径/新采集目录`。对照[网关清单](../experiments/self-project/discovery/SHA256SUMS.web21)和[采集清单](../experiments/self-project/discovery/SHA256SUMS.inventory21)。用独立管理通道交付给 A 的 r21 私有目录和 A、B、C 的采集目录。程序目录 root 持有，采集目录允许服务读取，private 为 0700。
+2. 各目标在采集目录执行 `python3 -IB install.py A stage --until 截止秒数`，按本机替换编号。只将各机校验资料通过受信通道传给 A。凭据不离开目标机。A 核对 web20、四端策略、原回执和无在途对话。在 r21 通过标准输入向 `python3 -IB link_gateway.py prepare` 提供三份校验资料和四份获准摘要。[一次性初始化](../../deploy/peer/inventory_release.py)在同盘临时私有目录降权建库，检查权限后整体移入全新的工作区。失败时保留现场，不覆盖已有库。
+3. A 的 r21 执行 `python3 -IB link_gateway.py activate`。重启网页网关可能需要重新登录。先验域名、所有者会话、设备、图和退出后拒绝。通过后在三个目标分别执行 `python3 -IB install.py A activate`，替换本机编号。每台采集程序和网关各有独立的 12 分钟回退保护。此版本不适用 `await-reports`。
+4. 授权内按本批范围逐台核对手动读取、双方回执、页面、四端基线和 D 的一次性状态。通过后各端用 `install.py` 的 `confirm`，最后 A 用 `link_gateway.py confirm`。再查所有保护计时器、服务与回执。
+5. **撤销采集或回退。** 仅当机器仍为本批次且确认需要撤销时，在相应采集目录执行 `python3 -IB install.py A rollback`，按本机替换编号。撤去采集进程、socket、单元及本次创建的专用身份。单端停止不会更新网关计划。整批回退时先在 r21 执行 `python3 -IB link_gateway.py rollback` 恢复 web20，再撤下 A、B、C 的采集程序。检查本次保护计时器均已失效，按 r20 工具、站点链接和四端报告复核。保留原凭据目录、数据库、审计与现场供受控处置。不要在已升级的机器重放旧版命令。
+
 ## 单设备服务清单试用
 
-本节供开发 Agent 在一次性 Linux 环境联调，当前正式站 web20 未启用。由所有者指定一台已入网的 Linux、可见来源、期限、是否允许定时读取。以下 C 只是示例。先见[验收范围](../experiments/self-project/README.md#单设备定时发现)。
+本节供开发 Agent 在一次性 Linux 环境联调 Rust 目标直连。正式站使用[原网限期服务自检](#原网限期服务自检)。由所有者指定一台已入网的 Linux、可见来源、期限、是否允许定时读取。以下 C 只是示例。先见[验收范围](../experiments/self-project/README.md#单设备定时发现)。
 
 1. 在开发 Mac 用现有 Zig musl 构建环境，执行 `bash deploy/peer/build_service_trial.sh /绝对路径/全新目录`，按生成的 SHA256SUMS 核对。此包仅供隔离联调，不含身份、授权、自动发布或生产回退脚本。原 web20 发布工具不支持此包。
 2. 目标机使用 target 下的新 Rust 节点。按现行授权文件升级策略版本，在已有 A/controller 条目保留身份，开启 require_deadline，单独加 service_inventory。对象字段为 profile（新设备代号，如 trialC1）、until（UTC Unix 秒，最多七天）、sources（非空数组，可选 systemd、compose、docker）。docker 指独立容器。将相同三项作为本机 `/etc/clusterpilot/service-inventory.json`，限独立采集账户读取。更换设备、变更来源或替换初始快照时用新代号及空库。先用单一 systemd 来源测试。
-3. 安装 target 下的 service_summary.py 到 `/opt/clusterpilot/`，把 [clusterpilot-services.socket](../../deploy/peer/clusterpilot-services.socket) 与 [clusterpilot-services@.service](../../deploy/peer/clusterpilot-services@.service) 放到 `/etc/systemd/system/`。使用独立低权限账户 clusterpilot-services 和组 clusterpilot-summary，Rust 目标仅加入该补充组。配置文件只给采集账户读。升级旧试验时先停止并禁用旧的 `clusterpilot-services.timer`，确认没有遗留的定时采集。重载单元，授权后仅启动 socket。检查 `systemctl show clusterpilot-services.socket -p NAccepted -p NConnections`，空闲时 NAccepted 不应增长，授权读取一次增一。需要 Python 3 和已获准的本机来源。Docker 套接字有控制权限，试验只在可销毁虚拟机中提供给发布者。生产需另行提供受限的列表读取路径，不得给网页或节点加 Docker 组。未获授权的来源省略，有权但读取失败的来源显式标为不可用。
-4. A 使用包内 controller 和 clusterpilot-ui，新策略版本下给 management 的 service_nodes 仅增设备编号到截止 Unix 秒的映射。web 下两个 Rust 程序与 Go 网关和 public 同目录，project.json 沿用原只读快照目录。网关环境 CP_SERVICE_NODE、CP_SERVICE_PROFILE、CP_SERVICE_UNTIL 与目标和 A 保持一致。仅明确同意持续读取才设 CP_SERVICE_AUTO=1，默认每天北京时间 04:00 一次。首次启动不立即读取。未授权自动读取时只可手动。计划、执行进度与最近结果位于 `/var/lib/clusterpilot-web/service-schedule.json`，通过用户展示与交互页[自检设置](../frontend/current-page.md#已授权设备自检开发版)修改。配置无法读取时查网关日志，保留原文件，恢复最后一次确认的配置再重启，避免丢失「仅手动」的选择。独立 SQLite 工作区位于 `/var/lib/clusterpilot-web/services-代号/`。每次只启用一个设备。沿用现有项目 1 和设备登记，预留 1001–1099 给用户新增项目，10000 起给服务。当前未实现多设备写入或快照合并。
+3. 安装 target 下的 service_summary.py 到 `/opt/clusterpilot/`，把 [clusterpilot-services.socket](../../deploy/peer/clusterpilot-services.socket) 与 [clusterpilot-services@.service](../../deploy/peer/clusterpilot-services@.service) 放到 `/etc/systemd/system/`。使用独立低权限账户 clusterpilot-services 和组 clusterpilot-summary，Rust 目标仅加入该补充组。配置文件只给采集账户读。升级旧试验时先停止并禁用旧的 `clusterpilot-services.timer`，确认没有遗留的定时采集。重载单元，授权后仅启动 socket。检查 `systemctl show clusterpilot-services.socket -p NAccepted -p NConnections`，空闲时 NAccepted 不应增长，授权读取一次增一。需要 Python 3 和已获准的本机来源。Docker 套接字有控制权限，试验只在可销毁虚拟机中提供给发布者。正式批次采用独立的受限列表助手，不得给网页或节点加 Docker 组。未获授权的来源省略，有权但读取失败的来源显式标为不可用。
+4. A 使用包内 controller 和 clusterpilot-ui，新策略版本下给 management 的 service_nodes 仅增设备编号到截止 Unix 秒的映射。web 下两个 Rust 程序与 Go 网关和 public 同目录，project.json 沿用原只读快照目录。网关环境 CP_SERVICE_NODE、CP_SERVICE_PROFILE、CP_SERVICE_UNTIL 与目标和 A 保持一致。仅明确同意持续读取才设 CP_SERVICE_AUTO=1，默认每天北京时间 04:00 一次。首次启动不立即读取。未授权自动读取时只可手动。计划、执行进度与最近结果位于 `/var/lib/clusterpilot-web/service-schedule.json`，通过用户展示与交互页[自检设置](../frontend/current-page.md#已授权设备自检)修改。配置无法读取时查网关日志，保留原文件，恢复最后一次确认的配置再重启，避免丢失「仅手动」的选择。独立 SQLite 工作区位于 `/var/lib/clusterpilot-web/services-代号/`。每次只启用一个设备。沿用现有项目 1 和设备登记，预留 1001–1099 给用户新增项目，10000 起给服务。该试用路径不含多设备写入或快照合并。
 5. 从设备详情点「立即自检」，核对设备端与 A 端审计编号、页面来源范围、再次采样后的项目归属。系统单元有独立部署依据时可在本机登记 registered_units 的单元名到稳定标识映射。在获准的初始化快照上，已有服务的「自检登记」属性为单元名与稳定标识组成的数组，且有指向该设备的直接部署边，才复用该对象。未登记的运行单元按本次调用、容器按这批实例识别。重建后重新确认。历史项不自动删除。单次最多 512 项，累计最多 2048 项，超过范围应停下核对。
 6. 到期或撤销时停止并禁用设备 socket，确认没有仍在执行的采集实例，停用网关这组配置并重启，分别按新版本移除 A 和目标的单独授权。停一端只能阻止新读取，旧登记和历史库独立保留。复测拒绝新请求、回到只读快照和原容量授权不变。单虚拟机的分进程传输与双端撤权已验证。上线前还需检查目标机采集账户权限、跨机传输和回退方案，确认授权范围后再试一台。
 
@@ -64,14 +86,15 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 ## 真实项目认知网络发布
 
-所有者登录用户展示与交互页，进入[现实空间](https://cluster.aglearn.ai/)或[数字空间](https://cluster.aglearn.ai/?view=cognition)，由 A 上的 Go 网关核验会话和同源请求。`POST /api/cognition` 经标准输入输出调用固定的 Rust 子进程。第一次查询导入[发布快照](../experiments/self-project/spaces/project.json)，在内存 SQLite 上撤销导入写权后查询。进程重启会重新导入，旧引用需在页面重新同步。这个接口没有设备执行、图写入、治理 Pi 或管理员题库权限。
+所有者登录用户展示与交互页，进入[现实空间](https://cluster.aglearn.ai/)或[数字空间](https://cluster.aglearn.ai/?view=cognition)，由 A 上的 Go 网关核验会话和同源请求。`POST /api/cognition` 经标准输入输出调用固定的 Rust 子进程。web21 使用[原网限期服务自检](#原网限期服务自检)的持久工作区，开放限定的服务发现和项目关联操作。web20 等旧版从[发布快照](../experiments/self-project/spaces/project.json)导入内存 SQLite 后撤销导入写权，重启时重新导入。两种路径都未开放通用设备执行、任意改图、治理 Pi 或管理员题库权限。
 
-**设备和对话。** 同一页面经 `/api/inventory` 读取 A 的目录，按设备编号关联。所有者点击「读取容量」或「让管理员巡查」后，页面重新核对目录，再用 `/api/resources` 逐台请求。A 以 management 身份发起，目标设备核验权限并返回结果。气泡打开时读取 `/api/chat`，发送时由 `/api/chat/send` 交给 A 的管理 Pi。正式站的发布复核只取网页、目录、状态和项目登记，无需点击巡查或发消息。其他管理功能从[设备管理](https://cluster.aglearn.ai/?view=devices)进入。
+**设备和对话。** 同一页面经 `/api/inventory` 读取 A 的目录，按设备编号关联。所有者点击「读取容量」或「让管理员巡查」后，页面重新核对目录，再用 `/api/resources` 逐台请求。A 以 management 身份发起，目标设备核验权限并返回结果。气泡打开时读取 `/api/chat`，发送时由 `/api/chat/send` 交给 A 的管理 Pi。正式站的日常复核只取网页、目录、状态、项目登记和已有清单，无需点击自检、巡查或发消息。其他管理功能从[设备管理](https://cluster.aglearn.ai/?view=devices)进入。
 
-**核对版本。** 先在 A 执行 `readlink /opt/clusterpilot-web`，按下表选择对应的工具目录，再运行下列命令。目录都位于 `/opt/clusterpilot-releases/`。本次[已确认 web20](../delivery/results.md#从地球进入同一个项目)，对应 r20。日常复查只做核验，无需重复准备、激活或确认。
+**核对版本。** 先在 A 执行 `readlink /opt/clusterpilot-web`，按下表选择对应的工具目录，再运行下列命令。目录都位于 `/opt/clusterpilot-releases/`。本次[已确认 web21](../delivery/results.md#四台服务器的服务清单)，对应 r21。日常复查只做核验，无需重复准备、激活或确认。
 
 | 站点目录 | 工具目录 | 源提交 | 数据目录名 |
 | --- | --- | --- | --- |
+| `20261223-web21-inventory` | `20261223-r21-inventory` | `b9ee882e` | `cognition-20261223-v4` 和 `inventory-21` |
 | `20261223-web20-services` | `20261223-r20-services` | `9c5227d7` | `cognition-20261223-v4` |
 | `20261223-web19-spaces3` | `20261223-r19-spaces3` | 网页与程序 `1da4fec`，发布工具 `fb0fd33` | `cognition-20261223-v4` |
 | `20261223-web18-spaces2` | `20261223-r18-spaces2` | `1da4fec` | `cognition-20261223-v4` |
@@ -84,9 +107,9 @@ python3 -IB link_gateway.py verify
 python3 -IB current_receipts.py verify
 ```
 
-**本机复核。** 在管理 Mac 的同版源码执行 `npm run build:web --prefix ui -- --cognition`。在仓库根目录运行 `python3 -B deploy/web/check_owner.py --handoff --frontend --cognition`。检查脚本会替换未使用的临时交接并退出本次会话，不要和其他交接同时运行。仅需隔离测试时，先运行 `cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cognition`，然后在 `deploy/web` 运行 `CP_WEB_BROWSER=1 CP_COGNITION_BROWSER=1 go test -count=1 -run '^TestBrowserLogin$' -v .`。
+**本机复核。** 在管理 Mac 的同版源码执行 `npm run build:web --prefix ui -- --cognition`。在仓库根目录运行 `python3 -B deploy/web/check_owner.py --handoff --frontend --cognition`。检查脚本会替换未使用的临时交接并退出本次会话，不要和其他交接同时运行。仅需隔离测试时，按[四台合成设备回归](../experiments/self-project/README.md#四台服务器的限期自检)构建网页和两个 Rust 程序，启用相应测试选项。
 
-**从 web19 发布 web20。** 按[清单](../experiments/self-project/spaces/SHA256SUMS.web20)核对 r20。旧版检查和回退目标均为 web19。复用 v4 快照。下列步骤跳过第 3 步，激活后只有 12 分钟保护，禁止执行 `await-reports`。核对「香港 B → 查看服务关系 → 观察端 → 回到现实空间」和四端基线后再确认。
+**从 web19 发布 web20（历史）。** 按[清单](../experiments/self-project/spaces/SHA256SUMS.web20)核对 r20。旧版检查和回退目标均为 web19。复用 v4 快照。下列步骤跳过第 3 步，激活后只有 12 分钟保护，禁止执行 `await-reports`。核对「香港 B → 查看服务关系 → 观察端 → 回到现实空间」和四端基线后再确认。
 
 **从 web16 发布双空间。** web17 与 web18 均曾因设备上报未收齐自动回退到 web16。web19 的站点文件与 web18 完全一致。快照中的发布批次字段保留首次整理资料时的 web17。实际运行版本以 A 的站点链接、进程和清单为准。后续新批次使用新目录，并同步更新[网关切换](../../deploy/peer/link_gateway.py)、[回执核验](../../deploy/peer/current_receipts.py)和[回执发布选择](../../scripts/sync_peer_receipts.py)。
 
@@ -177,6 +200,7 @@ A 的 `/opt/clusterpilot-web` 是域名服务的发布链接。更新前对照[�
 | 对象 | 在对应机器上复查 |
 | --- | --- |
 | A 的用户展示与交互页 | 按[站点链接和工具目录](#真实项目认知网络发布)选择匹配的发布包，核对网关、资源和回执 |
+| A、B、C 的限期服务自检 | [按设备核对 web21](#原网限期服务自检)的授权、上次采集和下次时间，D 只在 A 核对其原清单 |
 | D 的转发程序 | 在 `/opt/clusterpilot-relay` 运行 `sha256sum --strict -c SHA256SUMS`、`python3 -B standby_relay.py verify`。用 `systemctl is-enabled clusterpilot-relay` 核实开机启动。只核对运行状态、连接计数与摘要，避免输出完整配置 |
 | A、B、C 的连接 | 在 `/opt/clusterpilot-standby` 运行 `python3 -B standby_peer.py A verify`，将角色替换为本机。核对 `transport_up`、`relay_seen` 和 `original_up`。B 自身是原入口，原主动连接数为零。检查 `systemctl is-active clusterpilot-standby`。该单元在组网服务启动后补上备用连接 |
 | Mac 的连接 | 在 `~/Library/Application Support/ClusterPilotNode/standby` 运行 `python3 -B standby_peer.py Mac verify`。用户级 `org.clusterpilot.standby` 登录时和每 120 秒核对一次。两条物理路径由 `org.clusterpilot.links` 维护。按[独立出口](#mac-独立出口)区分新旧连接。未登录、睡眠和换网时可能暂时不可用 |

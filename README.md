@@ -13,11 +13,11 @@
 
 ### 先看真实项目
 
-**[登录查看现实空间](https://cluster.aglearn.ai/)** · [数字空间](https://cluster.aglearn.ai/?view=cognition) · [淡橘色全景球](https://cluster.aglearn.ai/?view=cognition&mode=atlas&layout=sphere) · [本次发布证据](docs/delivery/results.md#真实项目认知网络上线)。在地球上选香港 B，再点「查看服务关系」。两边都能看到这台机器、程序和关联项目。当前有 4 台服务器和 1 台电脑，Mac 没有登记地理位置，保留在资源目录中。A 上的 Rust 认知内核读取发布时核对的项目快照。「已登记程序」只计入这份资料里明确部署在该设备上的程序，其他项目和实时运行状态仍待核实。容量按需读取，历史和权限从[设备管理](https://cluster.aglearn.ai/?view=devices)查看。
+**[登录查看现实空间](https://cluster.aglearn.ai/)** · [数字空间](https://cluster.aglearn.ai/?view=cognition) · [淡橘色全景球](https://cluster.aglearn.ai/?view=cognition&mode=atlas&layout=sphere) · [本次发布证据](docs/delivery/results.md#真实项目认知网络上线)。在地球上选香港 B，再点「查看服务关系」。两边都能看到这台机器、程序和关联项目。当前有 4 台服务器和 1 台电脑，Mac 没有登记地理位置，保留在资源目录中。A 上的 Rust 认知内核把项目登记和获准的服务清单放在同一份工作区。设备上的服务可以关联到已有项目或新项目。运行状态取自最近一次成功采集。容量按需读取，历史和权限从[设备管理](https://cluster.aglearn.ai/?view=devices)查看。
 
 在安装依赖的 Mac 上双击[查看本项目.command](ui/cognition/查看本项目.command)，点「在图中查看」或「读取本机版本」。它直接核对 ClusterPilot 主工作树的 Git 引用。未提交改动和线上版本需另查。[接手步骤](docs/delivery/cognition-handoff.md#查看真实工作树) · [首次项目图](docs/experiments/self-project/first/graph.jpg) · [核对线上部署、本机提交及失败记录时读这里](docs/experiments/self-project/README.md)。
 
-**设备服务自检开发版。** 需要核对「新启动一个程序后能否发现」时，先看[实采记录](docs/experiments/self-project/README.md#单设备定时发现)，再按[隔离接入步骤](docs/operations/runbook.md#单设备服务清单试用)构建。已授权设备可[设置自检频率](docs/frontend/current-page.md#已授权设备自检开发版)、立即自检、按未归属筛选、选择或新建项目。另行允许自动读取后，默认北京时间每天 04:00 一次。正式站 web20 尚未启用。
+**查看服务器上有哪些程序。** [北京 A](https://cluster.aglearn.ai/?device=A) · [香港 B](https://cluster.aglearn.ai/?device=B) · [东京 C](https://cluster.aglearn.ai/?device=C) · [土耳其 D](https://cluster.aglearn.ai/?device=D)。在用户展示与交互页选「容器」「失败」或「未归属」，点「自检范围」核对时间和来源。web21 为前三台开放「立即自检」和北京时间每日 04:00 自检，授权至 2026 年 12 月 30 日 20:15。D 仅保留 12 月 23 日 19:39 的一次性清单。[自检设置和项目关联](docs/frontend/current-page.md#已授权设备自检) · [正式验收](docs/delivery/results.md#四台服务器的服务清单) · [复查和回退](docs/operations/runbook.md#原网限期服务自检) · [隔离实测](docs/experiments/self-project/README.md#单设备定时发现)
 
 ### 用两份隔离副本试资源任务
 

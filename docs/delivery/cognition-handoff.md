@@ -4,7 +4,7 @@
 
 **当前进度。** 单个本机 Git 项目已打通查图、获准实读、回执、改图、复核和新会话接手。前台只读示例可接本机模型，终端另可授予精确的改图权限。先前[双网、共性发现与使用统计](results.md#局部图模式与使用统计回放)继续保留。生产中枢、跨机隔离及不同外部 Harness 仍需单独验证。
 
-**正式站的图只读。** [用户展示与交互页](https://cluster.aglearn.ai/)从地球进入[数字空间](https://cluster.aglearn.ai/?view=cognition)。A 上的[读取程序](../../node-rs/src/bin/clusterpilot-cognition.rs)导入[本次快照](../experiments/self-project/spaces/project.json)后撤下写权。两边按设备编号关联目录，按直接部署关系列出已登记程序。「全部关系」可继续查依赖。巡查只按需读取容量。线上图版本 1、[网页发布批次](results.md#从地球进入同一个项目)与本机工作区版本分别核对。接手先读[双空间阶段小结](../product/roadmap.md#双空间阶段小结)。
+**正式站 web21。** [用户展示与交互页](https://cluster.aglearn.ai/)从地球进入[数字空间](https://cluster.aglearn.ai/?view=cognition)。A 的[持久工作区](../../node-rs/src/bin/services/fleet.rs)从[发布快照](../experiments/self-project/spaces/project.json)和四份获准摘要初始化，维护设备清单与所有者确认的项目关系。原只读快照用于核对基线。巡查容量和自检服务分别授权，未开放通用改图或外接助手生产写入。先查[时限和复核方法](../operations/runbook.md#原网限期服务自检)，再看[发布与回执](results.md#四台服务器的服务清单)和[双空间阶段小结](../product/roadmap.md#双空间阶段小结)。只通过 A 核对 D 的一次性清单，不去 D 补采。
 
 **开发接手。** 主工作树直读从 `550ec53` 开始，前端集成见 `72411ad`。 [外接助手通用写入](#自主组织工具)已接到独立身份，按两份日志局部复核，后任可从空会话查图。先看[条件误读与接手实测](results.md#自主组织和条件读取)，再读[实施顺序](../product/roadmap.md#自主组织与检索实验)和[验收方法](acceptance.md#自主组织与新助手接手)。不要让题目或工具提前给出对象应该归入哪个概念。语义搜索尚未实装，扫描和返回上限保留现值，后续单独做实验。
 

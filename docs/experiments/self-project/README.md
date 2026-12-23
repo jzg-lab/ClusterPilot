@@ -4,6 +4,41 @@
 
 [直接看项目图](first/graph.jpg) · [本机版本与请求](first/board.jpg) · [后台复核](first/review.jpg) · [重新打开项目](../../delivery/cognition-handoff.md#查看真实工作树)
 
+## 四台服务器的限期自检
+
+**2026 年 12 月 23 日，北京时间。** 所有者要求在用户展示与交互页看到四台真实服务器有哪些程序，并为 A、B、C 开通七天手动与每日自检。D 只保留第一次清单。开发 Agent 从管理 Mac 经受信通道交付 web21 和三个独立采集程序。采集程序只读获准的服务摘要。正式网调用链见[权限说明](../../architecture/access.md#原网限期采集)，手工复核和撤销见[运行说明](../../operations/runbook.md#原网限期服务自检)。
+
+**交付证据。** 源码 `b9ee882e`，包含服务接入 `51e930a0`。两份包的 SHA256SUMS 在管理 Mac 和目标逐项通过。仅记录构建输入和程序的摘要，不归档真实业务清单、机器身份、私有校验资料、登录会话或生产截图。
+
+| 文件 | 项数 | SHA-256 |
+| --- | ---: | --- |
+| [A 的网关及网页](discovery/SHA256SUMS.web21) | 16 | `706135aa35e2c960806afd046841064af456949bf678162f74b39028e0bd526e` |
+| [A、B、C 的采集程序](discovery/SHA256SUMS.inventory21) | 7 | `3c18c151d5b3cf34090c7a3fb4cc104809bdf3f53c43699f076faa0a37f83898` |
+
+**复核数据。** [脱敏逐次记录](discovery/web21.tsv)按实际读取记一行。`request` 是这次回执，`anchor` 是清单内容上次变化的回执。`current` 只数当次来源列出的服务，`history` 保留过往实例。`accepted` 是当时主采集 socket 累计接受的连接数。来源列的短横表示未覆盖，0 表示已读且无匹配项。D 只出现一次。原网页权限、保护回退、遇到的断线和线上实测转[验收结果](../../delivery/results.md#四台服务器的服务清单)。
+
+| 阶段 | 核对到的结果 |
+| --- | --- |
+| 19:39:40–46 独立读取 | A 90 项、B 104 项、C 104 项、D 97 项。首次导入 395 项，复用 5 个已登记对象。原快照有 17 个对象，共 407 个对象、7 层 |
+| 20:30:01–20:31:11 手动自检 | 共享工作区里三台设备的任务编号与各机送达日志逐一相同。每台主采集计数从 0 到 1，B、C 各一次容器助手调用。含 D 原清单合计 400 项、92 项运行、4 项失败。16 项容器服务中 15 项运行。另有 3 个历史实例，完整图 415 个对象、422 条连接。局部复核分别独立核实 14/18、8/10、8/10 条，未把全部派生变化视为已证实 |
+
+**隔离复验。** 一次性 x86_64 Linux 使用本机 HTTPS 试验站与临时身份。空闲无采集，按请求返回 102 项 systemd、1 组 Compose 服务和 1 个独立容器。另以降权进程在同盘临时目录建库，导入 397 项模拟记录，检查数据库 0600，再移到受保护父目录下。撤回后服务和两个套接字均停用，临时专用用户和组已移除，虚拟机已销毁。该试验未使用实际业务清单。
+
+**三台同时到点。** 用[隔离回归](../../../deploy/web/service_fleet_test.go)中的 `TestFleetDailyChecks` 让三台计划同时到期，等三张任务单全部发出，再按 C、B、A 的顺序送回合成摘要。C 缺少独立容器来源，结果为部分可用。B 一个单元停止，清单变更。A 内容相同，保留原清单编号并新增核对回执。三台下一次均推进一天，D 的请求和时间不变。在竞态检查下连续三次通过。另用 `TestFleetAfterExpiry` 以三台授权均已到期的配置重开工作区，四份清单仍可读，不再出现自检计划或待确认提醒。Rust 拒绝四台的新采集。全程使用独立临时库，未改变真机时间或计划。
+
+从源码根目录运行下列命令。[隔离浏览器及并发、到期回归](discovery/fleet-web.log)核对四台设备切换、容器和失败筛选、跨机项目、单独改为仅手动以及 D 无新读。截图[容器分组](discovery/inventory-b.png)和[单次观察](discovery/inventory-d-phone.png)来自合成回执。生产页面验收没有变更用户项目或计划。离线脚本只核对归档一致性，不能判断当前线上状态。
+
+```sh
+python3 -B docs/experiments/self-project/audit.py
+cargo test --locked --manifest-path node-rs/Cargo.toml --lib --bins
+cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cognition --bin clusterpilot-services
+npm run build:web --prefix ui -- --cognition
+node --test tests/check_world.mjs
+python3 -B -m unittest discover -s scripts -p 'test_*release*.py'
+(cd deploy/web && go vet ./... && CP_FLEET_BROWSER=1 go test -race ./...)
+(cd deploy/web && CP_WEB_BROWSER=1 CP_COGNITION_BROWSER=1 CP_FLEET_BROWSER=1 go test -count=1 -run '^(TestBrowserLogin|TestFleet.*)$' -v .)
+```
+
 ## 单设备定时发现
 
 ### 每日自检和变更后核对
@@ -119,6 +154,8 @@ printf '%s\n' '{"op":"list","source":"compose","scope":"studio-1","role":"web"}'
 **复核 Linux 路径。** 只由本机实验操作者另建无挂载、无端口转发的专用 Colima 虚拟机，确认其上有 Python 3、systemd 和 Docker。向启动器传入 `--grant` 指向仓库外的临时 JSON，`profile` 为本次以 cpd 开头的独立实例名，`source` 为同名加连字符和 12 位随机十六进制后缀，`until` 为一小时以内的 Unix 秒，`sources` 按序为 `compose`、`systemd`。`registered` 以独立发布登记的容器完整编号为键，值为 `scope`、`role`、`deployment`。可选 `registered_units` 用已核实单元名指向部署身份。缺映射持有观察，不允许持久归属。不要在仓库或模型输入中保存授权文件、命令、环境变量或原始容器列表。现行上限为一次 512 项，保留历史最多 2,048 项，Linux 当前状态有效 15 分钟。新实验使用新来源和新工作区。结束时只清理自己创建的虚拟机及其数据盘。
 
 ## 线上批次
+
+**web21 原网服务清单。** [逐次汇总、实测与交付文件](#四台服务器的限期自检) · [确认与回退](../../delivery/results.md#四台服务器的服务清单)。下列为旧版记录。
 
 **web20 服务关系。** 2026 年 12 月 23 日，源码 `9c5227d7` 包含主干 `314c4964`。开发 Mac 的 Rust 测试通过 129 项，忽略 2 项，Python 通过 59 项，Go 全包、目录 9 项和桌面、手机浏览器回归通过。[交付清单](spaces/SHA256SUMS.web20) SHA-256 为 `580dbc0981a1b8e0f28dd5b0022da8723b70173140e616ddc5f313d82a96529e`。对比 web19，更新认知程序、三份认知网页和两份发布工具。沿用网关、设备管理页与 v4 项目快照。
 
