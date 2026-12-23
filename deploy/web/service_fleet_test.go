@@ -15,7 +15,12 @@ import (
 	"time"
 )
 
-func testFleet(t *testing.T, g *gateway) map[string]string {
+func testFleet(t *testing.T, g *gateway) (map[string]string, map[string]map[string]any) {
+	t.Helper()
+	return testFleetUntil(t, g, time.Now().Unix()+3*86400)
+}
+
+func testFleetUntil(t *testing.T, g *gateway, until int64) (map[string]string, map[string]map[string]any) {
 	t.Helper()
 	site, dir := t.TempDir(), t.TempDir()
 	binary, err := filepath.Abs("../../node-rs/target/debug/clusterpilot-services")
@@ -32,12 +37,13 @@ func testFleet(t *testing.T, g *gateway) map[string]string {
 		t.Fatal("roster")
 	}
 	secrets := map[string]string{}
+	reports := map[string]map[string]any{}
 	var records []any
 	for _, m := range roster {
 		node := m["node"].(string)
 		m["until"] = int64(0)
 		if node != "D" {
-			m["until"] = time.Now().Unix() + 3*86400
+			m["until"] = until
 			secrets[node] = hex.EncodeToString(randomBytes(32))
 			m["digest"] = fmt.Sprintf("%x", sha256.Sum256([]byte(secrets[node])))
 		}
@@ -59,8 +65,8 @@ func testFleet(t *testing.T, g *gateway) map[string]string {
 				rows = append(rows, map[string]any{"source": kind, "scope": "test-" + node, "role": kind + "-worker", "identity": "batch-" + node + kind, "instances": 2, "running": 2, "state": "running"})
 			}
 		}
-		records = append(records, map[string]any{"node": node, "request_id": hex.EncodeToString(randomBytes(16)), "services": map[string]any{
-			"profile": m["profile"], "observed": time.Now().Unix() - 3600, "coverage": coverage, "items": rows}})
+		reports[node] = map[string]any{"profile": m["profile"], "observed": time.Now().Unix() - 3600, "coverage": coverage, "items": rows}
+		records = append(records, map[string]any{"node": node, "request_id": hex.EncodeToString(randomBytes(16)), "services": reports[node]})
 	}
 	raw, _ := json.Marshal(roster)
 	if err = os.WriteFile(config, raw, 0600); err != nil {
@@ -78,7 +84,7 @@ func testFleet(t *testing.T, g *gateway) map[string]string {
 		t.Fatal(err)
 	}
 	t.Cleanup(g.fleet.reader.stop)
-	return secrets
+	return secrets, reports
 }
 
 func collectorRequest(g *gateway, node, secret, path string, body []byte) *httptest.ResponseRecorder {
@@ -136,7 +142,7 @@ func TestFleetGraph(t *testing.T) {
 		t.Skip("requires clusterpilot-services")
 	}
 	g := newGateway("", "")
-	secrets := testFleet(t, g)
+	secrets, _ := testFleet(t, g)
 	now := time.Now()
 	login, err := g.sessions.exchange(g.sessions.issue(now), "local", false, signIn{}, now)
 	if err != nil {
@@ -209,5 +215,130 @@ func TestFleetGraph(t *testing.T) {
 	}
 	if b.view().Last != nil || c.view().Last != nil || a.view().Last.Request != got["task"] {
 		t.Fatal("crossed receipts")
+	}
+}
+
+// All three schedules use the same local clock and the same SQLite file.
+// Hold the jobs until all three are outstanding, then deliver out of order.
+func TestFleetDailyChecks(t *testing.T) {
+	if os.Getenv("CP_FLEET_BROWSER") != "1" {
+		t.Skip("requires clusterpilot-services")
+	}
+	g := newGateway("", "")
+	secrets, reports := testFleet(t, g)
+	f := g.fleet
+	type observation struct {
+		Node, Request string
+		LastRequest   string `json:"last_request"`
+		Observed      int64
+		Schedule      *scheduleView
+	}
+	read := func() map[string]observation {
+		t.Helper()
+		var ws struct{ Inventories []observation }
+		if json.Unmarshal(f.owner(g, []byte(`"workspace"`), ""), &ws) != nil || len(ws.Inventories) != 4 {
+			t.Fatal("missing fleet after concurrent checks")
+		}
+		result := make(map[string]observation)
+		for _, v := range ws.Inventories {
+			result[v.Node] = v
+		}
+		return result
+	}
+	before := read()
+	shared := f.byNode["A"].scheduleState
+	due := time.Now().Unix()
+	shared.state.Lock()
+	for key, d := range shared.book.Devices {
+		d.Next = due
+		shared.book.Devices[key] = d
+	}
+	shared.state.Unlock()
+	for _, s := range shared.members {
+		s.signal()
+	}
+	ids := map[string]string{}
+	for _, n := range []string{"A", "B", "C"} {
+		select {
+		case j := <-f.byNode[n].peer.jobs:
+			ids[n] = j.ID
+		case <-time.After(5 * time.Second):
+			t.Fatal("missing scheduled job", n)
+		}
+	}
+	// C loses its standalone container source. B has one stopped unit.
+	// The identical A report should only advance its receipt.
+	c := reports["C"]
+	items := c["items"].([]any)
+	c["items"] = items[:len(items)-1]
+	c["coverage"].([]any)[2] = map[string]any{"source": "docker", "count": 0, "ok": false}
+	b := reports["B"]["items"].([]any)[0].(map[string]any)
+	b["running"], b["state"] = 0, "inactive"
+	for _, n := range []string{"C", "B", "A"} {
+		reports[n]["observed"] = time.Now().Unix()
+		body, _ := json.Marshal(map[string]any{"request_id": ids[n], "services": reports[n]})
+		if collectorRequest(g, n, secrets[n], "receipt", body).Code != 204 {
+			t.Fatal("missing receipt", n)
+		}
+	}
+	// The receipt can be acknowledged before the workspace commits it.
+	for _, s := range shared.members {
+		s.collecting.Lock()
+		s.collecting.Unlock()
+	}
+	after := read()
+	if before["D"].Request == "" || before["D"] != after["D"] || after["D"].Schedule != nil || len(shared.members) != 3 {
+		t.Fatal("changed snapshot-only observation")
+	}
+	for n, want := range map[string]string{"A": "unchanged", "B": "changed", "C": "partial"} {
+		v := after[n]
+		if v.Schedule == nil || v.Schedule.Next != due+86400 || v.Schedule.Last == nil {
+			t.Fatalf("%s next schedule or outcome missing", n)
+		}
+		last := v.Schedule.Last
+		if last.Source != "schedule" || last.Outcome != want || last.Request != ids[n] || v.Observed <= before[n].Observed {
+			t.Fatalf("%s unexpected result %+v", n, last)
+		}
+		if want == "unchanged" {
+			if v.Request != before[n].Request || v.LastRequest != ids[n] {
+				t.Fatal("lost unchanged observation")
+			}
+		} else if v.Request != ids[n] {
+			t.Fatal("crossed fleet receipts", n)
+		}
+	}
+}
+
+// Reopen a dated snapshot with all three acquisition grants already over.
+// This exercises the real Rust --fleet path without changing a host clock.
+func TestFleetAfterExpiry(t *testing.T) {
+	if os.Getenv("CP_FLEET_BROWSER") != "1" {
+		t.Skip("requires clusterpilot-services")
+	}
+	g := newGateway("", "")
+	_, reports := testFleetUntil(t, g, time.Now().Unix()-1)
+	f := g.fleet
+	var ws struct {
+		At          json.RawMessage
+		Inventories []struct {
+			Node, Request string
+			Device        uint64
+			Observed      int64
+			Items, Asking []json.RawMessage
+			Schedule      *scheduleView
+		}
+	}
+	if json.Unmarshal(f.owner(g, []byte(`"workspace"`), ""), &ws) != nil || len(ws.Inventories) != 4 {
+		t.Fatal("missing snapshots after expiry")
+	}
+	for _, s := range ws.Inventories {
+		if s.Schedule != nil || len(s.Asking) != 0 || s.Observed != reports[s.Node]["observed"] || len(s.Items) != len(reports[s.Node]["items"].([]any)) {
+			t.Fatal("unexpected expired snapshot", s.Node)
+		}
+		check, _ := json.Marshal(map[string]any{"service": map[string]any{"op": "inspect", "at": ws.At, "device": s.Device, "request": s.Request, "projects": []int{}, "services": []int{}}})
+		var answer struct{ Error string }
+		if json.Unmarshal(f.exchangeOwner(check), &answer) != nil || answer.Error != "denied" {
+			t.Fatal("expired device accepted a new read", s.Node)
+		}
 	}
 }
