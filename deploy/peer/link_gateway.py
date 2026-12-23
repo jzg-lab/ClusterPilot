@@ -91,14 +91,16 @@ SPACE_BUILDS = {
     "20261223-r20-services": "20261223-web20-services",
     "20261223-r21-inventory": "20261223-web21-inventory",
     "20261224-r22-groups": "20261224-web22-groups",
+    "20261224-r23-groups2": "20261224-web23-groups2",
 }
 HERE = Path(__file__).resolve().parent
 SPACES = HERE.parent == RELEASES and HERE.name in SPACE_BUILDS
 SPACES2 = HERE == RELEASES / "20261223-r18-spaces2"
-REPORT_WAIT = HERE == RELEASES / "20261223-r19-spaces3"
+GROUP_RETRY = HERE == RELEASES / "20261224-r23-groups2"
+REPORT_WAIT = HERE == RELEASES / "20261223-r19-spaces3" or GROUP_RETRY
 SERVICES = HERE == RELEASES / "20261223-r20-services"
 INVENTORY = HERE == RELEASES / "20261223-r21-inventory"
-ORGANIZED = HERE == RELEASES / "20261224-r22-groups"
+ORGANIZED = HERE == RELEASES / "20261224-r22-groups" or GROUP_RETRY
 if SPACES:
     UPGRADE = GLOBE = COGNITION = True
     PREVIOUS = RELEASES / ("20261223-web19-spaces3" if SERVICES else "20261222-web16-mist")
@@ -282,6 +284,11 @@ def change_catalog(reverse=False):
 def check_inventory_upgrade():
     # The original workspace stays in place for activation and rollback.
     # No bootstrap input or credential transfer is part of this release.
+    if GROUP_RETRY:
+        original = RELEASES / "20261224-r22-groups"
+        run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=original)
+        for name in ("clusterpilot-services", "public/static/cognition.js", "public/static/cognition.css"):
+            run("cmp", STAGE / name, original / name)
     previous = PREVIOUS / "enrollment.json"
     check(previous.is_file() and not previous.is_symlink() and previous.stat().st_nlink == 1
           and previous.stat().st_uid == 0 and not previous.stat().st_mode & 0o022, "unexpected enrollment")
@@ -427,7 +434,7 @@ def prepare():
 
 def protect():
     # Both deadlines start before the switch. No clock restarts on acceptance.
-    # Only this release may wait past the normal page acceptance deadline.
+    # Only the two explicitly authorized retries have separate report windows.
     guards = [(TIMER, "35m"), (PAGE_TIMER, "12m")] if REPORT_WAIT else [(TIMER, "12m")]
     for unit, delay in guards:
         run("systemd-run", "--quiet", "--collect", "--on-active=" + delay, "--timer-property=AccuracySec=1s",

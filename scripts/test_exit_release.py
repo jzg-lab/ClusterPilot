@@ -60,7 +60,7 @@ class GatewayProtectionTest(unittest.TestCase):
         spec.loader.exec_module(gateway)
         return gateway
 
-    def test_only_the_approved_retry_has_a_second_deadline(self):
+    def test_only_the_approved_retries_have_a_second_deadline(self):
         for folder, version, times in [
             ("20261223-r17-spaces", "web17-spaces", ["12m"]),
             ("20261223-r18-spaces2", "web18-spaces2", ["12m"]),
@@ -68,13 +68,14 @@ class GatewayProtectionTest(unittest.TestCase):
             ("20261223-r20-services", "web20-services", ["12m"]),
             ("20261223-r21-inventory", "web21-inventory", ["12m"]),
             ("20261224-r22-groups", "web22-groups", ["12m"]),
+            ("20261224-r23-groups2", "web23-groups2", ["35m", "12m"]),
         ]:
             g = self.load(folder)
             self.assertEqual(g.TIMER, "clusterpilot-protect-" + version)
             previous = "20261223-web19-spaces3" if version == "web20-services" else "20261222-web16-mist"
             if version=="web21-inventory":
                 previous = "20261223-web20-services"
-            if version == "web22-groups":
+            if version in ("web22-groups", "web23-groups2"):
                 previous = "20261223-web21-inventory"
                 self.assertTrue(g.ORGANIZED)
                 self.assertFalse(g.INVENTORY)
@@ -135,7 +136,11 @@ class GatewayProtectionTest(unittest.TestCase):
                 self.assertEqual(file.read_text(), file.name)
 
     def test_report_wait_cannot_disable_the_total_deadline(self):
-        g = self.load("20261223-r19-spaces3")
+        for folder in ("20261223-r19-spaces3", "20261224-r23-groups2"):
+            with self.subTest(folder):
+                self.check_report_wait(self.load(folder))
+
+    def check_report_wait(self, g):
         with patch.object(g, "run") as run, patch.object(g, "main") as verify:
             verify.side_effect = RuntimeError("site changed")
             with self.assertRaises(RuntimeError):
@@ -152,7 +157,11 @@ class GatewayProtectionTest(unittest.TestCase):
             ])
 
     def test_confirmation_requires_completed_page_review(self):
-        g = self.load("20261223-r19-spaces3")
+        for folder in ("20261223-r19-spaces3", "20261224-r23-groups2"):
+            with self.subTest(folder):
+                self.check_confirmation(self.load(folder))
+
+    def check_confirmation(self, g):
         with patch.object(g, "run") as run, patch.object(g.subprocess, "check_output") as status:
             for state in ("active", "failed", "deactivating"):
                 status.return_value = state
