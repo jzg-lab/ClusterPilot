@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import tempfile
 
 
 def require(ok):
@@ -64,14 +65,22 @@ def seed(stage, web, graph, policy, stream):
     identity = policy.stat()
     require(identity.st_uid != 0 and identity.st_uid == identity.st_gid)
     data = graph.parent / "inventory-21"
-    data.mkdir(mode=0o700)
-    os.chown(data, identity.st_uid, identity.st_gid)
-    # Drop privileges before parsing any device-supplied data in the graph.
+    # DynamicUser puts the running service under /var/lib/private on the
+    # host. SQLite canonicalizes paths before opening. A private staging
+    # directory lets us build without traversing that protected parent.
+    require(not os.path.lexists(data) and web.parent.stat().st_dev == graph.stat().st_dev)
+    work = Path(tempfile.mkdtemp(prefix=".seed-21-", dir=web.parent))
+    os.chown(work, identity.st_uid, identity.st_gid)
     result = subprocess.run(
-        [web / "clusterpilot-services", "--seed", config, "../inventory-21"],
+        [web / "clusterpilot-services", "--seed", config, work],
         cwd=graph, user=identity.st_uid, group=identity.st_gid, extra_groups=[], umask=0o077,
         env={}, capture_output=True, input=json.dumps(records).encode(), timeout=90, check=True)
     results = [json.loads(line) for line in result.stdout.splitlines()]
     require(len(results) == 4 and {r["node"] for r in results if r["result"]["complete"]} == set("ABCD"))
     require({r["result"]["task"] for r in results} == {r["request_id"] for r in records})
+    db = work / "services.sqlite"
+    require(db.is_file() and not db.is_symlink() and db.stat().st_nlink == 1
+            and db.stat().st_uid == identity.st_uid and not db.stat().st_mode & 0o077)
+    require(not os.path.lexists(data))
+    work.rename(data)
     print("initial owner inventory", {r["node"]: len(r["services"]["items"]) for r in records})
