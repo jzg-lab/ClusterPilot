@@ -142,3 +142,10 @@ if __name__ == "__main__":
         "link_gateway.py", "current_receipts.py"
     }, "unexpected web19 changes")
     print("OK · web19 matches web18 except the two release tools")
+    services = verify_release("spaces", "580dbc0981a1b8e0f28dd5b0022da8723b70173140e616ddc5f313d82a96529e",
+                              (17, 24, 6, 9), "SHA256SUMS.web20")
+    check(services.keys() == retry.keys() and {k for k in services if services[k] != retry[k]} == {
+        "clusterpilot-cognition", "link_gateway.py", "current_receipts.py",
+        "public/cognition.html", "public/static/cognition.css", "public/static/cognition.js"
+    }, "unexpected web20 changes")
+    print("OK · web20 retained gateway, device management, catalog and project snapshot")

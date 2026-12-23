@@ -88,14 +88,16 @@ SPACE_BUILDS = {
     "20261223-r17-spaces": "20261223-web17-spaces",
     "20261223-r18-spaces2": "20261223-web18-spaces2",
     "20261223-r19-spaces3": "20261223-web19-spaces3",
+    "20261223-r20-services": "20261223-web20-services",
 }
 HERE = Path(__file__).resolve().parent
 SPACES = HERE.parent == RELEASES and HERE.name in SPACE_BUILDS
 SPACES2 = HERE == RELEASES / "20261223-r18-spaces2"
 REPORT_WAIT = HERE == RELEASES / "20261223-r19-spaces3"
+SERVICES = HERE == RELEASES / "20261223-r20-services"
 if SPACES:
     UPGRADE = GLOBE = COGNITION = True
-    PREVIOUS = RELEASES / "20261222-web16-mist"
+    PREVIOUS = RELEASES / ("20261223-web19-spaces3" if SERVICES else "20261222-web16-mist")
     STAGE = HERE
     WEB = RELEASES / SPACE_BUILDS[HERE.name]
     TIMER = "clusterpilot-protect-" + WEB.name.split("-", 1)[1]
@@ -277,7 +279,7 @@ def prepare():
         if ORBIT:
             prior_tool = "20261222-r15-apricot"
         if SPACES:
-            prior_tool = "20261222-r16-mist"
+            prior_tool = "20261223-r19-spaces3" if SERVICES else "20261222-r16-mist"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)
@@ -286,7 +288,15 @@ def prepare():
         expected = {"index.html", "style.css", "static", "static/app.js", "static/scene.js"}
         if COGNITION:
             expected.update({"cognition.html", "static/cognition.css", "static/cognition.js"})
-            if ORBIT or SPACES2 or REPORT_WAIT:
+            if SERVICES:
+                # Rebuild the read-only kernel. Retain the existing gateway,
+                # v4 snapshot, management page and all device permissions.
+                run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=PREVIOUS)
+                run("cmp", STAGE / "project.json", GRAPH / "project.json")
+                run("cmp", STAGE / "clusterpilot-web", PREVIOUS / "clusterpilot-web")
+                for rel in ("index.html", "style.css", "static/app.js", "static/scene.js"):
+                    run("cmp", assets / rel, PREVIOUS / "public" / rel)
+            elif ORBIT or SPACES2 or REPORT_WAIT:
                 # Both spaces retries start from web16. Reuse the staged v4.
                 # For the longer report window, the entire site must match web18.
                 baseline = RELEASES / "20261223-web17-spaces" if SPACES2 else PREVIOUS
@@ -337,7 +347,7 @@ def prepare():
     if COGNITION:
         shutil.copy(STAGE / "clusterpilot-cognition", WEB)
         files.append("clusterpilot-cognition")
-    if COGNITION and not (ORBIT or SPACES2 or REPORT_WAIT):
+    if COGNITION and not (ORBIT or SPACES2 or REPORT_WAIT or SERVICES):
         identity = POLICY.stat()
         check(identity.st_uid != 0 and identity.st_uid == identity.st_gid, "unexpected web identity")
         GRAPH.mkdir(mode=0o700)
