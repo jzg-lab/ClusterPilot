@@ -4,7 +4,7 @@
 
 **当前进度。** 单个本机 Git 项目已打通查图、获准实读、回执、改图、复核和新会话接手。前台只读示例可接本机模型，终端另可授予精确的改图权限。先前[双网、共性发现与使用统计](results.md#局部图模式与使用统计回放)继续保留。生产中枢、跨机隔离及不同外部 Harness 仍需单独验证。
 
-**线上只读入口。** [用户展示与交互页](https://cluster.aglearn.ai/?view=cognition)在管理机 A 上用[独立读取程序](../../node-rs/src/bin/clusterpilot-cognition.rs)加载[发布快照](../experiments/self-project/devices/project.json)。默认按设备分列，只有直接登记了位置的程序和应用才放在设备上方。点「全部关系」可继续查依赖。线上版本 1 指这次导入，与本机工作区版本独立。[发布前记录](results.md#首个真实项目-clusterpilot)里的旧网页摘要只描述当时。核对新版本先看[正式发布](results.md#真实项目认知网络上线)，不要从本机 HEAD 推断上线结果。下一步分开验证项目变更如何更新快照、A 是否能从 Mac 取得新回执。
+**正式站的图只读。** [用户展示与交互页](https://cluster.aglearn.ai/)从地球进入[数字空间](https://cluster.aglearn.ai/?view=cognition)。A 上的[读取程序](../../node-rs/src/bin/clusterpilot-cognition.rs)导入[本次快照](../experiments/self-project/spaces/project.json)后撤下写权。两边按设备编号关联目录，按直接部署关系列出已登记程序。「全部关系」可继续查依赖。巡查只按需读取容量。线上图版本 1、[网页发布批次](results.md#从地球进入同一个项目)与本机工作区版本分别核对。接手先读[双空间阶段小结](../product/roadmap.md#双空间阶段小结)。
 
 **开发接手。** 主工作树直读从 `550ec53` 开始，前端集成见 `72411ad`。 [外接助手通用写入](#自主组织工具)已接到独立身份，按两份日志局部复核，后任可从空会话查图。先看[条件误读与接手实测](results.md#自主组织和条件读取)，再读[实施顺序](../product/roadmap.md#自主组织与检索实验)和[验收方法](acceptance.md#自主组织与新助手接手)。不要让题目或工具提前给出对象应该归入哪个概念。语义搜索尚未实装，扫描和返回上限保留现值，后续单独做实验。
 

@@ -7,13 +7,13 @@
 - **认识自己的数字世界。** 让人直观看懂全局，让刚接入的 AI 也能凭少量关键信息理解资源、项目和它们之间的联系。
 - **对获准的资源如臂使指。** 从理解走到行动，选对目标，调用合适的能力，知道影响，拿到能核对的结果。
 
-[阶段成果与接手顺序](docs/product/roadmap.md#认知框架阶段小结) · [项目愿景](docs/product/vision.md) · [总架构](docs/architecture/system.md) · [当前试点](docs/delivery/mvp.md) · [前端任务书](docs/frontend/resource-graph.md) · [试用节点包](#下载节点试用版) · [文档导航](#项目文档)
+[阶段成果与接手顺序](docs/product/roadmap.md#双空间阶段小结) · [项目愿景](docs/product/vision.md) · [总架构](docs/architecture/system.md) · [当前试点](docs/delivery/mvp.md) · [前端任务书](docs/frontend/resource-graph.md) · [试用节点包](#下载节点试用版) · [文档导航](#项目文档)
 
-> **本机资源任务 MVP 已可试用。** 新助手可以核对项目关系、只读获准副本的 Git 版本，按请求编号交付。独立写入身份改图后，后台核对两份日志和当前登记。用户展示与交互页、助手和三维图共用本机工作区。未接入生产设备。设备互联仍有独立的[公开试用包](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12)。
+> **本机资源任务 MVP 已可试用。** 新助手可以核对项目关系、只读获准副本的 Git 版本，按请求编号交付。独立写入身份改图后，后台核对两份日志和当前登记。此试点的用户展示与交互页、助手和三维图共用本机工作区，与下方正式站分开。设备互联仍有独立的[公开试用包](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12)。
 
 ### 先看真实项目
 
-**[登录查看现实空间](https://cluster.aglearn.ai/)** · [数字空间](https://cluster.aglearn.ai/?view=cognition) · [淡橘色全景球](https://cluster.aglearn.ai/?view=cognition&mode=atlas&layout=sphere) · [本次发布证据](docs/delivery/results.md#真实项目认知网络上线)。在地球上选香港 B，再点「查看设备上的程序」。两边都能看到这台机器、程序和关联项目。当前有 4 台服务器和 1 台电脑，Mac 没有登记地理位置，保留在资源目录中。A 上的 Rust 认知内核读取发布时核对的项目快照。容量按需读取，历史和权限从[设备管理](https://cluster.aglearn.ai/?view=devices)查看。
+**[登录查看现实空间](https://cluster.aglearn.ai/)** · [数字空间](https://cluster.aglearn.ai/?view=cognition) · [淡橘色全景球](https://cluster.aglearn.ai/?view=cognition&mode=atlas&layout=sphere) · [本次发布证据](docs/delivery/results.md#真实项目认知网络上线)。在地球上选香港 B，再点「查看设备上的程序」。两边都能看到这台机器、程序和关联项目。当前有 4 台服务器和 1 台电脑，Mac 没有登记地理位置，保留在资源目录中。A 上的 Rust 认知内核读取发布时核对的项目快照。「已登记程序」只计入这份资料里明确部署在该设备上的程序，其他项目和实时运行状态仍待核实。容量按需读取，历史和权限从[设备管理](https://cluster.aglearn.ai/?view=devices)查看。
 
 在安装依赖的 Mac 上双击[查看本项目.command](ui/cognition/查看本项目.command)，点「在图中查看」或「读取本机版本」。它直接核对 ClusterPilot 主工作树的 Git 引用。未提交改动和线上版本需另查。[接手步骤](docs/delivery/cognition-handoff.md#查看真实工作树) · [首次项目图](docs/experiments/self-project/first/graph.jpg) · [核对线上部署、本机提交及失败记录时读这里](docs/experiments/self-project/README.md)。
 
