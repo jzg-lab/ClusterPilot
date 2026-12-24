@@ -1,0 +1,68 @@
+✔ directory identity survives reordering, renames, duplicate labels, missing and added devices (13.961375ms)
+✔ reject conflicting identifiers, invalid coordinates and a foreign directory (0.716791ms)
+✔ capacity is scoped to one target, grant, clock and valid measurements (2.528542ms)
+✔ a broken device connection never repeats a capacity request (0.440667ms)
+✔ refuse mismatched, revoked, failed, stale and cancelled replies (21.1295ms)
+✔ local focus follows an unambiguous host, projects with multiple hosts keep their starting point (0.193166ms)
+✔ unverified scopes and old records never join a current deployment (0.286458ms)
+✔ an interrupted local continuation is marked as partial, not an empty host (0.194875ms)
+✔ the live directory reader includes an independent machine and continues through 1001 programs (281.784334ms)
+✔ fleet overview separates observations from graph facts and never invents ownership (1.616792ms)
+✔ service names remain hints, generic containers and misleading substrings are not host infrastructure (0.084791ms)
+✔ only current, unambiguous project leads are shown, never prefix matches (0.295125ms)
+✔ one application folder keeps the different scopes, raw IDs and selection boundaries (0.374917ms)
+✔ standalone network programs, conflicting owners and cross-deployment projects stay distinct (0.875542ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 432.713042
+=== RUN   TestBrowserLogin
+Mac sign-in and creation of a discoverable key passed
+Graph read recovers once, persistent outage and HTTP errors clear the view, chat sent once
+Four mapped sites, owner chat, graph handoff, capacity grants and patrol passed desktop
+Protected project, atlas, catalog, patterns, query and return passed desktop
+Globe landing, isolated preview and management return passed desktop
+Four mapped sites, owner chat, graph handoff, capacity grants and patrol passed small
+Protected project, atlas, catalog, patterns, query and return passed small
+Globe landing, isolated preview and management return passed small
+Globe stayed round across five sidebar switches, including back-to-back prompts
+Four devices, failed units, dated snapshot, shared projects and independent schedules passed
+Temporary sign-in, trust, restart, external link, re-verification and remote removal passed
+Passkey sign-in, explicit logout and passkey removal passed
+--- PASS: TestBrowserLogin (33.23s)
+=== RUN   TestFleetTransport
+--- PASS: TestFleetTransport (0.00s)
+=== RUN   TestFleetGraph
+--- PASS: TestFleetGraph (0.92s)
+=== RUN   TestFleetDailyChecks
+--- PASS: TestFleetDailyChecks (1.19s)
+=== RUN   TestFleetAfterExpiry
+--- PASS: TestFleetAfterExpiry (0.86s)
+=== RUN   TestFleetAssignmentScope
+--- PASS: TestFleetAssignmentScope (1.03s)
+PASS
+ok  	clusterpilot/web	38.490s
+=== RUN   TestBrowserLogin
+Mac sign-in and creation of a discoverable key passed
+Graph read recovers once, persistent outage and HTTP errors clear the view, chat sent once
+Four mapped sites, owner chat, graph handoff, capacity grants and patrol passed desktop
+Protected project, atlas, catalog, patterns, query and return passed desktop
+Globe landing, isolated preview and management return passed desktop
+Four mapped sites, owner chat, graph handoff, capacity grants and patrol passed small
+Protected project, atlas, catalog, patterns, query and return passed small
+Globe landing, isolated preview and management return passed small
+Schedule settings passed across management, desktop and 320px phone, including concurrent saves
+Unavailable read preserved the last dated sample, next receipt refreshed with no graph change
+Enrolled service check, owner-created project and second browser readback passed
+Temporary sign-in, trust, restart, external link, re-verification and remote removal passed
+Isolated shared selection, responsive services, explicit confirmation and refresh passed
+Passkey sign-in, explicit logout and passkey removal passed
+--- PASS: TestBrowserLogin (34.32s)
+=== RUN   TestBackgroundInventory
+--- PASS: TestBackgroundInventory (0.06s)
+PASS
+ok  	clusterpilot/web	34.670s

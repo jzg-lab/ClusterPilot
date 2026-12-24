@@ -8,6 +8,7 @@ import {panels} from "./panels.js";
 import {directoryScene} from "./directory.js";
 import {connections,passage} from "./connections.js";
 import {serviceDiscovery} from "./discovery.js";
+import {serviceSections} from "./organization.js";
 import {bytes} from "../../capacity.js";
 
 const query=()=>new URLSearchParams(location.search);
@@ -42,8 +43,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     filtered:()=>{focusQuestion();if(local)stack.show(device,ui.selected(),data.focus,ui.filter(),ui.expanded())}});
   function focusQuestion(){
     if(!device?.discovery?.node||!ui.selected()?.programs||graph&&!local)return;
-    const key=ui.expanded();
-    service.focusServices(serviceGroups(device,ui.filter()).filter(g=>!key||key===g.key));
+    service.focusServices(serviceSections(serviceGroups(device,ui.filter()),ui.expanded()));
   }
   const patrol=$("patrol"),step=$("step"),report=$("report");
   const overview=$("overview"),identity=$("identity"),summary=$("summary");
@@ -83,16 +83,14 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     device=host(node);
     service.activate(device);
     if (graph&&!local)ui.graph(node);
-    else {
-      ui.show(node,device);
-      if(local)stack.show(device,node,data.focus,ui.filter(),ui.expanded());
-      else {
-        map.select(device?.id,focus&&device?.id!==lastSite);
-        lastSite=device?.id;
-      }
-    }
+    else ui.show(node,device);
     service.view(node,device,graph&&!local,previousQuestion);
     focusQuestion();
+    if(local)stack.show(device,node,data.focus,ui.filter(),ui.expanded());
+    else if(!graph){
+      map.select(device?.id,focus&&device?.id!==lastSite);
+      lastSite=device?.id;
+    }
     previousQuestion=null;
     talk.select(node);
     remember(node);

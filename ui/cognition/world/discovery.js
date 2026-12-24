@@ -1,6 +1,6 @@
 import {$,el,button,icon,rpc,show,close} from "../view.js";
 import {owner} from "./catalog.js";
-import {purpose,projectLead} from "./organization.js";
+import {organizedGroups,purpose,projectLead} from "./organization.js";
 import {checkDate,checkDetails,scheduleDialog} from "./schedule.js";
 import {artwork,person} from "./art.js";
 import {reduced} from "./globe.js";
@@ -135,8 +135,9 @@ export function serviceDiscovery({fail,refresh,choose}) {
       banner.hidden=false;
     }
     if(!active?.length||(!node.programs&&!active.includes(node)))return;
-    const parent=document.body.dataset.space==="host"?$("overview").firstElementChild:$("earth");
-    const before=parent===$("earth")?null:parent.firstElementChild.nextSibling;
+    // Keep fleet questions with the inventory so switching devices never resizes the globe.
+    const parent=scan.node||document.body.dataset.space==="host"?$("overview").firstElementChild:$("earth");
+    const before=parent===$("earth")?null:(parent.querySelector(".organized-list")??parent.firstElementChild).nextSibling;
     if(bubble.parentElement!==parent) {
       parent.insertBefore(bubble,before);
       bubble.hidden=false;
@@ -265,12 +266,13 @@ export function serviceDiscovery({fail,refresh,choose}) {
     const first=nodes[0],scope=first.observation.scope;
     const multiple=scan.node&&nodes.length>1;
     const lead=scan.node&&projectLead(first.observation,scan,catalog.projects);
-    const info=scan.node&&purpose(first.observation);
-    const title=multiple?scope+" · "+nodes.length+" 项可一起关联":
-      scan.node?(first.observation.source==="compose"?scope:first.name)+" · "+info.title:nameList(nodes)+" 给哪个项目用？";
+    const folder=scan.node&&organizedGroups(catalog.objects.get(scan.device)).find(g=>g.items.includes(first));
+    const part=folder?.children?.find(g=>g.items.includes(first));
+    const target=!lead&&folder?.kind==="folder"?folder.group+(part?" · "+part.label:""):first.name;
+    const title=scan.node?"哪个项目在用「"+target+"」？":nameList(nodes)+" 给哪个项目用？";
     const note=lead?lead.reason+"「"+lead.project.name+"」，可核对后关联。":
-      multiple?"同一部署中的 "+[...new Set(nodes.map(n=>purpose(n.observation).title))].join("、")+"，可按需勾选。":
-      scan.node?(first.observation.source==="compose"?first.name+" · ":"独立容器 · ")+"需要时可以关联项目。":
+      multiple?nodes.length+" 项可以一起关联，也可以只选其中几项。":
+      scan.node?"可以先跳过，之后再从详情里关联。":
       nodes.length>1?"它们都来自 "+scope+"，可以一起选。":scope+" · "+first.name;
     const actions=el("div","answers");
     if(!scan.node)for(const project of catalog.projects.filter(p=>p.id!==catalog.focus).slice(0,2)) {

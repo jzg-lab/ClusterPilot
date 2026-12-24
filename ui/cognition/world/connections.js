@@ -1,5 +1,5 @@
 import {$,el,button,icon,type,show as dialog,close} from "../view.js";
-import {purpose} from "./organization.js";
+import {purpose,serviceSections} from "./organization.js";
 import {serviceGroups} from "./catalog.js";
 import {artwork,ns,observationText,person} from "./art.js";
 import {reduced} from "./globe.js";
@@ -60,8 +60,8 @@ export function connections({choose,ask,inspect}) {
   function draw(follow=false) {
     let groups=serviceGroups(host,filter);
     if(filter==="overview"){
-      const primary=groups.filter(g=>expanded?g.key===expanded:!g.background);
-      if(primary.length)groups=primary;
+      const primary=expanded?groups:groups.filter(g=>!g.background);
+      groups=serviceSections(primary.length?primary:groups,expanded);
     }
     const all=groups.flatMap(g=>g.items);
     size=perPage();
@@ -112,7 +112,7 @@ export function connections({choose,ask,inspect}) {
       frame.style.flexGrow=items.length;
       if(group.source==="compose") {
         frame.classList.add("compose");
-        frame.append(el("small","deployment",icon("Boxes"),el("span","",group.group)));
+        frame.append(el("small","deployment",icon("Boxes"),el("span","",group.label??group.group)));
       }
       const pending=items.filter(n=>host.discovery?.asking.includes(n.id));
       if(pending.length)destinations.push({pending:true,via:pending});

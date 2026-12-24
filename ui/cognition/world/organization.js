@@ -11,11 +11,11 @@ describe("rabbitmq kafka nats","消息队列","在不同服务之间传递消息
 describe("minio","对象存储","为应用保存文件等对象。");
 describe("prometheus node-exporter","指标采集","收集程序或设备的运行指标。");
 describe("grafana","监控看板","把指标和日志展示为图表。");
-describe("x-ui 3x-ui","网络管理面板","通常用来管理网络节点和连接配置。");
-describe("remnanode remnawave-node","网络节点","通常由 Remnawave 管理，负责处理网络连接。");
-describe("remnawave","网络管理服务","通常用来集中管理网络节点和用户。");
-describe("web frontend front ui client","网页前端","用户通过浏览器访问的页面或网页服务。","app");
-describe("backend api server","后端接口","接收应用请求并处理业务逻辑。","app");
+describe("x-ui 3x-ui","网络管理面板","通常用来设置和管理网络连接。");
+describe("remnanode remnawave-node","网络连接","通常由 Remnawave 管理，负责接收和转发网络连接。清单里看不到谁在使用它。","network");
+describe("remnawave","管理后台","通常用来集中管理 Remnawave 的用户和网络连接。","network");
+describe("web frontend front ui client","网页界面","在浏览器里显示页面，方便用户操作。","app");
+describe("backend api server","后台处理","接收用户请求，处理数据并返回结果。","app");
 describe("app application","应用主程序","处理这套应用的主要功能。","app");
 describe("worker jobs queue","后台任务","异步处理排队的耗时工作。","app");
 describe("migrate migration migrations","数据迁移","通常在部署时更新数据结构，执行后可以退出。","app");
@@ -47,12 +47,12 @@ system("systemd-udevd","设备管理","处理设备的识别和变化。");
 
 const components=new Map([
   ["web","网页网关"],["ui","用户展示与交互页"],["controller","设备管理中枢"],
-  ["executor","任务执行服务"],["inventory","服务清单采集"],["read-status","状态读取"],
-  ["node","设备节点"],["member-node","成员节点"],["peer","连接观察端"],["peers","连接观察"],
-  ["links","链路状态"],["link-local","本机链路"],["easytier","设备互联"],["member-mesh","设备组网"],
+  ["executor","任务执行服务"],["inventory","查找已安装的服务"],["read-status","状态读取"],
+  ["node","设备接入"],["member-node","设备接入"],["peer","检查设备连接"],["peers","检查设备连接"],
+  ["links","上报连接情况"],["link-local","检查本机连接"],["easytier","设备互联"],["member-mesh","设备互联"],
   ["publication","发布服务"],["admission-publisher","准入信息发布"],["admission-monitor","准入状态监测"],
   ["admission-source","准入信息来源"],["relay","备用中继"],["standby","备用连接"],
-  ["device-renew","设备续期"],["overlay-filter","组网访问控制"]
+  ["device-renew","设备续期"],["overlay-filter","限制设备间的访问"]
 ]);
 
 const hint=(title,explanation,kind="system")=>({title,explanation,kind});
@@ -61,10 +61,11 @@ export function purpose(obs) {
   const unit=obs.source==="systemd";
   const raw=obs.role.toLowerCase().replace(/\.service$/,"");
   const key=unit?raw.split("@")[0]:raw;
-  if(unit&&key.startsWith("clusterpilot-")){
+  if(key.startsWith("clusterpilot-")){
     const title=components.get(key.slice("clusterpilot-".length))??(/^clusterpilot-release-transfer\d*$/.test(key)?"发布传输":null);
     if(title)return hint(title,"按 ClusterPilot 的组件名称识别，具体归属以项目登记为准。","component");
   }
+  if(obs.source==="compose"&&obs.scope==="remnawave-node"&&key==="node")return names.get("remnanode");
   const known=names.get(raw)??names.get(key);
   // A container called "ssh" or "docker" is not a host system unit.
   if(known&&(unit||known.kind!=="system"))return known;
@@ -78,11 +79,11 @@ export function purpose(obs) {
     if(/^initrd-/.test(key))return hint("启动环境","在系统启动时准备磁盘和运行环境。");
   }
   const role=names.get(raw.split(/[-_.]/).at(-1));
-  return role&&role.kind!=="system"?role:unknown;
+  return role&&!["system","network"].includes(role.kind)?role:unknown;
 }
 
-const scopeHints=new Map([["minishop","小型商店"],["shop","商店"],["chat","聊天应用"],["blog","博客"],
-  ["gallery","相册"],["photos","相册"],["edge","访问入口"]]);
+const scopeHints=new Map([["minishop","小商店"],["shop","商店"],["chat","聊天应用"],["blog","博客"],
+  ["gallery","相册"],["photos","相册"],["edge","访问入口"],["studio","工作室"]]);
 function deploymentHint(scope) {
   for(const word of scope.toLowerCase().split(/[-_.]/).reverse()){
     if(scopeHints.has(word))return scopeHints.get(word);
@@ -110,66 +111,118 @@ function classify(obs,info,filter) {
   if(filter==="history")return ["history","历史清单",0];
   if(obs.source==="compose")return ["compose",obs.scope,0];
   if(obs.projects.length)return ["project","已关联项目",1,[...obs.projects].sort()];
-  if(obs.state==="failed")return ["failed","采集时失败",2];
-  if(obs.source==="docker")return ["docker","独立容器",3];
-  if(info.kind==="component")return ["component","ClusterPilot 相关",4];
-  if(info.kind==="system")return ["system","系统基础服务",9];
-  if(!obs.running)return ["idle","其他未运行服务",7];
-  if(info.kind==="unknown")return ["unknown","用途待识别",6];
-  return ["tool","独立服务",5];
+  if(info.kind==="component")return ["component","ClusterPilot",0];
+  if(info.kind==="network")return ["network","Remnawave",0];
+  if(info.kind==="system")return ["system","系统服务",9];
+  return ["other","其他程序",5];
 }
 function summarize(g,projects) {
   const ids=new Set(),titles=new Set();
-  let assigned=0;
+  g.assigned=0;
   g.items.sort((a,b)=>Number(b.observation?.state==="failed")-Number(a.observation?.state==="failed")||
     Number(!!b.observation?.running)-Number(!!a.observation?.running)||a.name.localeCompare(b.name,"en",{numeric:true}));
   for(const node of g.items){
     const obs=node.observation;
     if(!obs)continue;
-    if(obs.projects.length)assigned++;
+    if(obs.projects.length)g.assigned++;
     for(const id of obs.projects)ids.add(id);
     const info=purpose(obs);
     if(info.kind!=="unknown")titles.add(info.title);
   }
-  const related=[...ids].map(id=>projects.get(id)).filter(Boolean);
-  if(g.kind==="project"&&related.length)g.group=related.join("、");
-  g.assigned=assigned;
-  g.related=related;
-  const description=g.kind==="compose"?deploymentHint(g.group):null;
-  const priority=["网络管理服务","网页前端","后端接口","应用主程序","数据库","缓存","后台任务"];
-  const order=s=>priority.includes(s)?priority.indexOf(s):priority.length;
-  const roles=[...titles].sort((a,b)=>order(a)-order(b));
-  g.summary=roles.slice(0,4).join("、")+(roles.length>4?"等":"");
-  if(description)g.summary=description+(g.summary&&!g.summary.includes(description.slice(0,2))&&
-      !(description==="访问入口"&&g.summary==="网站入口")?" · "+g.summary:"");
-  if(g.kind==="system"&&roles.length>4)g.summary="主机日常运行与维护";
-  if(g.kind==="failed"&&g.items.some(n=>purpose(n.observation).kind==="unknown")){
-    g.summary=g.summary&&titles.size?g.summary+"、用途待识别":g.items[0].name;
-  }
-  if(!g.summary)g.summary=g.items.slice(0,3).map(n=>n.name).join("、")+(g.items.length>3?"等":"");
-  g.background=["system","idle","registered"].includes(g.kind);
+  g.ids=[...ids];
+  g.related=g.ids.map(id=>projects.get(id)).filter(Boolean);
+  if(g.kind==="project"&&g.related.length)g.group=g.related.join("、");
+  const roles=[...titles];
+  g.summary=roles.slice(0,3).join("、")+(roles.length>3?"等":"");
+  if(g.kind==="system")g.summary="维持服务器日常运行";
+  if(g.kind==="other"&&!g.summary)g.summary="用途待识别";
+  g.background=["system","registered"].includes(g.kind);
   return g;
 }
-// Shared prefixes only affect the reading order. An actual deployment of
-// the base name must exist. Never turn a prefix into a project or a bundle.
-function adjacentDeployments(groups) {
-  const bases=new Set(groups.filter(g=>g.kind==="compose").map(g=>g.group));
-  const counts=new Map();
-  for(const g of groups){
-    if(g.kind!=="compose")continue;
-    const prefix=g.group.split(/[-_.]/,1)[0];
-    if(prefix.length<4||!bases.has(prefix)||["test","demo","prod","stage","default","docker"].includes(prefix.toLowerCase()))continue;
-    g.prefix=prefix;
-    counts.set(prefix,(counts.get(prefix)??0)+1);
+
+// Only fold a known part into an existing app on this device. A common
+// first word (or a generic environment name) alone isn't evidence.
+const parts=new Map([...scopeHints,["node","网络连接"],["web","网页"],["frontend","网页"],
+  ["api","后台处理"],["backend","后台处理"],["worker","后台任务"],["admin","管理后台"]]);
+function application(g,scopes) {
+  if(g.kind!=="compose")return [g.group,g.kind==="project"?"已关联服务":g.summary];
+  const scope=g.group.toLowerCase();
+  const match=scope.match(/^(.+)[-_.]([^-_.]+)$/);
+  if(scope==="remnanode")return ["Remnawave","网络连接"];
+  if(scope==="clusterpilot")return ["ClusterPilot","主应用"];
+  if(scope==="remnawave")return ["Remnawave","管理后台"];
+  if(match&&parts.has(match[2])){
+    const base=match[1];
+    if(base==="remnawave")return ["Remnawave",parts.get(match[2])];
+    if(base.length>=4&&scopes.has(base)&&!["test","demo","prod","stage","default","docker"].includes(base))
+      return [scopes.get(base),parts.get(match[2])];
   }
-  for(const g of groups){
-    if(counts.get(g.prefix)>1)g.familySize=counts.get(g.prefix);
-    else delete g.prefix;
+  return [g.group,deploymentHint(scope)??"主应用"];
+}
+
+function folders(groups,projects) {
+  const scopes=new Map(groups.filter(g=>g.kind==="compose").map(g=>[g.group.toLowerCase(),g.group]));
+  const roots=new Map(),result=[],apps=[],owners=new Map();
+  function record(name,id){
+    const key=name.toLowerCase();
+    owners.set(key,owners.has(key)&&owners.get(key)!==id?null:id);
   }
-  return groups.sort((a,b)=>a.order-b.order||(b.familySize??0)-(a.familySize??0)||
-    (a.prefix&&b.prefix?a.prefix.localeCompare(b.prefix,"en"):0)||
-    Number(b.group===b.prefix)-Number(a.group===a.prefix)||
-    b.items.length-a.items.length||a.group.localeCompare(b.group,"en",{numeric:true}));
+  for(const [id,name] of projects)record(name,id);
+  for(const g of groups)if(g.kind==="compose")for(const id of g.ids)record(g.group,id);
+  for(const g of groups){
+    if(!["project","compose","component","network"].includes(g.kind)){result.push(g);continue}
+    const [base,part]=application(g,scopes);
+    // A part can contradict the base app's owner, never establish it.
+    const key=base.toLowerCase();
+    if(g.ids.some(id=>id!==owners.get(key)))owners.delete(key);
+    if(g.ids.length>1){result.push(g);continue}
+    g.label=part;
+    apps.push([base,g]);
+  }
+  // Keep a renamed app together only while its project is unambiguous.
+  for(const [base,g] of apps){
+    const id=g.ids[0]??owners.get(base.toLowerCase());
+    const key=JSON.stringify(["folder",id??base]);
+    if(!roots.has(key))roots.set(key,{key,kind:"folder",order:0,group:projects.get(id)??base,children:[]});
+    roots.get(key).children.push(g);
+  }
+  for(const root of roots.values()){
+    const list=root.children;
+    const title=root.group.toLowerCase();
+    const main=list.find(g=>g.group.toLowerCase()===title);
+    list.sort((a,b)=>Number(b===main)-Number(a===main)||b.items.length-a.items.length||a.group.localeCompare(b.group,"en"));
+    root.items=list.flatMap(g=>g.items);
+    root.assigned=list.reduce((count,g)=>count+g.assigned,0);
+    root.related=[...new Set(list.flatMap(g=>g.related))];
+    if(list.length===1||!list.some(g=>g.source==="compose")){
+      root.source=list[0].source;
+      delete root.children;
+    }else {
+      const labels=list.map(g=>g.label);
+      for(const g of list){
+        if((g.label==="主应用"&&g!==main)||labels.indexOf(g.label)!==labels.lastIndexOf(g.label))g.label=g.group;
+      }
+    }
+    if(title==="clusterpilot")root.summary="管理设备和服务";
+    else if(title==="remnawave"){
+      const part=list.length===1&&list[0].label;
+      root.summary=part==="网络连接"?"接收和转发网络连接":part||"管理用户和网络连接";
+    }else if(!root.assigned&&/^ai[-_.]chat[-_.]web$/.test(title)){
+      root.group="聊天应用";
+      root.summary="发送和接收消息";
+    }else if(root.children)root.summary=list.slice(0,3).map(g=>g.label).join("、")+(list.length>3?"等":"");
+    else root.summary=deploymentHint(title)??list[0].summary;
+    result.push(root);
+  }
+  return result;
+}
+
+export const containsGroup=(g,key)=>g.key===key||!!g.children?.some(child=>child.key===key);
+export function serviceSections(groups,key){
+  return groups.flatMap(g=>{
+    if(!key||g.key===key)return g.children??[g];
+    return g.children?.filter(child=>child.key===key)??[];
+  });
 }
 
 // A single, unambiguous lead may be shown before the owner opens the
@@ -195,5 +248,7 @@ export function organizedGroups(device,filter="overview") {
     if(!groups.has(key))groups.set(key,{key,group,kind,order,source:kind==="compose"?kind:null,items:[]});
     groups.get(key).items.push(node);
   }
-  return adjacentDeployments([...groups.values()].map(g=>summarize(g,projects)));
+  const lists=[...groups.values()].map(g=>summarize(g,projects));
+  return (filter==="overview"?folders(lists,projects):lists).sort((a,b)=>a.order-b.order||
+    b.items.length-a.items.length||a.group.localeCompare(b.group,"en",{numeric:true}));
 }

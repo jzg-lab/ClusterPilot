@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {allowed,catalog,inventory,reading,sample,localHost,serviceGroups,attachObservations} from "../ui/cognition/world/catalog.js";
-import {organizedGroups,matchesService,purpose,projectLead} from "../ui/cognition/world/organization.js";
+import {organizedGroups,matchesService,purpose,projectLead,serviceSections,containsGroup} from "../ui/cognition/world/organization.js";
 import {directoryScene} from "../ui/cognition/world/directory.js";
 
 const registry=JSON.parse(await readFile(new URL("../deploy/web/workspace/project.json",import.meta.url),"utf8"));
@@ -180,11 +180,10 @@ test("fleet overview separates observations from graph facts and never invents o
   const groups=serviceGroups(device,"overview"),gallery=groups.find(g=>g.group==="gallery");
   assert.equal(gallery.assigned,2);
   assert.deepEqual(gallery.related.sort(),["共享","相册"]);
-  assert.match(gallery.summary,/相册.*网页前端.*数据库.*缓存/);
+  assert.match(gallery.summary,/数据库.*缓存.*网页界面/);
   assert.deepEqual(groups.find(g=>g.kind==="project").items.map(n=>n.id).sort(),[14,15]);
-  assert.deepEqual(groups.find(g=>g.kind==="system").items.map(n=>n.id),[9]);
-  assert.deepEqual(groups.find(g=>g.kind==="unknown").items.map(n=>n.id),[13]);
-  assert.deepEqual(groups.find(g=>g.kind==="failed").items.map(n=>n.id),[12]);
+  assert.deepEqual(groups.find(g=>g.kind==="system").items.map(n=>n.id),[12,9]);
+  assert.deepEqual(groups.find(g=>g.kind==="other").items.map(n=>n.id).sort((a,b)=>a-b),[8,10,13]);
   assert.deepEqual(groups.flatMap(g=>g.items.map(n=>n.id)).sort((a,b)=>a-b),[2,3,4,5,6,8,9,10,11,12,13,14,15,16]);
   const all=key=>organizedGroups(device,key).flatMap(g=>g.items.map(n=>n.id)).sort((a,b)=>a-b);
   assert.deepEqual(all("history"),[7]);
@@ -230,7 +229,73 @@ test("only current, unambiguous project leads are shown, never prefix matches",(
   const programs=["albums-shop","demo","demo-api","albums","different","common-frontend","common-db"].map((scope,id)=>
     ({id,name:"web",observation:{...item,scope}}));
   const groups=organizedGroups({programs,projects:[]});
-  assert.equal(groups.length,programs.length);
-  assert.deepEqual(groups.filter(g=>g.prefix).map(g=>g.group),["albums","albums-shop"]);
-  assert.ok(groups.every(g=>!g.assigned&&g.items.length===1));
+  assert.equal(groups.length,programs.length-1);
+  assert.deepEqual(groups.find(g=>g.group==="albums").children.map(g=>g.group),["albums","albums-shop"]);
+  assert.ok(serviceSections(groups).every(g=>!g.assigned&&g.items.length===1));
+});
+
+test("one application folder keeps the different scopes, raw IDs and selection boundaries",()=>{
+  const programs=[];
+  const add=(scope,roles,options={})=>{
+    for(const role of roles.split(" ")){
+      const id=programs.length+1;
+      programs.push({id,name:role,observation:{id,scope,role,source:"compose",projects:[],current:true,running:1,state:"running",...options}});
+    }
+  };
+  add("remnawave-edge","nginx");
+  add("remnawave-node","remnanode");
+  add("remnawave","remnawave postgres redis");
+  add("remnawave-minishop","frontend backend postgres redis worker");
+  add("remnawave-minishop","migrate",{running:0,state:"exited"});
+  add("ai_chat_web","chat");
+  add("system","clusterpilot-member-node.service",{source:"systemd",projects:[50]});
+  add("system","clusterpilot-links.service clusterpilot-link-local.service clusterpilot-inventory.service clusterpilot-member-mesh.service clusterpilot-standby.service",{source:"systemd"});
+  const device={programs,projects:[{project:{id:50,name:"ClusterPilot"}}]};
+  const original=structuredClone(device);
+  const groups=organizedGroups(device);
+  const network=groups.find(g=>g.group==="Remnawave");
+  assert.equal(groups.length,3);
+  assert.equal(network.items.length,11);
+  assert.deepEqual(network.children.map(g=>[g.label,g.items.length]),[["管理后台",3],["小商店",6],["访问入口",1],["网络连接",1]]);
+  const shop=network.children[1];
+  assert.equal(containsGroup(network,shop.key),true);
+  assert.deepEqual(serviceSections(groups,network.key),network.children);
+  assert.deepEqual(serviceSections(groups,shop.key),[shop]);
+  assert.equal(serviceSections(groups,"missing").length,0);
+  assert.ok(shop.items.every(n=>n.observation.scope==="remnawave-minishop"));
+  const host=groups.find(g=>g.group==="ClusterPilot");
+  assert.equal(host.assigned,1);
+  assert.equal(host.items.length,6);
+  assert.equal(host.children,undefined);
+  assert.equal(groups.find(g=>g.group==="聊天应用").items.length,1);
+  assert.equal(organizedGroups(device,"containers").filter(g=>g.source==="compose").length,5);
+  assert.deepEqual(serviceSections(groups).flatMap(g=>g.items.map(n=>n.id)).sort((a,b)=>a-b),programs.map(n=>n.id));
+  assert.deepEqual(device,original);
+});
+
+test("standalone network programs, conflicting owners and cross-deployment projects stay distinct",()=>{
+  const row=(id,source,scope,role,projects=[])=>({id,name:role,observation:{id,source,scope,role,projects,current:true,running:1,state:"running"}});
+  const programs=[row(1,"docker","docker","remnanode"),row(2,"systemd","system","remnanode.service"),
+    row(3,"systemd","system","x-ui.service"),row(4,"docker","docker","another-remnanode"),
+    row(5,"compose","remnawave-edge","web",[81]),row(6,"compose","store","worker",[81]),
+    row(7,"compose","store-web","web",[82]),row(8,"systemd","system","nginx.service",[81]),
+    row(9,"compose","store-test","db"),row(10,"compose","store-api","api",[81,82])];
+  const device={programs,projects:[{project:{id:81,name:"商店"}},{project:{id:82,name:"主页"}}]};
+  const groups=organizedGroups(device);
+  const ids=name=>groups.find(g=>g.group===name).items.map(n=>n.id).sort((a,b)=>a-b);
+  assert.deepEqual(ids("Remnawave"),[1,2]);
+  assert.match(groups.find(g=>g.group==="Remnawave").summary,/接收和转发/);
+  assert.match(purpose(programs[0].observation).explanation,/清单里看不到/);
+  assert.deepEqual(ids("其他程序"),[3,4]);
+  assert.deepEqual(ids("商店"),[5,6,8]);
+  assert.deepEqual(ids("主页"),[7]);
+  assert.deepEqual(ids("store-test"),[9]);
+  assert.deepEqual(ids("store-api"),[10]);
+  assert.deepEqual(organizedGroups({...device,programs:[programs[0]]})[0].items,[programs[0]]);
+  const entry=row(11,"compose","store-edge","nginx");
+  const renamed=organizedGroups({...device,programs:[programs[5],entry]});
+  assert.deepEqual(renamed.map(g=>[g.group,g.items.length,g.assigned]),[["商店",2,1]]);
+  const conflict=organizedGroups({...device,programs:[programs[5],programs[6],entry]});
+  assert.equal(conflict.length,3);
+  assert.deepEqual(entry.observation.projects,[]);
 });

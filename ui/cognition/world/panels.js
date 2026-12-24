@@ -4,6 +4,7 @@ import {pathNames} from "../../topology.js";
 import {allowed,reading,serviceGroups} from "./catalog.js";
 import {artwork,observationText} from "./art.js";
 import {explanation,shelf} from "./shelf.js";
+import {containsGroup,purpose,serviceSections} from "./organization.js";
 import {checkDate} from "./schedule.js";
 import {reduced} from "./globe.js";
 
@@ -245,8 +246,8 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       lists=host?serviceGroups(host,filter):[];
     }
     if(filter==="overview"){
-      if(host.programs.includes(node))expanded=lists.find(g=>g.items.includes(node))?.key;
-      if(!lists.some(g=>g.key===expanded))expanded=null;
+      if(host.programs.includes(node))expanded=serviceSections(lists).find(g=>g.items.includes(node))?.key;
+      if(!lists.some(g=>containsGroup(g,expanded)))expanded=null;
     }else expanded=null;
     if(sheet===node)return;
     const changed=sheet&&sheet.id!==node.id;
@@ -255,16 +256,18 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     const device=!!node.programs,isProject=node.class.entity==="project";
     const place=node.location;
     const obs=node.observation;
+    const usage=obs&&scan?.node&&purpose(obs);
     const current=node.discovery?.items.filter(item=>item.current);
     const caption=scan?.node&&device&&scan.request?
       "清单 "+current.length+" 项 · 采集时运行 "+current.filter(n=>n.running).length+" 项":
       current&&scan.request?[current.length?(scan.live?"上次自检 ":"本次 ")+current.length+" 项服务，"+current.reduce((sum,n)=>sum+n.instances,0)+" 个实例":"暂无有效样本",
       scan.items.length>current.length?"另有 "+(scan.items.length-current.length)+" 项历史记录":""].filter(Boolean).join(" · "):
       device?[short(node),place?place.place+" · "+place.area+"级位置":"未登记位置"].join(" · "):
+      usage?observationText(obs):
       obs?[obs.source==="systemd"?"系统服务":obs.scope,obs.source==="compose"?"Docker Compose":obs.source==="docker"?"Docker":"systemd",observationText(obs)].filter(Boolean).join(" · "):
       isProject?(data.discovery||data.inventories?"项目":"项目 · 只读快照"):type(node)[1];
     const head=el("div","object-head",el("span","object-icon",artwork(node)),
-      el("div","",el("h1","",node.name),note(caption)));
+      el("div","",el("h1","",usage&&usage.kind!=="unknown"?usage.title:node.name),note(caption)));
     if(current?.length&&!scan.live)head.append(el("span","running",current.filter(n=>n.running>0).length+" 项运行中"));
     const parts=[head];
     if (device) {
@@ -303,7 +306,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
         }),between.length,"",!scan));
       }
     } else {
-      if(obs&&scan?.node)parts.push(button("返回 "+host.name+" 的清单","ArrowLeft",()=>choose(host.id),"return-to-host"),explanation(obs));
+      if(usage)parts.push(button("返回 "+host.name+" 的清单","ArrowLeft",()=>choose(host.id),"return-to-host"),explanation(obs,usage));
       const rows=data.links.filter(f=>f.source===node.id || f.target===node.id);
       if (isProject) {
         const devices=data.devices.filter(d=>d.projects.some(r=>r.project.id===node.id));
@@ -322,7 +325,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       open.append(icon("ArrowRight"));
       if(device&&scan?.node){
         const title=el("div","shelf-title",el("h2","","项目与应用"),open);
-        parts.splice(parts.findIndex(p=>p.classList.contains("inventory-lead")),0,title);
+        parts.splice(parts.findIndex(p=>p.classList.contains("organized-filters")),0,title);
       }
       else parts.push(open);
       parts.push(button(node.location?"在地球上定位":"回到现实空间","Globe",()=>locate(node),"to-earth"));

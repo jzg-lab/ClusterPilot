@@ -31,7 +31,7 @@ for(const key of ["A","B","C","D"]){
   const unknown=current.filter(r=>purpose(r).kind==="unknown");
   const count=fn=>items.filter(fn).length;
   console.log([key,current.length,count(filters.running),count(filters.history),count(filters.failed),
-    groups.find(g=>g.kind==="system")?.items.length??0,groups.filter(g=>g.kind==="compose").length,
+    groups.find(g=>g.kind==="system")?.items.length??0,new Set(current.filter(r=>r.source==="compose").map(r=>r.scope)).size,
     count(filters.containers),unknown.length,unknown.filter(r=>r.running).length,
     current.filter(r=>r.projects.length).length].join("\t"));
 }

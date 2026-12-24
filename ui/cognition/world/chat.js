@@ -12,10 +12,12 @@ export function conversation() {
     if (box.hidden) return;
     const earth=document.body.dataset.space==="earth";
     const anchor=earth && !$("technician").hidden ? $("person") : $("ask-pi");
+    const clearance=Math.max(8,$("spaces").getBoundingClientRect().bottom+10);
+    box.style.maxHeight=innerHeight-clearance-8+"px";
     const a=anchor.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight;
     const cx=a.left+a.width*.5,left=clamp(cx-w*.5,9,innerWidth-w-9);
-    const above=a.top>h+30 && earth;
-    const top=clamp(above?a.top-h-17:a.bottom+13,8,innerHeight-h-8);
+    const above=earth&&a.top-h-17>=clearance;
+    const top=clamp(above?a.top-h-17:a.bottom+13,clearance,innerHeight-h-8);
     box.classList.toggle("above",above);
     box.classList.toggle("overlap",top<a.bottom && top+h>a.top);
     box.style.setProperty("--tip",clamp(cx-left-6,16,w-28)+"px");
