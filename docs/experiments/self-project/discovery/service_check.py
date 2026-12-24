@@ -6,6 +6,7 @@ the historic web19 replay. Run from the repository root after building the examp
 """
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import time
@@ -48,6 +49,52 @@ def source_checks():
     assert partial["coverage"] == [dict(source="compose", ok=False, count=0), dict(source="systemd", ok=True, count=2)]
 
 
+def expiry_and_atomicity():
+    # Drive a private test pipe directly, never the Linux collector.
+    grant = dict(profile="cpdexpiry", source="cpdexpiry-0123456789ab", sources=SOURCES, until=int(time.time())+300)
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder)/"services.sqlite"
+        work = Workspace(folder, grant)
+        try:
+            report = dict(sample(), profile=grant["source"], observed=int(time.time())-4)
+            original = work.request("workspace")
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TRIGGER fail BEFORE INSERT ON service_delta BEGIN SELECT RAISE(ABORT,'test'); END")
+            assert ingest(work, report)["error"] == "storage_unavailable"
+            assert work.request("workspace") == original
+            with sqlite3.connect(path) as db:
+                assert db.execute("SELECT count(*) FROM service_item").fetchone() == (0,)
+                db.execute("DROP TRIGGER fail")
+            assert ingest(work, report)["verified"] == 1
+        finally:
+            work.close()
+        with sqlite3.connect(path) as db:
+            db.execute("""UPDATE cognition_fact SET body=json_set(body,'$.fact.value.observed',?)
+                          WHERE json_extract(body,'$.fact.field')='自检清单'""", (int(time.time())-901,))
+        work = Workspace(folder, grant)
+        try:
+            reader = ServiceReader(work)
+            assert reader.call({"op":"list"})["match"] == "unknown"
+            assert reader.call({"op":"list","history":True})["total"] == 4
+            assert work.request({"service":act(work, "assign", [10000], [2])}) == {"error":"denied"}
+            report["items"].pop(1)
+            report["coverage"][0]["count"] = 1
+            report["observed"] += 1
+            assert ingest(work, report)["verified"] == 1
+            assert reader.call({"op":"list","history":True})["total"] == 1
+            assert reader.call({"op":"list"})["total"] == 3
+        finally:
+            work.close()
+        with sqlite3.connect(path) as db:
+            assert db.execute("SELECT count(*) FROM service_delta WHERE change='absent'").fetchone() == (1,)
+            db.execute("DELETE FROM service_item WHERE item=10000")
+        work = Workspace(folder, grant)
+        try:
+            assert work.request("workspace") == {"error":"conflict"}
+        finally:
+            work.close()
+
+
 def run(folder):
     source_checks()
     work = Workspace(folder)
@@ -65,10 +112,18 @@ def run(folder):
         assert ingest(work, source) == {"error": "stale"}
         assert ingest(work, dict(source, observed=t+1, profile="other")) == {"error": "stale"}
         assert ingest(work, dict(source, observed=t+50)) == {"error": "stale"}
+        unavailable = dict(source, observed=t+1, items=[], coverage=[
+            dict(source=s, ok=False, count=0) for s in SOURCES])
+        assert "error" in ingest(work, unavailable)
         report = work.request("workspace")
         data = report["discovery"]
         assert len(data["items"]) == 4 and sum(r["instances"] for r in data["items"]) == 5
         web, worker = data["asking"]
+        assert all(r["object"] == (42 if r["id"] == 42 else None) for r in data["items"])
+        assert first["verified"] == first["checked"] == 1
+        summary = ServiceReader(work).call({"op": "summary"})
+        assert summary["current"] == 4 and "services" not in summary and "identity" not in str(summary)
+        assert not ServiceReader(work).call({"op":"list", "id": web})["services"][0]["projects"]
         broken = dict(source, observed=t+1, items=[source["items"][0]]*2+source["items"][2:])
         assert ingest(work, broken) == {"error": "conflict"}
         assert work.request("workspace") == report
@@ -77,10 +132,10 @@ def run(folder):
         assert work.request({"service": act(work, "assign", [web], [2], snapshot)}) == {"error": "stale"}
         assert work.request({"service": dict(act(work, "assign", [web], [2]), request="other")}) == {"error": "stale"}
         owner = work.request({"service": act(work, "assign", [web, worker], [2])})
-        assert owner["checked"] == owner["verified"] == 4
+        assert owner["checked"] == owner["verified"] == 10
         log = work.pipe({"audit": owner["task"]})
         assert [next(iter(a["event"])) for a in log["journal"]["actions"]] == ["tool", "commit"]
-        assert len(log["journal"]["operations"]) == 4
+        assert len(log["journal"]["operations"]) == 10
         assert work.request({"service": act(work, "assign", [web], [3], report)}) == {"error": "stale"}
         source["items"][0].update(instances=3, running=3)
         second = dict(source["items"][0], identity="other", scope="studio-2")
@@ -105,7 +160,9 @@ def run(folder):
     try:
         reader = ServiceReader(fresh)
         assert reader.call({"op": "inspect"}) == reader.call({"op": "assign"}) == {"error": "denied"}
+        assert reader.call(dict(op="list", at=summary["at"])) == {"error":"stale"}
         cards = reader.call({"op": "list", "source": "compose"})
+        assert "identity" not in str(cards) and "receipt" not in str(cards)
         assert cards["total"] == 3 and cards["next"] is None
         assert reader.call({"op": "list", "id": web})["total"] == 1
         assert reader.call({"op": "list", "source": "compose", "role": "web"})["total"] == 2
@@ -140,5 +197,6 @@ def run(folder):
 
 
 if __name__ == "__main__":
+    expiry_and_atomicity()
     with tempfile.TemporaryDirectory() as folder:
         print(json.dumps(run(folder), ensure_ascii=False, indent=2))

@@ -67,6 +67,25 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 4. 授权内按本批范围逐台核对手动读取、双方回执、页面、四端基线和 D 的一次性状态。通过后各端用 `install.py` 的 `confirm`，最后 A 用 `link_gateway.py confirm`。再查所有保护计时器、服务与回执。
 5. **撤销采集或回退。** 仅当机器仍为本批次且确认需要撤销时，在相应采集目录执行 `python3 -IB install.py A rollback`，按本机替换编号。撤去采集进程、socket、单元及本次创建的专用身份。单端停止不会更新网关计划。整批回退时先在 r21 执行 `python3 -IB link_gateway.py rollback` 恢复 web20，再撤下 A、B、C 的采集程序。检查本次保护计时器均已失效，按 r20 工具、站点链接和四端报告复核。保留原凭据目录、数据库、审计与现场供受控处置。不要在已升级的机器重放旧版命令。
 
+## 服务清单离线副本
+
+本节仅用于验证开发版。所有者另行指定停写的可信旧多设备工作区和同批成员配置。开发 Agent 在隔离机上读取完整的 SQLite 备份，输出到空目录。无需登录设备、发起自检或延长任何授权。没有获准备份时用[四机合成回放](../experiments/self-project/README.md#服务清单与认知网络分离)。单设备试验和临时实验室使用新工作区。
+
+1. 先用原版本核对可读性，保留原程序、配置、库和完整备份。确保没有在途任务或其他写入。不要单独复制正在写入的主库文件。记录每台当前、历史、已确认、跳过、上次回执和来源覆盖。
+2. 在仓库根目录构建新版清单程序。下列命令假设 `old_db` 和 `members` 分别为停写备份和同批配置的绝对路径。目标已存在、活动任务、冲突或不匹配时停止，保留原文件。
+
+   ```sh
+   set -eu
+   cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-services
+   work="$(mktemp -d)"
+   python3 -B scripts/migrate_service_inventory.py "$old_db" "$work/services.sqlite"
+   (cd deploy/web/workspace && printf '%s\n' '{"owner":"workspace"}' |
+     ../../../node-rs/target/debug/clusterpilot-services --fleet "$members" "$work")
+   ```
+
+3. [转换程序](../../scripts/migrate_service_inventory.py)保留原操作与轨迹，生成新工作区标识和版本。只移出由采集自动创建、没有独立信息的服务叶子。对照第 1 步逐台读明细，核对登记对象和承载边、项目关联、历史、首次和最近回执、授权、任务与两份日志。详见[验收判据](../delivery/results.md#服务清单与认知网络分离)。复核新样本用 `python3 -B scripts/review_service_inventory.py "$work/services.sqlite" "$task"`，任务编号取自新版自检的完成回执。
+4. 隔离回退用旧程序重开原文件，旧库不接收新版写入。不要把新文件交给旧程序，不要在原文件上重复转换。正式站 web24 和已封存的 web25 候选使用旧数据目录。正式切换前需单独处理停写窗口、目录切换、验收与恢复，以及开放写入之后新增的回执和归属。
+
 ## 单设备服务清单试用
 
 本节供开发 Agent 在一次性 Linux 环境联调 Rust 目标直连。正式站使用[原网限期服务自检](#原网限期服务自检)。由所有者指定一台已入网的 Linux、可见来源、期限、是否允许定时读取。以下 C 只是示例。先见[验收范围](../experiments/self-project/README.md#单设备定时发现)。

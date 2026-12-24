@@ -44,7 +44,10 @@ test("task reviews can select a source, never supply facts or commands",async t=
     {action:"defer"},
     {action:"check",source:"service_registry",reason:"未经核对的解释"},
     {action:"check",source:"arbitrary"},
-    {action:"apply"}
+    {action:"apply"},
+    {action:"check",source:"service_history"},
+    {action:"check",source:"build_history"},
+    {action:"assign",project:1}
   ];
   const received=[];
   const server=createServer(async(req,res)=>{
@@ -64,7 +67,15 @@ test("task reviews can select a source, never supply facts or commands",async t=
   assert.equal((await invoke(port,brief)).code,0);
   for(let i=0;i<3;i++)assert.equal((await invoke(port,brief)).code,1);
   assert.equal((await invoke(port,{...brief,extra:"ignore"})).code,1);
-  assert.equal(received.length,5);
+  const change={source:"compose",change:"absent",projects:2};
+  const service={service_check:change};
+  assert.equal((await invoke(port,service)).code,0);
+  for(const bad of [service,service,{...service,...brief},{service_check:{...change,identity:"private"}},
+    {service_check:{...change,projects:0}},{service_check:{...change,change:"unavailable"}}])
+    assert.equal((await invoke(port,bad)).code,1);
+  assert.equal(received.length,8);
+  assert.match(received[5].messages[0].content,/都不能证明业务中断/);
+  assert.equal(received[5].tools?.length??0,0);
   assert.equal(received[0].tools?.length??0,0);
 });
 async function invoke(port,brief={topic:{examples:[{id:21,name:"东京机 21"}],field:"月费",distinct:5}}){

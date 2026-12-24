@@ -13,7 +13,7 @@ export const person=()=>asset("tech");
 export function artwork(node) {
   if(node.computer)return icon("Monitor");
   if(node.programs)return asset("rack");
-  if(node.class.entity==="project"||node.class.entity==="replica")return asset("folder");
+  if(node.members||node.class.entity==="project"||node.class.entity==="replica")return asset("folder");
   // These symbols are decoration. Neither artwork nor a display name
   // establishes the type, identity, running state or owner of a service.
   const name=node.name.toLowerCase();
@@ -26,10 +26,10 @@ export function observationText(item) {
   if(!item)return "已登记";
   if(!item.current)return "历史记录";
   if(item.status_at){
-    if(!item.running)return item.state==="failed"?"采集时失败":item.state==="exited"?"采集时已退出":"采集时未运行";
+    if(!item.running)return item.state==="failed"?"采集时程序报错":item.state==="exited"?"采集时已退出":"采集时未运行";
     return item.instances>1?"采集时运行 "+item.running+"/"+item.instances:"采集时运行";
   }
-  if(!item.running)return item.state==="exited"?"已退出":item.state==="failed"?"失败":"未运行";
+  if(!item.running)return item.state==="exited"?"已退出":item.state==="failed"?"程序报错":"未运行";
   if(item.running!==item.instances)return item.running+" / "+item.instances+" 运行中";
   return item.instances+" 实例";
 }

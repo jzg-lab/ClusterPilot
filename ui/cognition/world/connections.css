@@ -94,6 +94,9 @@ body[data-space=host] #modes{animation:open-stack .21s .1s var(--ease) backwards
 .deployment span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #stack .service-card{flex:1;max-width:156px;min-height:115px;flex-direction:column;gap:6px;padding:13px 4px;isolation:isolate}
 .service-card .object-artwork{width:45px;height:39px}
+#stack .application-card{max-width:176px;min-height:124px;padding-inline:9px}
+#stack .application-card .object-artwork{width:51px;height:44px}
+#stack .application-card:hover .object-artwork{translate:0 -2px}
 #stack .service-card small{margin-top:0;font-size:11.5px}
 #stack .service-card.asking{border-color:#e7b781}
 .tier-projects{justify-content:space-evenly}

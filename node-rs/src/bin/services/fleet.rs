@@ -84,7 +84,7 @@ impl Member {
             // independently of any device report or user-entered name.
             if !base
                 .iter()
-                .any(|e| matches!(e,Fact::Link{source:1,target,until:None,..} if *target==object))
+                .any(|e| matches!(e,Fact::Link{source:1,target,kind:Kind::Related(_),until:None,..} if *target==object))
             {
                 return Err(Fault::Denied);
             }
@@ -256,24 +256,52 @@ impl Fleet {
             for id in self.devices.keys().copied().collect::<Vec<_>>() {
                 let member = self.select(id)?.clone();
                 let sample = self.workspace.snapshot()?;
-                let mut scan = serde_json::to_value(&sample)?;
+                let mut scan = sample.summary();
                 scan["live"] = json!(true);
                 scan["node"] = json!(member.node);
-                // Optional owner action, independent of automatic reminders.
-                scan["bundles"] = json!(
-                    sample
-                        .questions()
-                        .into_iter()
-                        .filter(|ids| ids.len() > 1)
-                        .collect::<Vec<_>>()
-                );
+                scan["asking"] = json!(sample.asking);
                 scan["status_at"] = json!(sample.observed);
                 scan["until"] = json!(member.until);
                 scans.push(scan)
             }
+            if self.workspace.live()? != at {
+                return Err(Fault::Stale);
+            }
             return Ok(
                 json!({"at":at,"focus":1,"demo":false,"published":true,"inventories":scans}),
             );
+        }
+        if let Some(body) = owner.get("inventory") {
+            if owner.as_object().is_none_or(|o| o.len() != 1) {
+                return Err(Fault::Denied);
+            }
+            let r: Reference = serde_json::from_value(body.clone())?;
+            self.select(r.id)?;
+            if self.workspace.live()? != r.at {
+                return Err(Fault::Stale);
+            }
+            let scan = self.workspace.snapshot()?;
+            let bundles: Vec<_> = scan
+                .questions()
+                .into_iter()
+                .filter(|g| g.len() > 1)
+                .collect();
+            if self.workspace.live()? != r.at {
+                return Err(Fault::Stale);
+            }
+            return Ok(
+                json!({"at":r.at,"device":scan.device,"request":scan.request,
+                "observed":scan.observed,"status_at":scan.observed,"last_request":scan.last_request,
+                "items":scan.items,"added":scan.added,"bundles":bundles}),
+            );
+        }
+        if let Some(body) = owner.get("catalog") {
+            if owner.as_object().is_none_or(|o| o.len() != 1) {
+                return Err(Fault::Denied);
+            }
+            let q = catalog::Lookup::parse(body)?;
+            self.select(q.device)?;
+            return self.workspace.lookup(q, "viewer");
         }
         if let Some(action) = owner.get("service") {
             let req: ActionRequest = serde_json::from_value(action.clone())?;

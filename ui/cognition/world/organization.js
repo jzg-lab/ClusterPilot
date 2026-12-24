@@ -301,3 +301,17 @@ export function organizedGroups(device,filter="overview") {
   return (scopes?folders(lists,projects,scopes):lists).sort((a,b)=>a.order-b.order||
     b.items.length-a.items.length||a.group.localeCompare(b.group,"en",{numeric:true}));
 }
+
+// Folder cards are a temporary projection. Keep the actual members so
+// only their registered edges can support a project line.
+export function applicationTier(groups,expanded) {
+  const parent=groups.find(g=>g.key===expanded);
+  if(expanded&&!parent?.children)return serviceSections(groups,expanded);
+  const entries=parent?.children??groups.filter(g=>!["system","other","history"].includes(g.kind));
+  const cards=entries.map(g=>({
+    id:"group:"+g.key, groupKey:g.key, members:g.items,
+    name:parent?g.label:g.group,
+    summary:g.summary, parts:g.children?.length
+  }));
+  return [{items:cards}];
+}

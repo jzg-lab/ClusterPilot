@@ -43,16 +43,19 @@ def run(folder, previous=None):
                                 input=(json.dumps(message) + "\n").encode(), timeout=20)
         return json.loads(result.stdout)
 
+    if previous:
+        from migrate_service_inventory import migrate
+        source = folder/"services.sqlite"
+        source.rename(folder/"legacy.sqlite")
+        migrate(folder/"legacy.sqlite", source)
+
     def view():
         ws = call({"owner": "workspace"})
         scan, = ws["inventories"]
-        if previous:
-            old = call({"owner": "workspace"}, previous)
-            prior, = old["inventories"]
-            assert "bundles" not in prior
-            # Only the grouping of the next question may differ after rollback.
-            prior["asking"], prior["bundles"] = scan["asking"], scan["bundles"]
-            assert old == ws == call({"owner": "workspace"})
+        assert "items" not in scan and "bundles" not in scan
+        detail = call({"owner":{"inventory":{"id":scan["device"],"at":ws["at"]}}})
+        assert detail.pop("at") == ws["at"] and detail["request"] == scan["request"]
+        scan.update(detail)
         return ws["at"], scan
 
     def change(items, op="assign"):
@@ -99,16 +102,18 @@ def run(folder, previous=None):
     rows.pop()
     missing, = [r["id"] for r in scan["items"] if r["identity"] is None]
     assert change([missing])["error"] == "denied"
-    assert change(first, "skip")["verified"] == 6
+    assert change(first, "skip")["verified"] == 1
     assert directory(reads) == {"error": "stale"}
     print("OK · batched directory matches individual reads, rejects writes, mixed and stale requests")
     assert change(second)["error"] == "stale"
     at, scan = view()
+    assert not any(i["object"] for i in scan["items"] if i["id"] in first)
     assert scan["bundles"] == [second] and scan["asking"] == second
     assert change(first)["error"] == "denied"
-    assert change(second)["verified"] == 4
+    assert change(second)["verified"] == 10
     at, scan = view()
     assert scan["bundles"] == [] and len(scan["asking"]) == 1
+    assert all(r["object"] == r["id"] for r in scan["items"] if r["projects"])
     assert sum(r["skipped"] for r in scan["items"]) == 6
     assert sum(bool(r["projects"]) for r in scan["items"]) == 2
     # Identical role and scope, new instance. Preserve the old owner's choice
@@ -128,8 +133,9 @@ def run(folder, previous=None):
 if __name__ == "__main__":
     if len(sys.argv) > 2:
         raise SystemExit("usage: bundles.py [web21-reader]")
+    sys.path.insert(0, str(ROOT / "scripts"))
     previous = Path(sys.argv[1]).resolve(strict=True) if len(sys.argv) == 2 else None
     with tempfile.TemporaryDirectory() as work:
         run(Path(work), previous)
     if previous:
-        print("OK · web21 seed and web22 → web21 → web22 reads agree at all four checkpoints")
+        print("OK · legacy seed migrated to a new file, owner actions and restart checks passed")

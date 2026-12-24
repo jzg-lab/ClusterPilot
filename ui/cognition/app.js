@@ -59,11 +59,12 @@ const world=__WORLD__?workspace({
     savedCamera=null;
     // The service stack and the globe display the same authorized inventory.
     // Full relations, refreshes and writes still go through the kernel.
-    if(host&&state.sample.inventories&&world.contains(node,state.at)&&!$("map").hasAttribute("aria-busy")){
+    if(host&&world.contains(node,state.at)&&(node.recordOnly||state.sample.inventories&&!$("map").hasAttribute("aria-busy"))){
       serial++;
       const {at,sample,scene,nodes,depth,folded}=state;
-      lastEntity=node.id;
-      state={at,sample,scene,nodes,selected:node,mode,tab:"links",depth,folded};
+      lastEntity=node.anchor??node.id;
+      const selected=node.recordOnly?world.anchor(node):node;
+      state={at,sample,scene,nodes,selected,localItem:node.recordOnly?node.id:null,mode,tab:"links",depth,folded};
       render();
       return;
     }
@@ -114,7 +115,7 @@ function snapshot(){
   if(!state)return {};
   const {selected,mode,depth,folded,query:q,tab}=state;
   const d=state.discovery;
-  return {id:selected.id,mode,equipment:state.equipment,scope:d?.scope,batches:d?.batches,pattern:d?.index,page:d?.page,omit:d?.report.omitted,after:state.atlas?.start,depth,folded,spec:q?.spec,layout:q?.layout,grouping:q?.grouping,goal:q?.goal?.node.id,
+  return {id:selected.id,mode,localItem:state.localItem,equipment:state.equipment,scope:d?.scope,batches:d?.batches,pattern:d?.index,page:d?.page,omit:d?.report.omitted,after:state.atlas?.start,depth,folded,spec:q?.spec,layout:q?.layout,grouping:q?.grouping,goal:q?.goal?.node.id,
     index:q?.index,tab,settings:sceneView.capture()};
 }
 function render(settings){
@@ -224,7 +225,7 @@ async function load(req={},opts={}){
       const saved=world?.savedSelection(at);
       const view=params.get(sample.published?"mode":"view"),layout=params.get("layout");
       const example=sample.demo&&sample.info.examples.find(e=>e.kind===params.get("example"));
-      if(saved?.local&&world?.graph()&&Number.isInteger(saved.object))req={mode:"host",id:saved.object};
+      if(saved?.local&&world?.graph()&&Number.isInteger(saved.object))req={mode:"host",id:saved.object,localItem:saved.record};
       else if(view==="patterns")req={mode:"patterns"};
       else if(example)req={spec:example,id:example.root,layout:layout==="flow"?"flow":"space"};
       else if((sample.demo||sample.published)&&view==="concept")req={mode:"concept"};
@@ -291,7 +292,7 @@ async function load(req={},opts={}){
     if(selected.class!=="concept")lastEntity=id;
     const query=spec?projection(spec,scene,req.layout||"space"):null;
     if(query)query.grouping=req.grouping;
-    state={at,sample,scene,atlas,nodes,selected,mode,tab,query,folded,depth,discovery,equipment,...detail};
+    state={at,sample,scene,atlas,nodes,selected,mode,tab,query,folded,depth,discovery,equipment,...detail,localItem:req.localItem};
     if(spec){scene.focus=id;trace(state,req.goal,req.index)}
     prepared?.commit();
     $("notice").hidden=true;

@@ -1,0 +1,54 @@
+Four devices
+=== RUN   TestBrowserLogin
+Mac sign-in and creation of a discoverable key passed
+Graph read recovers once, persistent outage and HTTP errors clear the view, chat sent once
+Four mapped sites, owner chat, graph handoff, capacity grants and patrol passed desktop
+Protected project, atlas, catalog, patterns, query and return passed desktop
+Globe landing, isolated preview and management return passed desktop
+Four mapped sites, owner chat, graph handoff, capacity grants and patrol passed small
+Protected project, atlas, catalog, patterns, query and return passed small
+Globe landing, isolated preview and management return passed small
+Four selected racks centered, round throughout, settled raster restored preview [{"name":"北京","positions":29,"offset":0,"error":0.0009124087591241281,"frames":32,"sharp":true,"selected":true,"folders":["ClusterPilot"]},{"name":"东京","positions":29,"offset":0,"error":0.0009124087591241281,"frames":32,"sharp":true,"selected":true,"folders":["ClusterPilot","gallery"]},{"name":"土耳其","positions":27,"offset":0,"error":0.0009124087591241281,"frames":32,"sharp":true,"selected":true,"folders":["ClusterPilot","gallery"]},{"name":"香港","positions":30,"offset":0,"error":0.0009124087591241281,"frames":32,"sharp":true,"selected":true,"folders":["gallery","ClusterPilot"]}]
+Recovered a dropped batch. Directory and both spaces usable before full terrain, without repeated graph reads
+Four selected racks centered, round throughout, settled raster restored full [{"name":"北京","positions":29,"offset":0,"error":0.0009124087591241281,"frames":33,"sharp":true,"selected":true,"folders":["ClusterPilot"]},{"name":"东京","positions":29,"offset":0,"error":0.0009124087591241281,"frames":32,"sharp":true,"selected":true,"folders":["ClusterPilot","gallery"]},{"name":"土耳其","positions":27,"offset":0,"error":0.0009124087591241281,"frames":32,"sharp":true,"selected":true,"folders":["ClusterPilot","gallery"]},{"name":"香港","positions":30,"offset":0,"error":0.0009124087591241281,"frames":32,"sharp":true,"selected":true,"folders":["gallery","ClusterPilot"]}]
+Globe stayed round across five sidebar switches, including back-to-back prompts
+Four devices, failed units, dated snapshot, shared projects and independent schedules passed
+Directory denial clears the prior inventory without replay and sync restores it
+Failed terrain leaves inventory usable and sync restores the selected site
+Temporary sign-in, trust, restart, external link, re-verification and remote removal passed
+Passkey sign-in, explicit logout and passkey removal passed
+--- PASS: TestBrowserLogin (34.75s)
+PASS
+ok  	clusterpilot/web	35.277s
+
+Single and local demo
+=== RUN   TestBrowserLogin
+Mac sign-in and creation of a discoverable key passed
+Graph read recovers once, persistent outage and HTTP errors clear the view, chat sent once
+Four mapped sites, owner chat, graph handoff, capacity grants and patrol passed desktop
+Protected project, atlas, catalog, patterns, query and return passed desktop
+Globe landing, isolated preview and management return passed desktop
+Four mapped sites, owner chat, graph handoff, capacity grants and patrol passed small
+Protected project, atlas, catalog, patterns, query and return passed small
+Globe landing, isolated preview and management return passed small
+Schedule settings passed across management, desktop and 320px phone, including concurrent saves
+Unavailable read preserved the last dated sample, next receipt refreshed with no graph change
+Enrolled service check, owner-created project and second browser readback passed
+Temporary sign-in, trust, restart, external link, re-verification and remote removal passed
+Isolated shared selection, responsive services, explicit confirmation and refresh passed
+Passkey sign-in, explicit logout and passkey removal passed
+--- PASS: TestBrowserLogin (34.54s)
+=== RUN   TestBackgroundInventory
+--- PASS: TestBackgroundInventory (0.05s)
+PASS
+ok  	clusterpilot/web	34.904s
+
+Go race
+ok  	clusterpilot/web	4.575s
+?   	clusterpilot/web/cmd/clusterpilot-inventory	[no test files]
+ok  	clusterpilot/web/cmd/clusterpilot-links	2.080s
+?   	clusterpilot/web/cmd/clusterpilot-provision	[no test files]
+?   	clusterpilot/web/cmd/clusterpilot-publication	[no test files]
+ok  	clusterpilot/web/cmd/clusterpilot-publisher	1.983s
+ok  	clusterpilot/web/internal/admission	1.895s
+ok  	clusterpilot/web/mesh	2.001s

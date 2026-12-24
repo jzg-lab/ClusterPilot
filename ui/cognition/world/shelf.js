@@ -28,7 +28,7 @@ function serviceRow(node,choose,projects,titles,group) {
     const assigned=obs.projects.map(id=>projects.get(id)).filter(Boolean);
     if(assigned.length)label.append(el("small","assignment","已关联 "+assigned.join("、")));
     const state=!obs.current?"历史":obs.running?obs.instances>1?"运行 "+obs.running+"/"+obs.instances:"运行":
-      obs.state==="failed"?"失败":obs.state==="exited"?"已退出":"未运行";
+      obs.state==="failed"?"曾报错":obs.state==="exited"?"已退出":"未运行";
     row.append(el("small","observed-state "+(obs.current?obs.state:""),state));
     row.title=[original(obs),observationText(obs),info.explanation].join(" · ");
   }
@@ -49,7 +49,7 @@ function heading(g,scan,nested){
   }
   const failed=g.items.filter(n=>n.observation?.current&&n.observation.state==="failed").length;
   const count=el("span","group-count",g.items.length+" 项");
-  if(failed)count.append(el("span","failure-count",failed+" 项失败"));
+  if(failed)count.append(el("span","failure-count",failed+" 项曾报错"));
   return el("span","group-heading",nested?null:icon(icons[g.kind]),text,count);
 }
 
@@ -110,6 +110,7 @@ export function shelf(device,{group,service,choose,filter,expanded,change}) {
     const box=group(heading(g,scan,parent),()=>contents(g,parent),null,"program-list organized "+g.kind,opened);
     const toggle=box.firstElementChild;
     if(filter==="overview"){
+      toggle.dataset.group=g.key;
       sections.set(g,toggle);
       toggle.addEventListener("click",()=>{
         if(toggle.getAttribute("aria-expanded")==="true")select(g.key);
@@ -122,6 +123,7 @@ export function shelf(device,{group,service,choose,filter,expanded,change}) {
     sections.clear();
     const lists=serviceGroups(device,filter);
     holder.replaceChildren(...lists.map(g=>section(g)));
+    if(filter==="failed")holder.prepend(plain("这是上次自检时程序报告的状态，业务是否受影响还需核实。"));
     if(!lists.length)holder.append(plain("没有匹配的服务。"));
     for(const [key,b] of buttons)b.setAttribute("aria-pressed",key===filter);
     extra.value=buttons.has(filter)?"":filter;
@@ -133,7 +135,7 @@ export function shelf(device,{group,service,choose,filter,expanded,change}) {
     render();
     change(filter,expanded);
   }
-  for(const [key,title] of [["overview","按用途"],["failed","失败"],["current","全部"],["containers","容器"],
+  for(const [key,title] of [["overview","按用途"],["failed","曾报错"],["current","全部"],["containers","容器"],
       ["running","采集时运行"],["stopped","采集时未运行"],["system","系统服务"],["unknown","未关联"],["history","历史"]]){
     const count=scan.items.filter(obs=>matchesService(obs,key)).length;
     if(!count&&key!=="overview")continue;

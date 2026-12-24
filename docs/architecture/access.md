@@ -22,9 +22,18 @@
 4. **回执。** 网关只收本机身份对应、在途且未超时的请求。工作区再核对设备代号、来源、时间和身份，保存清单、项目归属、操作日志和轨迹。无变化时沿用原清单编号 `request`，用 `last_request` 核对新回执。局部复核未取得独立依据的关系继续保留未知。到期后双方停止新采集，已保存的观察与用户确认仍可查。
 5. **按部署关联。** web22 起只投影已获准的摘要。web24 的同一项目文件夹可展示多组部署和独立程序。文件夹及用途分组均不能作为批量写入的依据。[服务工作区](../../node-rs/src/bin/services/registry.rs)按当前设备和部署名列出可勾选的 Compose 角色，每批最多 6 项。限定当前运行、有实例标识、没有项目且未跳过的服务，同一来源和部署内的重复角色在接收时拒绝。确认时再次验证图版本、设备、清单编号和同批成员，按用户本次勾选的具体 ID 原子写入。跳过只能作用于当前提醒。单项调整保留原入口。归纳、相似名、项目提示均不写图，不授予新采集能力。已有观察与变更权限沿用原边界。
 
+### 清单与认知网络分离（开发版）
+
+所有者问「香港那台机器上的 web 给谁用？」先查[已登记的关系](resource-model.md#从描述到独立对象)，需要时再按设备、部署和角色缩小范围。同名多条保留各自身份。正式站 web24 仍沿用旧格式。
+
+- **写入。** [工作区](../../node-rs/src/bin/services/registry.rs)校验来源、时间和成员绑定。[清单表](../../node-rs/src/service_inventory/records.sql)与图共用一个私有 SQLite 文件。设备摘要、变化项和必要的图修改在同一事务提交。`service_item` 的编号用于追查，只有 `object` 非空才指向图对象。`service_delta` 留任务差异。内容相同的多设备回执只更新最近核对时间和 `last_request`，沿用原 `request`。全部来源无响应时拒收。部分来源无响应时旧项可查历史，待该来源返回再判断是否仍然缺项。
+- **所有者。** [多设备入口](../../node-rs/src/bin/services/fleet.rs)的 `workspace` 给出设备摘要。读单台明细用 `{"inventory":{"id":31,"at":版本}}`，版本来自同一工作区。确认或跳过仍经 `service` 核对设备、原请求、版本和当前记录。跳过只留选择。明确确认时才为普通记录创建服务、承载和使用关系。
+- **前台。** [隔离只读身份](../../scripts/service_spaces.py)固定目标，`summary` 看时间和覆盖，`list` 按 `source`、`scope`、`role`、`id` 和 `history` 筛选。用返回的 `next` 作 `start`，续页带回 `at`，每页至多 12 项。[工具](../../node-rs/src/bin/services/catalog.rs)用 `match` 区分一项、多项、样本中未见和无法判断。找到程序、已有可见项目关系、来源覆盖分别看 `found_in_sample`、`project_confirmed`、`source_covered`。不交付实例身份、所有者表单或确认回执。生产未给外部助手增加入口。
+- **后台。** [只读复核](../../scripts/review_service_inventory.py)按任务核对工具轨迹、已复核的设备摘要、差异和当前项目边。未变化、已被取代或无关联的项目不交模型。管理员明确调用本机治理 Pi 时只发送来源类别、变化种类和关联项目数。Pi 可选查项目、历史、任务轨迹或暂缓，不能改图、采集或执行操作。未接入生产调度。
+
 ### 隔离试点和单设备路径
 
-**隔离试点已跑通。** 用户展示与交互页选中一台实验设备点「发现服务」，开发机的[独立启动器](../../scripts/service_spaces.py)先向 [Rust 宿主](../../node-rs/examples/service_spaces.rs)核对版本、请求编号、设备和本机授权。使用明确指定的临时实验机时，启动器经本机 Colima 在该机内执行[固定摘要程序](../../scripts/service_summary.py)。服务和部署事实经 `Kernel::discover` 进入独立 SQLite 库，缺失项保留历史。可信映射由实验操作者另给，工具不按项目名猜测。页面确认和跳过经单独的所有者操作落库，同时保留当时选择、图变更、任务轨迹和复核结论。后任读取身份只沿授权边查回用途，单次采集另需启动者显式开启。复验方式和未解决项见[隔离实测](../experiments/self-project/README.md#双空间与服务发现隔离实测)。
+**隔离试点已跑通。** 用户展示与交互页选中一台实验设备点「发现服务」，开发机的[独立启动器](../../scripts/service_spaces.py)先向 [Rust 宿主](../../node-rs/examples/service_spaces.rs)核对版本、请求编号、设备和本机授权。使用明确指定的临时实验机时，启动器经本机 Colima 在该机内执行[固定摘要程序](../../scripts/service_summary.py)。新版使用上节的清单表，可信映射由实验操作者另给。单次采集另需启动者显式开启。复验方式和未解决项见[隔离实测](../experiments/self-project/README.md#双空间与服务发现隔离实测)。
 
 **单设备接入实现，仅作隔离试用。** 所有者在用户展示与交互页点「立即自检」，或明确开启网关定时读取。A 网关仅从本机配置选设备，通过受保护的本机 UI 服务 `/api/services` 以 management 调用 A 的 `GET /v1/nodes/{node}/services`。A 先查单独的 service_nodes 和截止时间。目标机通过现有受信连接验证 A/controller、策略版本、期限和来源，`GET /v1/services` 只给出[固定摘要](../../node-rs/src/service_inventory.rs)。验权通过后，Rust 目标连接固定的[本机套接字](../../deploy/peer/clusterpilot-services.socket)，由 systemd 启动一次[独立采集进程](../../deploy/peer/clusterpilot-services@.service)。不传入命令、路径、来源或设备名。采集器按本机授权读取，目标检查来源集合、采集时刻、绝对截止时间和大小。主机名、容量、同伴读取窗口、引导执行服务和 Pi 均未获得清单读取权。目标和 A 通过相同请求编号核查，不将清单正文写入传输审计。
 

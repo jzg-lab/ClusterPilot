@@ -32,10 +32,13 @@ module.exports=async function profile(page,url,cdp) {
         const start=performance.now();
         el.click();
         mark(action,start,await ready(test));
+        return start;
       }
       const device=name=>[...document.querySelectorAll("#directory .asset")].find(b=>b.textContent.includes(name));
       await click("digital",$("#digital"),()=>$("#stack .base-card")&&document.body.dataset.space==="host");
-      await click("host",device("东京"),()=>$("#stack .base-card").textContent.includes("东京"));
+      const selected=await click("host",device("东京"),()=>$("#stack .base-card").textContent.includes("东京"));
+      mark("host_ready",selected,await ready(()=>$("#overview h1")?.textContent.includes("东京")&&
+        $("#overview .live-check")&&$("#stack .application-card")));
       await click("earth",$("#real"),()=>document.body.dataset.space==="earth");
       for(const name of ["香港","北京","东京","土耳其"]){
         const start=await frame(),gaps=[];

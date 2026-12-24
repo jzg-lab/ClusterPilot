@@ -1,8 +1,51 @@
 # 用 ClusterPilot 自身核对线上与本机版本
 
-开发 Agent 从这里复查第一份真实项目接入记录。所有者指定 ClusterPilot 本身。开发 Agent 核对已有站点和本机仓库，经独立 MCP 身份整理关系、用另一身份读回，再从用户展示与交互页独立发起一次本机读取。Git 由本机目标子进程读取。首轮没有在 A 安装新程序，后续上线见[线上批次](#线上批次)。没有调用管理 Pi、治理 Pi、外部模型或引导执行服务。
+开发 Agent 从这里复查第一份真实项目接入记录。所有者指定 ClusterPilot 本身。开发 Agent 核对已有站点和本机仓库，经独立 MCP 身份整理关系、用另一身份读回，再从用户展示与交互页独立发起一次本机读取。Git 由本机目标子进程读取。首轮没有在 A 安装新程序或调用管理 Pi、治理 Pi、外部模型或引导执行服务。后续上线见[线上批次](#线上批次)，本机模型试验在各节单列。
 
 [直接看项目图](first/graph.jpg) · [本机版本与请求](first/board.jpg) · [后台复核](first/review.jpg) · [重新打开项目](../../delivery/cognition-handoff.md#查看真实工作树)
+
+## 服务清单与认知网络分离
+
+2026 年 12 月 24 日，北京时间。用户希望保留能核对的程序事实，打开数字空间先看重要关系。开发 Agent 在本机用[项目登记](../../../deploy/web/workspace/project.json)与[四机配置模板](../../../deploy/peer/inventory/members.json)复现。程序、业务项目、选择和异常均为合成数据。只按已有脱敏计数配比，没有读取生产清单、登录设备或变更授权。正式站仍为 web24。
+
+**相同输入的三种结果。** [脚本](discovery/catalog.py)用 `774d3667` 的旧程序建库，以新程序分别打开转换副本和重新建的库。每台最近一份和此前记录依次为 A 89 + 6、B 105 + 1、C 103 + 3、D 97 + 0。以项目 1 为起点，扫描上限 4,096，输出上限 512。三轮均未截断，均在第四跳找到 SQLite。[原始计数](discovery/catalog-scale.json)中的字节数按紧凑 UTF-8 JSON 计算，不含 HTTP 或压缩。
+
+| 量度 | 原库 | 转换副本 | 新建库 |
+| --- | ---: | ---: | ---: |
+| 当前记录 / 历史记录 | 394 / 10 | 394 / 10 | 394 / 10 |
+| 一跳 / 四跳节点 | 9 / 416 | 9 / 17 | 9 / 17 |
+| 四跳关系 | 423 | 24 | 24 |
+| 四跳视图字节 | 111,353 | 6,640 | 6,574 |
+| 首次工作区响应字节 | 91,454 | 1,386 | 1,386 |
+| 另取香港 B 明细字节 | 包含在首包 | 25,136 | 25,136 |
+
+- **是否丢了事实。** 转换前后按设备逐项比对 404 条、覆盖、选择、待确认项和回执。保留 5 个原有登记服务，另 399 条只在清单中。操作日志、执行轨迹、任务、权限和等值回执的原记录都保留。在另一个副本上额外确认 2 条、为 1 条加独立备注后保留 8 个对象。仅跳过的两条不建点。原库内容摘要未变，旧程序可重开。
+- **能否重开。** 按[离线操作说明](../../operations/runbook.md#服务清单离线副本)实际运行转换命令，重开取得四份摘要。另将[网页验收函数](../../../deploy/web/check_owner.py)的请求参数绑定到本机静态文件与临时工作区管道。按旧库、转换副本、确认两个程序并新增一个项目、重新打开原库的顺序，验收一跳 / 四跳分别为 9 / 416、9 / 17、11 / 20、9 / 416。四台设备的条数未变。没有调用登录、远程交接或上线入口。
+- **变化是否误传。** 两次 Compose 来源无响应，已关联的两项标为未知。一次全部恢复，一次更换一项身份。只把后者的原记录列为本次未见，新实例没有继承项目。另在旧库里模拟先缺一项、再来源中断，转换后恢复时只提交新缺的那项。故意改动工具轨迹里的计数时复核拒绝继续。未见只描述这份清单，不能证明卸载或故障。
+- **边界。** 512 个当前项分 43 页查完，无重号。513 项整份拒收。累计到 2,048 个身份后再加一批被拒，已有数据和图版本不变。这是保护上限，长期淘汰策略未验证。[故障回放](discovery/service_check.py)还覆盖全部来源不可用、记录缺失、过期后再采、跨设备写入和在清单写入时中断，图与清单同时回滚。
+
+**人看到什么。** 另用[浏览器固定样本](../../../deploy/web/service_fleet_test.go)检查登录、四地切换、跨空间返回、刷新和拒绝后清空。香港 B 的 107 项中，默认图只画两个应用分组。点 gallery 展开「相册」「工作室」，再进入程序。92 项系统服务收在侧栏。常规条目进「完整关系」落到真实设备。另在 ego lite 手动从香港 B 进入数字空间，展开部署并核对普通条目返回设备。[初始](discovery/catalog-overview.png) · [展开](discovery/catalog-features.png) · [320 像素窄屏](discovery/catalog-phone.png) · [浏览器记录](discovery/catalog-browser.log)
+
+**加载计时。** [计时脚本](discovery/navigation.cjs)对本机两个 API 各次请求增加 70 毫秒等待。先取目录再取当前机明细的首屏三轮为 472、495、510 毫秒，并发取为 405、393、393 毫秒。补上等待明细的判据后再跑三次，首屏中位数 399 毫秒，6 个请求、51,376 字节。切到数字空间 16 毫秒，从香港改选东京到卡片出现 12 毫秒，到东京应用和清单出现 106 毫秒，后者包含前者及一次 24,148 字节请求。回到地球 16 毫秒。早两组只计已完成请求，不能从卡片出现时的零请求推断已取全清单。比较仅限同机合成样本，不能推算公网耗时。[九轮逐次数据](discovery/catalog-navigation.json)
+
+**助手和治理 Pi。** 给定部署和角色后，工具能够分别返回已确认、找到但归属未知和样本未见。两条合成程序同时报错时只为涉及项目的一条准备复核。治理 Pi 在本机建议核对历史，未执行设备操作或修改工作区。模型选择仍会出错，产品展示工具返回的证据。研究归档独立于产品，见[引擎实验区](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md)。
+
+**复现。** 在仓库根目录用 Rust 1.89 和已安装的项目依赖构建。旧程序在临时目录单独构建，仅接触合成样本。浏览器的准备见[原隔离试验](#双空间与服务发现隔离实测)。比对完可清理本次生成的 `prior` 目录。
+
+```sh
+set -eu
+cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-services --bin clusterpilot-cognition --example service_spaces
+python3 -B docs/experiments/self-project/discovery/service_check.py
+prior="$(mktemp -d)"
+git archive 774d3667 node-rs deploy/web/workspace/project.json deploy/bootstrap/clusterpilot-member-mesh.service deploy/bootstrap/clusterpilot-member-node.service | tar -xf - -C "$prior"
+CARGO_TARGET_DIR="$prior/target" CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked --manifest-path "$prior/node-rs/Cargo.toml" --bin clusterpilot-services
+python3 -B docs/experiments/self-project/discovery/bundles.py "$prior/target/debug/clusterpilot-services"
+python3 -B docs/experiments/self-project/discovery/catalog.py "$prior/target/debug/clusterpilot-services"
+npm run build:web --prefix ui -- --cognition
+node ui/cognition/build.mjs --service-lab
+(cd deploy/web && CP_NAV_PROFILE=1 CP_WEB_BROWSER=1 CP_COGNITION_BROWSER=1 CP_FLEET_BROWSER=1 go test -count=1 -run '^TestBrowserLogin$' -v .)
+python3 -B docs/experiments/self-project/audit.py
+```
 
 ## 项目文件夹和地球切换
 
@@ -91,7 +134,7 @@ B 上最大文件夹有管理后台 3 项、小商店 6 项、备份任务 1 项
 
 **批量关联边界。** 构建下节的 Rust 程序后，在仓库根目录运行 `python3 -B docs/experiments/self-project/discovery/bundles.py`。[该用例](discovery/bundles.py)每步重开临时工作区。8 个运行角色分为 6 和 2。拒绝混批、单一批次跳过其中一部分、跨独立容器合并、无标识写入和重复来源角色。跳过前 6 项后确认后 2 项，替换其中 1 个实例。旧关联只随历史项保存，新实例无归属，另一项仍关联。测试不发网络请求。
 
-**跨版本复验。** 管理 Mac 用 web21 的 `b9ee882e` 版清单程序建临时库，在新版执行上段操作。初次打开、跳过、确认关联和替换实例后，各按 web22 → web21 → web22 的顺序重开。只排除 `asking` 和 `bundles` 两个版本间不同的提问字段，三次工作区内容逐一相同。旧程序看不到新版的批量选项，仍能读到原选择、回执和历史。先构建下节的新版调试程序，再在仓库根目录执行以下命令。生产库没有参与此实验。
+**跨版本复验（历史）。** 管理 Mac 用 web21 的 `b9ee882e` 版清单程序建临时库，在 web22 执行上段操作。初次打开、跳过、确认关联和替换实例后，各按 web22 → web21 → web22 的顺序重开。只排除 `asking` 和 `bundles` 两个版本间不同的提问字段，三次工作区内容逐一相同。旧程序看不到新版的批量选项，仍能读到原选择、回执和历史。以下命令只适用于当时的 `c82a0239` 工作树和该版调试程序。当前工作树按[新格式副本试验](#服务清单与认知网络分离)复验，不交叉打开同一文件。生产库没有参与此实验。
 
 ```sh
 set -eu

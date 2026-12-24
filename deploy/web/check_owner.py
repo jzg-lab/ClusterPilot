@@ -91,11 +91,24 @@ def check_cognition(request):
         check(counts == [9, 17] and len(scene["levels"]) == 6, "unexpected project projection")
     else:
         check(counts[0] >= 9 and counts[1] >= 17 and len(scene["levels"]) >= 6, "missing original facts")
+        for scan in fleet:
+            if "items" in scan:
+                continue  # A rollback to the earlier reader still serves the complete workspace.
+            detail = rpc({"inventory": {"id": scan["device"], "at": at}})
+            check(detail["device"] == scan["device"] and detail["at"] == at
+                  and detail["request"] == scan["request"], "wrong service detail")
+            scan["items"] = detail["items"]
+            check(sum(r["current"] for r in scan["items"]) == scan["current"]
+                  and len(scan["items"]) == scan["current"]+scan["history"], "wrong service counts")
+            check(all(r["object"] is not None or not r["projects"] for r in scan["items"]), "missing project")
         services = [(r["id"],s["device"]) for s in fleet for r in s["items"]]
         check(len({ref for ref,_ in services})==len(services), "duplicate service identities")
         deployed = {(f["source"],f["target"]) for item in scene["view"]["facts"]
                     if (f:=item["fact"]).get("kind")=="hosted_on"}
-        check(set(services) <= deployed, "missing device-to-service facts")
+        linked = {(r.get("object", r["id"]), s["device"]) for s in fleet for r in s["items"]
+                  if r.get("object", r["id"]) is not None}
+        check(linked <= deployed, "missing registered device-to-service facts")
+        check(not (set(services) - linked) & deployed, "unregistered service in graph")
         check(all(pair in services for pair in deployed if 10000<=pair[0]<500000), "unverified service")
         print("verified owner service lists", {s["node"]:sum(r["current"] for r in s["items"]) for s in fleet})
     names = {node["id"]: node["name"] for node in scene["view"]["nodes"]}

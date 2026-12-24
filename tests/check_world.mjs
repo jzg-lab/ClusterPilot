@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {allowed,catalog,inventory,reading,sample,localHost,serviceGroups,attachObservations} from "../ui/cognition/world/catalog.js";
-import {organizedGroups,matchesService,purpose,projectLead,serviceSections,containsGroup,serviceTitle} from "../ui/cognition/world/organization.js";
+import {applicationTier,organizedGroups,matchesService,purpose,projectLead,serviceSections,containsGroup,serviceTitle} from "../ui/cognition/world/organization.js";
 import {directoryScene} from "../ui/cognition/world/directory.js";
 
 const registry=JSON.parse(await readFile(new URL("../deploy/web/workspace/project.json",import.meta.url),"utf8"));
@@ -126,6 +126,40 @@ test("unverified scopes and old records never join a current deployment",()=>{
   assert.deepEqual(list("running"),[[109],[111]]);
   assert.deepEqual(list("stopped"),[[110]]);
   assert.deepEqual(list("history"),[[112]]);
+});
+
+test("raw observations can be opened without changing graph identities, hosts or project edges",()=>{
+  const data=make(),host=data.objects.get(32);
+  const ids=[...data.objects.keys()],edges=structuredClone(data.links),hosts=[...data.hosts.keys()];
+  const obs=(id,role,scope="gallery")=>({id,object:null,role,scope,source:scope==="system"?"systemd":"compose",
+    state:"running",instances:1,running:1,current:true,projects:[]});
+  const items=[obs(70000,"web"),obs(70010,"worker"),obs(70020,"web","gallery-shop"),
+    {...obs(70030,"cron.service","system"),state:"failed",running:0},obs(70040,"unfamiliar.service","system"),
+    {...obs(42,"clusterpilot-member-node.service","system"),object:42,projects:[1]}];
+  const scan={device:32,node:"C",live:true,items};
+  for(const wrong of [obs(41,"duplicate"),{...obs(70100,"fake"),projects:[1]},items[0]])
+    assert.throws(()=>attachObservations(data,{...scan,items:[...items,wrong]}));
+  assert.equal(data.records.size,0);
+  attachObservations(data,scan);
+  assert.deepEqual([...data.objects.keys()],ids);
+  assert.deepEqual([...data.hosts.keys()],hosts);
+  assert.deepEqual(data.links,edges);
+  assert.equal(data.records.size,5);
+  assert.equal(localHost(data,data.entry(70000)),host);
+  assert.equal(data.entry(70000).recordOnly,true);
+  assert.equal(data.entry(42),data.objects.get(42));
+  assert.deepEqual(host.projects[0].via.map(n=>n.id),[42]);
+  const groups=serviceGroups(host,"overview");
+  const cards=applicationTier(groups).flatMap(g=>g.items);
+  assert.deepEqual(cards.map(c=>c.name).sort(),["ClusterPilot","gallery"]);
+  const gallery=cards.find(c=>c.name==="gallery");
+  assert.equal(gallery.parts,2);
+  assert.equal(data.entry(gallery.id),undefined);
+  const parts=applicationTier(groups,gallery.groupKey)[0].items;
+  assert.deepEqual(parts.map(p=>p.members.length),[2,1]);
+  assert.deepEqual(applicationTier(groups,parts[0].groupKey)[0].items.map(n=>n.id),[70000,70010]);
+  assert.equal(serviceGroups(host,"failed")[0].items[0].id,70030);
+  assert.equal(serviceGroups(host,"current").flatMap(g=>g.items).length,items.length);
 });
 
 test("an interrupted local continuation is marked as partial, not an empty host",async()=>{

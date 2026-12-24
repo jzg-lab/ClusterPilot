@@ -108,45 +108,16 @@ class ServiceReader:
             scan = workspace["discovery"]
             return self.lab.request({"service": dict(op="inspect", at=workspace["at"],
                 device=scan["device"], request=scan["request"], services=[], projects=[])})
-        if not isinstance(operation, dict) or operation.get("op") != "list" or set(operation) - {"op", "source", "start", "scope", "role", "id"}:
+        if (not isinstance(operation, dict) or operation.get("op") not in ("summary", "list")
+                or set(operation) - {"op", "source", "start", "scope", "role", "id", "history", "at"}):
             return {"error": "denied"}
-        start, source = operation.get("start", 0), operation.get("source")
-        if (type(start) is not int or start < 0 or source not in (None, *SOURCES) or
-                ("id" in operation and type(operation["id"]) is not int) or
-                any(not isinstance(operation[k], str) or not 0 < len(operation[k]) <= 96
-                    for k in ("scope", "role") if k in operation)):
-            return {"error": "invalid_request"}
-        snapshot = self.lab.request("workspace")
-        if "error" in snapshot:
-            return snapshot
-        scan = snapshot["discovery"]
-        rows = [r for r in scan["items"] if r["current"] and (not source or r["source"] == source)
-                and all(r[k] == operation[k] for k in ("scope", "role", "id") if k in operation)]
-        stamp = self.lab.pipe({"successor": "workspace"})
-        if "error" in stamp or stamp["at"]["revision"] != snapshot["at"]["revision"]:
-            return {"error": "stale"}
-        # Business meaning is independently recovered from incoming project
-        # edges under a fresh read-only identity, not from the owner's form.
-        services = []
-        for row in rows[start:start+12]:
-            walk = {"root": {"id": row["id"], "at": stamp["at"]},
-                    "steps": [{"direction": "incoming", "kind": None}], "repeat": False}
-            page = self.lab.pipe({"successor": {"read": {"op": "explore", "walk": walk,
-                                  "budget": {"scans": 1024, "output": 128}}}})
-            if "error" in page:
-                return page
-            answer = page["answer"]
-            projects = {n["id"]: n["name"] for n in answer["nodes"] if n["class"] == {"entity": "project"}}
-            links = [d for d in answer["facts"] if d["fact"].get("source") in projects and
-                     d["fact"].get("target") == row["id"]]
-            item = {key: row[key] for key in ["id", "source", "scope", "role", "instances", "running", "state"]}
-            item["projects"] = [{"name": projects[d["fact"]["source"]], "evidence": d.get("evidence")} for d in links]
-            item["links_truncated"] = answer["truncated"]
-            services.append(item)
-        return dict(device=scan["device"], observed=scan["observed"], request=scan["request"],
-                    found_in_sample=bool(rows), scope_note="本次记录中找到服务与确认项目归属是两个独立事实。缺失不代表没有部署。",
-                    coverage=scan["coverage"], services=services, total=len(rows),
-                    next=start+12 if start+12 < len(rows) else None)
+        with self.lab.lock:
+            stamp = self.lab.pipe({"successor": "workspace"})
+            if "error" in stamp:
+                return stamp
+            if "at" in operation and operation["at"] != stamp["at"]:
+                return {"error": "stale"}
+            return self.lab.pipe({"successor": {"catalog": {**operation, **stamp}}})
 
 
 def agent(folder, grant, allow_inspect):

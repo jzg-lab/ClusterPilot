@@ -101,7 +101,8 @@ export function catalog(scene, details, live) {
   for (const project of projects) {
     for (const [device,via] of uses.get(project.id)) device.projects.push({project,via:[...via]});
   }
-  return {objects,devices,projects,links,hosts,live,home:devices.find(d=>d.home),truncated:scene.view.truncated,partial:scene.view.partial};
+  const records=new Map();
+  return {objects,records,entry:id=>objects.get(id)??records.get(id),devices,projects,links,hosts,live,home:devices.find(d=>d.home),truncated:scene.view.truncated,partial:scene.view.partial};
 }
 
 // A sync creates new device records. Share only the current record's
@@ -139,6 +140,7 @@ export function serviceGroups(device,filter="current") {
 
 export function localHost(data,node,previous) {
   if(node?.programs)return node;
+  if(node?.recordOnly)return data.objects.get(node.anchor);
   const hosts=data.hosts.get(node?.id);
   if(hosts)return hosts.find(d=>d.id===previous?.id)??(hosts.length===1?hosts[0]:null);
   const related=data.devices.filter(d=>d.projects.some(({project})=>project.id===node?.id));
@@ -150,14 +152,29 @@ export function attachObservations(data,sample) {
   const device=data.objects.get(sample.device);
   if(!device?.programs||device.inventoryOnly)return;
   if(sample.node&&sample.node!==device.key)throw Error("清单与设备登记不一致");
+  const seen=new Set();
+  for(const item of sample.items){
+    if(seen.has(item.id)||item.object!=null&&item.object!==item.id||
+        item.object===null&&(data.entry(item.id)||item.projects.length))throw Error("清单编号与资源登记冲突");
+    seen.add(item.id);
+  }
   if(!sample.live)data.discovery=sample;
   else if(!sample.node)data.serviceInventory=sample;
   device.discovery=sample;
   overviews.delete(device);
-  const items=new Map(sample.items.map(item=>[item.id,item]));
-  for(const node of device.programs)if(items.has(node.id)) {
-    const item=items.get(node.id);
-    node.observation=sample.live&&item.current?{...item,status_at:sample.status_at}:item;
+  const registered=new Map(device.programs.map(node=>[node.id,node]));
+  for(const item of sample.items){
+    let node=registered.get(item.id);
+    if(item.object===null){
+      // A local card is addressable inside this device only. Never append a
+      // graph link or send a catalog ID to the kernel as a graph reference.
+      const name=sample.fixture&&item.role==="redis.service"?"Redis":
+        item.source==="systemd"?item.role.replace(/\.service$/,""):item.role;
+      node={id:item.id,name,class:{entity:"service"},layers:[],recordOnly:true,anchor:device.id};
+      device.programs.push(node);
+      data.records.set(item.id,node);
+    }
+    if(node)node.observation=sample.live&&item.current?{...item,status_at:sample.status_at}:item;
   }
 }
 

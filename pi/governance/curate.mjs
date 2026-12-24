@@ -5,7 +5,7 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 
 // A local OpenAI-compatible server may implement guided decoding. The host
 // independently checks the answer, including allowed IDs and graph version.
-function responseFormat({topic,inspection,layers,peers,pattern,may_propose,task_check,knowledge_check}) {
+function responseFormat({topic,inspection,layers,peers,pattern,may_propose,task_check,knowledge_check,service_check}) {
   const text={type:"string",minLength:1,maxLength:60};
   const ids=items=>({type:"integer",enum:items.map(item=>item.id)});
   const branch=(key,props)=>({
@@ -16,12 +16,13 @@ function responseFormat({topic,inspection,layers,peers,pattern,may_propose,task_
     const oneOf=[branch("check",{question:text}),branch("defer",{})];
     return {type:"json_schema",json_schema:{name:"knowledge_check",strict:true,schema:{oneOf}}};
   }
-  if(task_check){
+  if(task_check||service_check){
     const oneOf=[
-      branch("check",{source:{type:"string",enum:["service_registry","build_history"]}}),
+      branch("check",{source:{type:"string",enum:service_check?
+        ["project_record","service_history","task_trace"]:["service_registry","build_history"]}}),
       branch("defer",{})
     ];
-    return {type:"json_schema",json_schema:{name:"task_check",strict:true,schema:{oneOf}}};
+    return {type:"json_schema",json_schema:{name:service_check?"service_check":"task_check",strict:true,schema:{oneOf}}};
   }
   if(pattern){
     const object=ids(pattern.examples.map(e=>e.center));
@@ -103,7 +104,18 @@ async function run() {
     "本轮只查看一个任务中尚未核实的构建职责。操作日志说明前台写了 builds，轨迹只证明它登记过这个关系。没有独立构建执行回执。设备还承担中继，不能凭中继推断构建职责。",
     "选择 check 建议核对长期分工登记 service_registry 或历史构建记录 build_history，或 defer 留待核对。只选来源，不附加解释，不派发操作、不提议授权、不改图。"
   ];
-  if(brief.knowledge_check){
+  const service=[
+    "本轮只核对一项有项目关联的服务变化。source 是采集来源，projects 是已关联的项目数。absent 表示本次来源响应但没有列出该实例，reported_failure 表示采集成功、程序当时报告失败。都不能证明业务中断或项目归属改变。",
+    "只用 check 选一份值得补查的现有资料，project_record 项目登记、service_history 历次清单、task_trace 任务轨迹，或者 defer 暂缓。不要归类、改图、执行任务或向用户提问。"
+  ];
+  if(brief.service_check){
+    const sample=brief.service_check;
+    if(Object.keys(brief).length!==1||Object.keys(sample).length!==3||
+        !["compose","docker","systemd"].includes(sample.source)||
+        !["absent","reported_failure"].includes(sample.change)||
+        !Number.isSafeInteger(sample.projects)||sample.projects<1||sample.projects>100)
+      throw Error("invalid service material");
+  }else if(brief.knowledge_check){
     const {concept,reason,examples,total}=brief.knowledge_check;
     const label=s=>typeof s==="string"&&s.trim()&&Buffer.byteLength(s)<=256&&!/[\u0000-\u001f\u007f]/.test(s);
     if(Object.keys(brief).length!==1||Object.keys(brief.knowledge_check).length!==4||
@@ -123,7 +135,7 @@ async function run() {
       samples.some(e=>!Number.isSafeInteger(e.center.id)||e.neighbors.length!==2||
         new Set(e.neighbors.map(w=>w.node.id)).size!==2))throw Error("invalid pattern sample");
   }else if (!brief?.topic?.examples?.length&&!(brief?.resource&&brief?.layers?.length)) throw Error("empty brief");
-  const systemPrompt=policy.concat(brief.knowledge_check?knowledge:brief.task_check?check:brief.pattern?patterns:brief.resource?placement:concepts).join("\n\n");
+  const systemPrompt=policy.concat(brief.service_check?service:brief.knowledge_check?knowledge:brief.task_check?check:brief.pattern?patterns:brief.resource?placement:concepts).join("\n\n");
   const model = {id, name:id, api:"openai-completions", provider:"local-governance", baseUrl,
     reasoning:false, input:["text"], cost:{input:0,output:0,cacheRead:0,cacheWrite:0},
     contextWindow:8192, maxTokens:512, compat:{supportsStore:false,supportsDeveloperRole:false}};
@@ -132,7 +144,9 @@ async function run() {
     auth:{apiKey:{name:"Local", resolve:async()=>({auth:{}})}},
     models:[model], api:openAICompletionsApi()}));
   let question;
-  if(brief.knowledge_check){
+  if(brief.service_check){
+    question="这项变化值得先核对哪份资料？";
+  }else if(brief.knowledge_check){
     question="后续使用这条认知时，是否有一项值得独立核实的关键事实？";
   }else if(brief.task_check){
     question="现有材料不足以认定长期构建职责。下次应补查什么依据？";

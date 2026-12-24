@@ -347,7 +347,10 @@ func TestFleetAfterExpiry(t *testing.T) {
 		t.Fatal("missing snapshots after expiry")
 	}
 	for _, s := range ws.Inventories {
-		if s.Schedule != nil || len(s.Asking) != 0 || s.Observed != reports[s.Node]["observed"] || len(s.Items) != len(reports[s.Node]["items"].([]any)) {
+		body, _ := json.Marshal(map[string]any{"inventory": map[string]any{"id": s.Device, "at": ws.At}})
+		var detail struct{ Items []json.RawMessage }
+		if s.Schedule != nil || len(s.Asking) != 0 || s.Observed != reports[s.Node]["observed"] || s.Items != nil ||
+			json.Unmarshal(f.owner(g, body, ""), &detail) != nil || len(detail.Items) != len(reports[s.Node]["items"].([]any)) {
 			t.Fatal("unexpected expired snapshot", s.Node)
 		}
 		check, _ := json.Marshal(map[string]any{"service": map[string]any{"op": "inspect", "at": ws.At, "device": s.Device, "request": s.Request, "projects": []int{}, "services": []int{}}})
@@ -387,7 +390,14 @@ func TestFleetAssignmentScope(t *testing.T) {
 			if node == "B" {
 				device, receipt = scan["device"], scan["request"]
 			}
-			for _, row := range scan["items"].([]any) {
+			if _, ok := scan["items"]; ok {
+				t.Fatal("unexpected detail on directory read")
+			}
+			detail := call(map[string]any{"inventory": map[string]any{"id": scan["device"], "at": stamp}})
+			if detail["request"] != scan["request"] || detail["device"] != scan["device"] {
+				t.Fatal("wrong detail")
+			}
+			for _, row := range detail["items"].([]any) {
 				item := row.(map[string]any)
 				rows[node+"/"+item["scope"].(string)+"/"+item["role"].(string)] = item
 			}

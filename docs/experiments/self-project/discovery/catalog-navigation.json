@@ -1,0 +1,746 @@
+{
+  "serial": [
+    {
+      "latency": 70,
+      "requests": [
+        "workspace",
+        "project",
+        "inventory",
+        "directory",
+        "directory",
+        "inventory",
+        "inventory",
+        "inventory",
+        "inventory"
+      ],
+      "result": [
+        {
+          "action": "open",
+          "ms": 472,
+          "requests": 6,
+          "bytes": 51376
+        },
+        {
+          "action": "digital",
+          "ms": 16,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host",
+          "ms": 16,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "earth",
+          "ms": 17,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.6000000238419,
+          "requests": 0,
+          "bytes": 0,
+          "click": 9,
+          "frames": 41,
+          "max": 24,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.6000000238419,
+          "requests": 1,
+          "bytes": 23683,
+          "click": 8,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.6000000238419,
+          "requests": 0,
+          "bytes": 0,
+          "click": 13,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 681.6000000238419,
+          "requests": 1,
+          "bytes": 24338,
+          "click": 7,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        }
+      ]
+    },
+    {
+      "latency": 70,
+      "requests": [
+        "workspace",
+        "project",
+        "inventory",
+        "directory",
+        "directory",
+        "inventory",
+        "inventory",
+        "inventory",
+        "inventory"
+      ],
+      "result": [
+        {
+          "action": "open",
+          "ms": 495,
+          "requests": 6,
+          "bytes": 51376
+        },
+        {
+          "action": "digital",
+          "ms": 17,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host",
+          "ms": 17,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "earth",
+          "ms": 16,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.5999999940395,
+          "requests": 0,
+          "bytes": 0,
+          "click": 8,
+          "frames": 41,
+          "max": 24,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 684.6999999880791,
+          "requests": 1,
+          "bytes": 23683,
+          "click": 8,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.0999999940395,
+          "requests": 0,
+          "bytes": 0,
+          "click": 16,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 682.6999999880791,
+          "requests": 1,
+          "bytes": 24338,
+          "click": 7,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        }
+      ]
+    },
+    {
+      "latency": 70,
+      "requests": [
+        "workspace",
+        "project",
+        "inventory",
+        "directory",
+        "directory",
+        "inventory",
+        "inventory",
+        "inventory",
+        "inventory"
+      ],
+      "result": [
+        {
+          "action": "open",
+          "ms": 510,
+          "requests": 6,
+          "bytes": 51376
+        },
+        {
+          "action": "digital",
+          "ms": 17,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host",
+          "ms": 15,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "earth",
+          "ms": 19,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "turn",
+          "ms": 684.4000000059605,
+          "requests": 0,
+          "bytes": 0,
+          "click": 10,
+          "frames": 41,
+          "max": 26,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.6999999880791,
+          "requests": 1,
+          "bytes": 23683,
+          "click": 4,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.6999999880791,
+          "requests": 0,
+          "bytes": 0,
+          "click": 15,
+          "frames": 41,
+          "max": 24,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.5999999940395,
+          "requests": 1,
+          "bytes": 24338,
+          "click": 7,
+          "frames": 41,
+          "max": 24,
+          "over50": 0
+        }
+      ]
+    }
+  ],
+  "concurrent": [
+    {
+      "latency": 70,
+      "requests": [
+        "workspace",
+        "project",
+        "inventory",
+        "directory",
+        "inventory",
+        "directory",
+        "inventory",
+        "inventory",
+        "inventory"
+      ],
+      "result": [
+        {
+          "action": "open",
+          "ms": 405,
+          "requests": 6,
+          "bytes": 51376
+        },
+        {
+          "action": "digital",
+          "ms": 24,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host",
+          "ms": 8,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "earth",
+          "ms": 21,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "turn",
+          "ms": 682.6999999880791,
+          "requests": 0,
+          "bytes": 0,
+          "click": 12,
+          "frames": 41,
+          "max": 25,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.5,
+          "requests": 1,
+          "bytes": 23683,
+          "click": 8,
+          "frames": 41,
+          "max": 24,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.5999999940395,
+          "requests": 0,
+          "bytes": 0,
+          "click": 16,
+          "frames": 41,
+          "max": 24,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.3999999761581,
+          "requests": 1,
+          "bytes": 24338,
+          "click": 7,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        }
+      ]
+    },
+    {
+      "latency": 70,
+      "requests": [
+        "workspace",
+        "project",
+        "inventory",
+        "directory",
+        "inventory",
+        "directory",
+        "inventory",
+        "inventory",
+        "inventory"
+      ],
+      "result": [
+        {
+          "action": "open",
+          "ms": 393,
+          "requests": 6,
+          "bytes": 51376
+        },
+        {
+          "action": "digital",
+          "ms": 18,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host",
+          "ms": 16,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "earth",
+          "ms": 16,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "turn",
+          "ms": 681.8000000119209,
+          "requests": 0,
+          "bytes": 0,
+          "click": 9,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 681.9000000059605,
+          "requests": 1,
+          "bytes": 23683,
+          "click": 7,
+          "frames": 41,
+          "max": 26,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.5,
+          "requests": 0,
+          "bytes": 0,
+          "click": 14,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 682.4000000059605,
+          "requests": 1,
+          "bytes": 24338,
+          "click": 7,
+          "frames": 41,
+          "max": 25,
+          "over50": 0
+        }
+      ]
+    },
+    {
+      "latency": 70,
+      "requests": [
+        "workspace",
+        "project",
+        "inventory",
+        "directory",
+        "inventory",
+        "directory",
+        "inventory",
+        "inventory",
+        "inventory"
+      ],
+      "result": [
+        {
+          "action": "open",
+          "ms": 393,
+          "requests": 6,
+          "bytes": 51376
+        },
+        {
+          "action": "digital",
+          "ms": 20,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host",
+          "ms": 15,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "earth",
+          "ms": 17,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "turn",
+          "ms": 682.8000000119209,
+          "requests": 0,
+          "bytes": 0,
+          "click": 13,
+          "frames": 41,
+          "max": 24,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 681.9000000059605,
+          "requests": 1,
+          "bytes": 23683,
+          "click": 9,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 682.2000000178814,
+          "requests": 0,
+          "bytes": 0,
+          "click": 13,
+          "frames": 41,
+          "max": 22,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 682.9000000059605,
+          "requests": 1,
+          "bytes": 24338,
+          "click": 7,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        }
+      ]
+    }
+  ],
+  "with_details": [
+    {
+      "latency": 70,
+      "requests": [
+        "workspace",
+        "project",
+        "inventory",
+        "directory",
+        "inventory",
+        "directory",
+        "inventory",
+        "inventory",
+        "inventory"
+      ],
+      "result": [
+        {
+          "action": "open",
+          "ms": 385,
+          "requests": 6,
+          "bytes": 51376
+        },
+        {
+          "action": "digital",
+          "ms": 16,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host",
+          "ms": 12,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host_ready",
+          "ms": 95,
+          "requests": 1,
+          "bytes": 24148
+        },
+        {
+          "action": "earth",
+          "ms": 16,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "turn",
+          "ms": 684.2000000178814,
+          "requests": 0,
+          "bytes": 0,
+          "click": 10,
+          "frames": 41,
+          "max": 26,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 682.9000000059605,
+          "requests": 1,
+          "bytes": 23683,
+          "click": 10,
+          "frames": 41,
+          "max": 24,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 682.9000000059605,
+          "requests": 0,
+          "bytes": 0,
+          "click": 13,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.9000000059605,
+          "requests": 1,
+          "bytes": 24338,
+          "click": 9,
+          "frames": 41,
+          "max": 22,
+          "over50": 0
+        }
+      ]
+    },
+    {
+      "latency": 70,
+      "requests": [
+        "workspace",
+        "project",
+        "inventory",
+        "directory",
+        "inventory",
+        "directory",
+        "inventory",
+        "inventory",
+        "inventory"
+      ],
+      "result": [
+        {
+          "action": "open",
+          "ms": 405,
+          "requests": 6,
+          "bytes": 51376
+        },
+        {
+          "action": "digital",
+          "ms": 16,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host",
+          "ms": 12,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host_ready",
+          "ms": 106,
+          "requests": 1,
+          "bytes": 24148
+        },
+        {
+          "action": "earth",
+          "ms": 16,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "turn",
+          "ms": 684.0999999940395,
+          "requests": 0,
+          "bytes": 0,
+          "click": 9,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.6999999880791,
+          "requests": 1,
+          "bytes": 23683,
+          "click": 8,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.5999999940395,
+          "requests": 0,
+          "bytes": 0,
+          "click": 14,
+          "frames": 41,
+          "max": 25,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.5,
+          "requests": 1,
+          "bytes": 24338,
+          "click": 7,
+          "frames": 41,
+          "max": 24,
+          "over50": 0
+        }
+      ]
+    },
+    {
+      "latency": 70,
+      "requests": [
+        "workspace",
+        "project",
+        "inventory",
+        "directory",
+        "inventory",
+        "directory",
+        "inventory",
+        "inventory",
+        "inventory"
+      ],
+      "result": [
+        {
+          "action": "open",
+          "ms": 399,
+          "requests": 6,
+          "bytes": 51376
+        },
+        {
+          "action": "digital",
+          "ms": 16,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host",
+          "ms": 13,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "host_ready",
+          "ms": 112,
+          "requests": 1,
+          "bytes": 24148
+        },
+        {
+          "action": "earth",
+          "ms": 20,
+          "requests": 0,
+          "bytes": 0
+        },
+        {
+          "action": "turn",
+          "ms": 682.5,
+          "requests": 0,
+          "bytes": 0,
+          "click": 10,
+          "frames": 41,
+          "max": 25,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.4000000059605,
+          "requests": 1,
+          "bytes": 23683,
+          "click": 8,
+          "frames": 41,
+          "max": 24,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.5,
+          "requests": 0,
+          "bytes": 0,
+          "click": 9,
+          "frames": 41,
+          "max": 23,
+          "over50": 0
+        },
+        {
+          "action": "turn",
+          "ms": 683.4000000059605,
+          "requests": 1,
+          "bytes": 24338,
+          "click": 7,
+          "frames": 41,
+          "max": 24,
+          "over50": 0
+        }
+      ]
+    }
+  ]
+}

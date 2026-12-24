@@ -425,8 +425,21 @@ impl Kernel {
         self.commit(ctx, batch, true)
     }
     fn commit(&mut self, ctx: &Context<'_>, batch: &Batch, confirmed: bool) -> Outcome<Stamp> {
+        self.commit_with(ctx, batch, confirmed, |_| Ok(()))
+    }
+
+    // The trusted service registry publishes its source rows and the graph
+    // reference in one transaction. No SQL handle crosses the crate boundary.
+    pub(crate) fn commit_with(
+        &mut self,
+        ctx: &Context<'_>,
+        batch: &Batch,
+        confirmed: bool,
+        write: impl FnOnce(&Transaction<'_>) -> Outcome<()>,
+    ) -> Outcome<Stamp> {
         let tx = self.store.db.unchecked_transaction()?;
         let (at, update) = self.stage_batch(&tx, ctx, batch, confirmed)?;
+        write(&tx)?;
         tx.commit()?;
         self.publish(update, batch);
         Ok(at)

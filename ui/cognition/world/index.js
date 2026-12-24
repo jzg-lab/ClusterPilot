@@ -22,7 +22,11 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
   const map=globe({choose,moved:talk.position,interrupt:()=>{walk.skip();talk.close()}});
   const walk=itinerary(map),motion=passage();
   const service=serviceDiscovery({refresh,fail,choose});
-  const stack=connections({choose,ask:service.ask,inspect:node=>openGraph(node,false,false,true)});
+  const stack=connections({choose,ask:service.ask,inspect:node=>openGraph(node.recordOnly?device:node,false,false,true),
+    expand:key=>{
+      if(ui.selected()!==device)choose(device.id);
+      ui.expand(key);
+    }});
   const ui=panels({choose,enter:node=>change(true,node,true,true),locate:node=>change(false,node),check,service,
     filtered:()=>{focusQuestion();if(local)stack.show(device,ui.selected(),data.focus,ui.filter(),ui.expanded())}});
   function focusQuestion(){
@@ -60,18 +64,46 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
   function host(node) {return localHost(data,node,device)}
   function remember(node) {
     if(!node||!data)return;
-    history.replaceState({object:node.id,device:device?.id,local,workspace:at.workspace,revision:at.revision,policy:at.policy},"");
+    history.replaceState({object:node.anchor??node.id,record:node.recordOnly?node.id:null,device:device?.id,local,workspace:at.workspace,revision:at.revision,policy:at.policy},"");
   }
-  function select(node,focus) {
+  function readInventory(summary,version){
+    return rpc({inventory:{id:summary.device,at:version}}).then(detail=>{
+      sameVersion(version,detail.at);
+      if(detail.device!==summary.device||detail.request!==summary.request||detail.items?.length!==summary.current+summary.history)
+        throw Error("未能核对这台设备的清单。");
+      return {...summary,...detail};
+    });
+  }
+  // One read per visited device and workspace revision. Only the latest
+  // selection may redraw the sheet when two requests finish out of order.
+  async function loadInventory(machine) {
+    const target=data,version=at,summary=machine.inventorySummary;
+    if(!summary||machine.discovery||machine.loading)return;
+    machine.loading=true;
+    try {
+      const detail=await readInventory(summary,version);
+      if(data!==target)return;
+      attachObservations(data,detail);
+      const entry=data.records.get(machine.restore);
+      machine.restore=null;
+      if(device!==machine||graph&&!local)return;
+      const selected=ui.selected();
+      select(entry?.anchor===machine.id&&selected===machine?entry:selected,false,true);
+    }catch(error){
+      if(data===target&&(device===machine||["denied","stale"].includes(error.code)))fail(error);
+    }finally{machine.loading=false}
+  }
+  function select(node,focus,loaded=false) {
     if (!node) return;
     device=host(node);
     service.activate(device);
     if (graph&&!local)ui.graph(node);
-    else ui.show(node,device);
+    else ui.show(node,device,loaded);
+    if(device&&(!graph||local))loadInventory(device);
     service.view(node,device,graph&&!local);
     focusQuestion();
     if(local)stack.show(device,node,data.focus,ui.filter(),ui.expanded());
-    else if(!graph){
+    else if(!graph&&!loaded){
       map.select(device?.id,focus&&(node===device||device?.id!==lastSite));
       lastSite=device?.id;
     }
@@ -128,7 +160,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     if(!data)return;
     const ref=savedSelection(at);
     if(ref?.device!=null)device=data.objects.get(ref.device);
-    change(digital(),data.objects.get(ref?.object)||ui.selected(),false,ref?.local);
+    change(digital(),data.records.get(ref?.record)||data.objects.get(ref?.object)||ui.selected(),false,ref?.local);
   });
   function toHost() {
     if(!data||local)return;
@@ -137,7 +169,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     if(node)openGraph(node,false,true);
   }
   function choose(id) {
-    const node=data?.objects.get(id);
+    const node=data?.entry(id);
     if (!node) return;
     if (graph && node.inventoryOnly) change(false,node);
     else if (graph)return openGraph(node,false,local&&!!host(node),local&&!host(node));
@@ -280,21 +312,37 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
       for(const page of pages)sameVersion(sample.at,page.at);
       return pages;
     }
-    scene=await directoryScene(scene,readPage,{batch:sample.inventories?batch:null,depth:4,selected,detail});
+    // The opening device is already known. Fetch that one list alongside
+    // the directory, without collecting again or preloading other machines.
+    const saved=!data&&savedSelection(sample.at);
+    const opening=!graph&&!data&&sample.inventories?.find(s=>saved?saved.object===saved.device&&s.device===saved.device:
+      s.node===(query().get("device")??"A"));
+    const [directory,devices,initial]=await Promise.all([
+      directoryScene(scene,readPage,{batch:sample.inventories?batch:null,depth:4,selected,detail}),
+      live,opening&&!opening.items?readInventory(opening,sample.at):null
+    ]);
+    scene=directory;
     const {details}=scene;
-    const next=catalog(scene,details,await live);
+    const next=catalog(scene,details,devices);
     next.focus=sample.focus;
     if(sample.inventories){
       next.inventories=sample.inventories;
-      for(const report of sample.inventories)attachObservations(next,report);
+      for(const report of sample.inventories){
+        const machine=next.objects.get(report.device);
+        if(!machine||machine.key!==report.node)throw Error("清单与设备登记不一致");
+        if(initial&&report===opening)attachObservations(next,initial);
+        else if(report.items)attachObservations(next,report);
+        else machine.inventorySummary=report;
+      }
     }else if(sample.discovery?.live||document.body.hasAttribute("data-service-lab"))attachObservations(next,sample.discovery);
     next.until=Math.min(scene.view.until,...[...details.values()].map(a=>a.until));
-    const saved=!data&&savedSelection(sample.at);
-    const requested=!data&&(next.objects.get(saved?.object)||next.devices.find(d=>d.key===query().get("device"))||
+    if(saved?.record&&!next.records.has(saved.record)&&next.objects.has(saved.device))next.objects.get(saved.device).restore=saved.record;
+    const requested=!data&&(next.records.get(saved?.record)||next.objects.get(saved?.object)||next.devices.find(d=>d.key===query().get("device"))||
       next.devices.find(d=>d.discovery&&!d.discovery.live));
     return {requested,commit(){
       end();
       const prior=ui.selected();
+      if(prior?.recordOnly&&next.objects.has(prior.anchor))next.objects.get(prior.anchor).restore=prior.id;
       at=sample.at;
       data=next;
       expiry=next.until;
@@ -306,7 +354,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
       $("ask-pi").hidden=!!data.discovery||!graph&&!!data.home?.location;
       $("dashboard-link").hidden=$("trip").hidden=$("speech").inert=$("person").inert=!!data.discovery;
       controls();
-      if (!graph) select(requested||data.objects.get(prior?.id)||data.home||data.projects[0]||data.devices[0],!!requested);
+      if (!graph) select(requested||data.entry(prior?.id)||data.objects.get(prior?.anchor)||data.home||data.projects[0]||data.devices[0],!!requested);
     }};
   }
   function clear(message="请重新同步项目与设备目录。") {
@@ -324,7 +372,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
   }
   function onGraph(state) {
     if (graph && data) {
-      const node=data.objects.get(state.selected.id) || state.selected;
+      const node=data.records.get(state.localItem) || data.objects.get(state.selected.id) || state.selected;
       select(node,false);
     }
   }
@@ -342,6 +390,6 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     const ref=history.state;
     if(ref&&["workspace","revision","policy"].every(key=>ref[key]===version[key]))return ref;
   }
-  return {prepare,clear,beforeRender,onGraph,toHost,savedSelection,until:()=>expiry??Infinity,graph:()=>graph,
-    contains:(node,version)=>data?.objects.get(node.id)===node&&["subject","workspace","revision","policy"].every(k=>at[k]===version[k])};
+  return {prepare,clear,beforeRender,onGraph,toHost,savedSelection,anchor:node=>data.objects.get(node.anchor),until:()=>expiry??Infinity,graph:()=>graph,
+    contains:(node,version)=>data?.entry(node.id)===node&&["subject","workspace","revision","policy"].every(k=>at[k]===version[k])};
 }

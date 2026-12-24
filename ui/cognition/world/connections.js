@@ -1,18 +1,18 @@
 import {$,el,button,icon,type,show as dialog,close} from "../view.js";
-import {purpose,serviceSections,serviceTitle} from "./organization.js";
+import {purpose,applicationTier,serviceTitle} from "./organization.js";
 import {serviceGroups} from "./catalog.js";
 import {artwork,ns,observationText,person} from "./art.js";
 import {reduced} from "./globe.js";
 
 // Keep the user on the same device. The top row is a projection of actual
 // project → resource edges, never an inference from names or co-location.
-export function connections({choose,ask,inspect}) {
+export function connections({choose,ask,inspect,expand}) {
   const panel=$("connections"),canvas=$("stack"),pages=$("stack-pages"),trail=$("stack-trail");
   let host,selected,focusId,filter,expanded,offset=0,size=0,visible,source,paths,edges;
   const perPage=()=>Math.max(2,Math.min(6,Math.floor((canvas.clientWidth-37)/127)));
   function label(text) {return el("span","tier-name",text)}
   function node(item,cls,...parts) {
-    const b=button(null,null,()=>choose(item.id),cls);
+    const b=button(null,null,()=>item.members?expand(item.groupKey):choose(item.id),cls);
     b.append(...parts);
     b.dataset.ref=item.id;
     b.setAttribute("aria-pressed",item.id===selected.id);
@@ -59,19 +59,20 @@ export function connections({choose,ask,inspect}) {
   }
   function draw(follow=false) {
     let groups=serviceGroups(host,filter);
-    if(filter==="overview"){
-      const primary=expanded?groups:groups.filter(g=>!g.background);
-      groups=serviceSections(primary.length?primary:groups,expanded);
-    }
-    const all=groups.flatMap(g=>g.items);
+    const parent=groups.find(g=>g.key===expanded);
+    const apps=filter==="overview"&&(!expanded||!!parent?.children);
+    const waiting=host.inventorySummary&&!host.discovery;
+    if(filter==="overview")groups=applicationTier(groups,expanded);
+    const all=waiting?[]:groups.flatMap(g=>g.items);
+    const linked=(members,item)=>item.members?item.members.some(n=>members.includes(n)):members.includes(item);
     size=perPage();
     if(follow){
       const related=host.projects.find(({project})=>project.id===selected.id)?.via;
       // Stay on this page when it already supports the selected project.
       // Otherwise follow it to its first visible service on this machine.
-      const picked=related?all.findIndex(n=>related.includes(n)):all.indexOf(selected);
+      const picked=related?all.findIndex(n=>linked(related,n)):all.indexOf(selected);
       const start=Math.floor(offset/size)*size;
-      if(picked>=0&&(!related||!all.slice(start,start+size).some(n=>related.includes(n))))offset=picked;
+      if(picked>=0&&(!related||!all.slice(start,start+size).some(n=>linked(related,n))))offset=picked;
     }
     offset=Math.floor(Math.min(offset,Math.max(0,all.length-1))/size)*size;
     visible=all.slice(offset,offset+size);
@@ -89,17 +90,19 @@ export function connections({choose,ask,inspect}) {
     }
     const root=button(host.name,host.computer?"Monitor":"Server",()=>choose(host.id));
     const full=button("完整关系","ArrowUpRight",()=>inspect(selected));
-    full.title="在实体网中查看 "+selected.name;
+    full.title="在实体网中查看 "+(selected.recordOnly?host:selected).name;
     trail.replaceChildren(root,icon("ChevronRight"),full);
+    if(expanded)trail.prepend(button("应用概览","ArrowLeft",()=>expand(null)));
     const total=all.length;
     const count=all.reduce((sum,n)=>sum+(n.observation?.instances??0),0);
-    const descriptor=filter==="overview"?("图中 "+total+" 项 · 清单 "+host.discovery.items.filter(i=>i.current).length+" 项"):
+    const descriptor=waiting?"正在读取应用…":apps?
+      (total+(expanded?" 个用途":" 个分组")+" · "+host.discovery.items.filter(i=>i.current).length+" 项清单记录"):filter==="overview"?("图中 "+total+" 项 · 清单 "+host.discovery.items.filter(i=>i.current).length+" 项"):
       filter==="history"?total+" 项历史记录":host.discovery&&all.every(n=>n.observation?.current)
       ?total+" 项服务，"+count+" 个实例":total+" 项登记";
     source=node(host,"tag machine base-card",artwork(host),el("span","",el("b","",host.name),el("small","",descriptor)));
     if(host.home)source.prepend(person());
     const base=el("div","tier tier-device",label("设备"),source);
-    const columns=el("div","tier tier-services",label("服务"));
+    const columns=el("div","tier tier-services",label(apps?(expanded?"用途":"应用"):"程序"));
     const top=el("div","tier tier-projects",label("项目"));
     paths=document.createElementNS(ns,"svg");
     paths.setAttribute("aria-hidden","true");paths.classList.add("wires");
@@ -117,6 +120,16 @@ export function connections({choose,ask,inspect}) {
       const pending=items.filter(n=>host.discovery?.asking.includes(n.id));
       if(pending.length)destinations.push({pending:true,via:pending});
       for(const item of items) {
+        if(item.members){
+          const n=item.members.length,known=item.members.filter(m=>host.projects.some(p=>p.via.includes(m))).length;
+          const partial=known>0&&known<n;
+          const caption=partial?n+" 项中 "+known+" 项已关联":item.parts?item.parts+" 个用途 · "+n+" 项":n+" 项程序";
+          const card=node(item,"service-card application-card",artwork(item),el("b","",item.name),el("small","",caption));
+          card.title=[item.name,item.summary,"点开查看"+(item.parts?"用途":"程序")].filter(Boolean).join(" · ");
+          card.setAttribute("aria-label","展开 "+item.name+" · "+caption);
+          frame.append(card);program.set(item,card);connect(source,card);
+          continue;
+        }
         const obs=item.observation;
         const sub=el("small",obs?.current&&obs.running&&!obs.status_at?"online":"",obs?observationText(obs):type(item)[1]);
         const info=obs&&host.discovery?.node&&purpose(obs);
@@ -129,9 +142,9 @@ export function connections({choose,ask,inspect}) {
       }
       columns.append(frame);
     }
-    if(!visible.length)columns.append(el("p","quiet-tier",filter==="current"?"暂无本次服务登记":"当前筛选没有结果"));
+    if(!visible.length)columns.append(el("p","quiet-tier",waiting?"正在读取清单…":apps?"暂无已识别的应用，可从清单查看全部程序":filter==="current"?"暂无本次服务登记":"当前筛选没有结果"));
     for(const {project,via} of host.projects) {
-      const links=via.filter(n=>program.has(n));
+      const links=visible.filter(item=>linked(via,item));
       if(links.length)destinations.push({project,via:links});
     }
     const center=entry=>entry.via.reduce((v,n)=>v+visible.indexOf(n),0)/entry.via.length;
@@ -156,9 +169,9 @@ export function connections({choose,ask,inspect}) {
       });
       dialog("本组服务关联的项目",...links);
     },"more-projects"));
-    if(!destinations.length)top.append(el("p","quiet-tier","本组尚无项目关联"));
+    if(!destinations.length&&!waiting)top.append(el("p","quiet-tier","暂无已确认的项目关联"));
     const key=$("stack-key");
-    key.replaceChildren(el("span","",filter==="history"?"历史登记，不代表仍在运行":"已登记的关系"));
+    key.replaceChildren(el("span","",filter==="history"?"历史登记，不代表仍在运行":apps?"点开文件夹查看程序，连到项目的程序已有登记":host.discovery?"上次清单与已登记的关联":"已登记的关系"));
     if(shown.some(x=>x.pending))key.append(el("span","pending","待确认的归属"));
     if(visible.length<total)key.append(el("span","scope-note","仅显示本组关系"));
     canvas.replaceChildren(paths,top,columns,base);
@@ -166,7 +179,7 @@ export function connections({choose,ask,inspect}) {
     focus(null);
   }
   function show(device,item,rootId,nextFilter,nextGroup) {
-    const changed=host!==device||filter!==nextFilter||expanded!==nextGroup;
+    const changed=host!==device||filter!==nextFilter||expanded!==nextGroup||visible?.length===0;
     expanded=nextGroup;
     filter=nextFilter;
     if(changed)offset=0;
@@ -180,7 +193,7 @@ export function connections({choose,ask,inspect}) {
       for(const b of canvas.querySelectorAll("[data-ref]"))b.setAttribute("aria-pressed",b.dataset.ref===String(item.id));
       for(const {from,to,path} of edges)path.classList.toggle("active",[from,to].some(b=>b.dataset.ref===String(item.id)));
       trail.lastChild.onclick=()=>inspect(item);
-      trail.lastChild.title="在实体网中查看 "+item.name;
+      trail.lastChild.title="在实体网中查看 "+(item.recordOnly?host:item).name;
       focus(null);
       align();
     }

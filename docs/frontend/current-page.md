@@ -37,6 +37,10 @@
 
 ### 本地新版与线上版本的区别
 
+**查看上百个程序时先看应用。** 在开发版多设备工作区选一台服务器，进入「数字空间 → 服务关系」。[默认画面](../experiments/self-project/discovery/catalog-overview.png)从下往上显示设备、应用文件夹和已关联项目。选 [gallery](../experiments/self-project/discovery/catalog-features.png) 看到「相册」「工作室」，再点一个用途看对应程序。点「应用概览」收回。图上同名分组只表示放在一起看，连接到项目才表示已有登记。系统服务、其他程序和历史留在右侧清单。[手机上](../experiments/self-project/discovery/catalog-phone.png)清单位于图下方。这组图使用四台合成设备，正式站 web24 还没有这项改动。
+
+「曾报错」说明上次成功读取时程序报告了错误。点开可看原名和采集时间，不能据此判断网站现在是否可用。若自检没收到新清单，页面保留上次读取的时间。某个来源没回应时，从「更多 → 历史」查上次登记。点普通清单记录的「完整关系」会定位到承载设备，只有已有图对象的程序才会定位到该对象。
+
 **先体验设备、服务与项目如何连在一起。** 开发 Mac 在仓库里双击[服务发现.command](../../ui/cognition/服务发现.command)，或在仓库根执行 `bash ui/cognition/服务发现.command`。启动器使用已安装的 UI 依赖、Rust 和 Python 3，在本机打开独立的用户展示与交互页。每次启动都新建工作区，关闭终端就结束本次体验。这个入口与正式站分开，东京 C 的额外程序和两个业务项目是合成样本。
 
 1. 在[现实空间](../experiments/self-project/discovery/sample-earth.png)选「东京 C」，查看同一部署里的 web 两个实例和 worker 一个实例。拖动或放大地球，选「查看服务关系」。

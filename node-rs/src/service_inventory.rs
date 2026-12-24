@@ -1,6 +1,7 @@
 //! Only an authorized read activates the fixed local collector.
 //! The collector never receives a command or path from the client.
 use serde::{Deserialize, Serialize};
+pub mod records;
 use std::{
     collections::BTreeSet,
     io::Read,
@@ -79,32 +80,90 @@ fn receive(mut socket: UnixStream, limit: Instant) -> Option<Report> {
 pub struct Report {
     pub profile: String,
     pub observed: i64,
-    coverage: Vec<Coverage>,
-    items: Vec<Row>,
+    pub coverage: Vec<Coverage>,
+    pub items: Vec<Reading>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Coverage {
-    source: String,
-    ok: bool,
-    count: usize,
+pub struct Coverage {
+    pub source: String,
+    pub ok: bool,
+    pub count: usize,
 }
-#[derive(Deserialize, Serialize)]
+// A scope is only a human-readable group. A trusted deployment identity
+// is registered separately. Invocation and instance identities expire on
+// replacement. An observation with no identity cannot be assigned.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Row {
-    source: String,
-    scope: String,
-    role: String,
-    identity: Option<String>,
-    instances: u32,
-    running: u32,
-    state: String,
+pub struct Reading {
+    pub source: String,
+    pub scope: String,
+    pub role: String,
+    pub identity: Option<String>,
+    pub instances: u32,
+    pub running: u32,
+    pub state: String,
 }
-fn name(v: &str) -> bool {
-    (1..=96).contains(&v.len())
-        && v.bytes()
+fn name(s: &str) -> bool {
+    (1..=96).contains(&s.len())
+        && s.bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"@._:-".contains(&c))
 }
+fn unit(s: &str) -> bool {
+    if !s.ends_with(".service") || !(9..=96).contains(&s.len()) {
+        return false;
+    }
+    let mut bytes = s.bytes();
+    while let Some(c) = bytes.next() {
+        if c == b'\\' {
+            if bytes.next() != Some(b'x')
+                || !(0..2).all(|_| bytes.next().is_some_and(|n| n.is_ascii_hexdigit()))
+            {
+                return false;
+            }
+        } else if !c.is_ascii_alphanumeric() && !b"@._:-".contains(&c) {
+            return false;
+        }
+    }
+    true
+}
+
+impl Reading {
+    pub fn key(&self) -> (String, String, String) {
+        (
+            self.source.clone(),
+            self.identity
+                .as_ref()
+                .map(|s| format!("id:{s}"))
+                .unwrap_or_else(|| format!("unknown:{}", self.scope)),
+            self.role.clone(),
+        )
+    }
+    pub fn check(&self) -> bool {
+        name(&self.scope)
+            && self.instances > 0
+            && self.instances <= 4096
+            && self.running <= self.instances
+            && (self.running > 0) == (self.state == "running")
+            && matches!(
+                self.state.as_str(),
+                "failed" | "running" | "inactive" | "exited" | "other"
+            )
+            && match self.source.as_str() {
+                "docker" | "compose" => {
+                    name(&self.role) && self.identity.as_ref().is_none_or(|id| name(id))
+                }
+                "systemd" => {
+                    unit(&self.role)
+                        && self.scope == "system"
+                        && self.identity.as_ref().is_none_or(|id| name(id) || unit(id))
+                        && self.instances == 1
+                }
+                _ => false,
+            }
+    }
+}
+
 impl Report {
     pub fn valid(&self, now: i64) -> bool {
         let mut sources = BTreeSet::new();
@@ -122,25 +181,9 @@ impl Report {
             })
             && self.items.iter().all(|i| {
                 sources.contains(&i.source)
-                    && name(&i.scope)
                     && ids.insert((&i.source, &i.scope, &i.role))
                     && i.identity.as_deref().is_none_or(name)
-                    && (1..=4096).contains(&i.instances)
-                    && i.running <= i.instances
-                    && matches!(
-                        i.state.as_str(),
-                        "running" | "inactive" | "exited" | "failed" | "other"
-                    )
-                    && (i.state == "running") == (i.running > 0)
-                    && if i.source == "systemd" {
-                        i.scope == "system"
-                            && i.instances == 1
-                            && i.role.ends_with(".service")
-                            && i.role.len() <= 96
-                            && name(&i.role.replace("\\x", "x"))
-                    } else {
-                        name(&i.role)
-                    }
+                    && i.check()
             })
     }
 }

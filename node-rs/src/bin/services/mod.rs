@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod catalog;
 mod registry;
 use registry::{Report, Snapshot};
 
@@ -90,8 +91,7 @@ struct Workspace {
     until: i64,
     cached: Option<(Stamp, Snapshot)>,
     live_node: Option<String>,
-    // Single checkpoint in the same private SQLite file, outside graph history.
-    checks: Option<rusqlite::Connection>,
+    checks: rusqlite::Connection,
 }
 impl Workspace {
     fn live(&self) -> Outcome<Stamp> {
@@ -104,20 +104,18 @@ impl Workspace {
         let at = self.live()?;
         if let Some((cached, value)) = &self.cached
             && *cached == at
-            && (self.live_node.is_some()
-                || value.fixture
-                || now() < value.observed + TTL
-                || !value.items.iter().any(|row| row.current))
         {
             return Ok(value.clone());
         }
         let mut value = Snapshot::restore(
             &mut self.kernel,
+            &self.checks,
             self.device,
             self.live_node.is_some(),
             self.profile == "sample",
         )?;
-        if let (Some(db), Some(origin)) = (&self.checks, &value.request) {
+        if let Some(origin) = &value.request {
+            let db = &self.checks;
             use rusqlite::OptionalExtension;
             let check: Option<(i64, String)> = db
                 .query_row(
@@ -151,16 +149,23 @@ impl Workspace {
         }
         match a.op.as_str() {
             "inspect"
-                if a.new_project.is_none() && a.services.is_empty() && a.projects.is_empty() =>
-            {
-                ()
+                if a.new_project.is_none() && a.services.is_empty() && a.projects.is_empty() => {}
+            "assign" | "skip" => {
+                let state = state.at_time(now());
+                state.validate(a)?;
+                return Ok(state);
             }
-            "assign" | "skip" => state.validate(a)?,
             _ => return Err(Fault::Denied),
         }
         Ok(state)
     }
     fn read(&mut self, input: Value, actor: &str) -> Outcome<Value> {
+        if let Some(body) = input.get("catalog") {
+            if input.as_object().is_none_or(|v| v.len() != 1) {
+                return Err(Fault::Denied);
+            }
+            return self.lookup(catalog::Lookup::parse(body)?, actor);
+        }
         let c = ctx(actor, "view");
         let request = serde_json::from_value::<Request>(input)?;
         match request {
@@ -187,7 +192,7 @@ impl Workspace {
     ) -> Outcome<Value> {
         let at = self.live()?;
         if input == "workspace" {
-            let scan = self.snapshot()?;
+            let scan = self.snapshot()?.at_time(now());
             let until = if self.live_node.is_none()
                 && !scan.fixture
                 && scan.items.iter().any(|i| i.current)
@@ -217,12 +222,15 @@ impl Workspace {
             }
             let task = receipt.map_or_else(token, Ok)?;
             let mut identical = false;
-            let sequence = if is_read && self.live_node.is_some() {
+            let sequence = if is_read {
                 let observed = input["report"]["observed"].as_i64().ok_or(Fault::Denied)?;
-                if observed < state.observed {
+                if observed < state.observed
+                    || self.live_node.is_none() && observed == state.observed
+                {
                     return Err(Fault::Stale);
                 }
-                identical = state.same_report(serde_json::from_value(input["report"].clone())?);
+                identical = self.live_node.is_some()
+                    && state.same_report(serde_json::from_value(input["report"].clone())?);
                 if observed == state.observed {
                     if !identical {
                         return Err(Fault::Conflict);
@@ -246,7 +254,7 @@ impl Workspace {
                 let result = (|| -> Outcome<()> {
                     self.kernel.trace_tool(&c,"service_summary",json!({"device":self.device,
                        "source":self.profile,"request":task,"observed":observed,"changed":false,"anchor":state.request}))?;
-                    self.checks.as_ref().ok_or(Fault::Denied)?.execute(
+                    self.checks.execute(
                         "INSERT OR REPLACE INTO service_check(slot,anchor,observed,request) VALUES (?4,?1,?2,?3)",
                         rusqlite::params![state.request,observed,task, if state.shared() {self.device} else {1}])?;
                     self.cached = None;
@@ -298,18 +306,17 @@ impl Workspace {
                     source: if sequence.is_some() {
                         format!("registry/{}", self.profile)
                     } else {
-                        format!("{subject}/{task}")
+                        "owner".into()
                     },
                     // Review the receipt at intake. The device sampling
                     // time remains in its manifest, sequence and freshness check.
                     observed: c.now,
                     until: self.until,
                 };
-                let accepted = match sequence {
-                    Some(seq) => self.kernel.observe_versioned(&obs, now(), seq),
-                    None => self.kernel.observe(&obs, now()),
-                };
-                if accepted.is_ok() {
+                // Two receipts can arrive in the same second. Order reports by
+                // source time and authenticated choices by their committed revision.
+                let order = sequence.unwrap_or(a.at.revision + 1);
+                if matches!(self.kernel.observe_versioned(&obs, now(), order), Ok(true)) {
                     proofs.insert(key);
                 }
             }

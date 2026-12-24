@@ -58,6 +58,7 @@ impl Workspace {
         }
         let device = if profile == "sample" { SAMPLE } else { LINUX };
         let new = !path.exists();
+        let checks = clusterpilot_node::service_inventory::records::open(path, new)?;
         let mut kernel = Kernel::open(path)?;
         if new {
             seed(&mut kernel, &profile)?
@@ -72,7 +73,7 @@ impl Workspace {
             until,
             cached: None,
             live_node: None,
-            checks: None,
+            checks,
         })
     }
 }
@@ -110,7 +111,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     lab.live()?;
                     if input == "workspace" {
                         let at = lab.kernel.stamp(&ctx("successor", "view"))?;
-                        return Ok(json!({"at":at}));
+                        return Ok(json!({"at":at,"device":lab.device}));
                     }
                     return lab.read(input.clone(), "successor");
                 }

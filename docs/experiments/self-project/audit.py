@@ -59,9 +59,29 @@ def verify_release(folder, checksum, counts, manifest="SHA256SUMS"):
     return files
 
 
+def verify_catalog(folder):
+    scale = json.loads((folder / "catalog-scale.json").read_text())
+    check(scale["comparison"] == dict(devices=4, records=404, compacted=399, retained=5)
+          and scale["with_choices"]["retained"] == 8, "unexpected inventory conversion")
+    for label, nodes, edges in (("baseline", 416, 423), ("migrated", 17, 24), ("fresh", 17, 24)):
+        check(scale[label]["nodes"] == {"1": 9, "4": nodes} and scale[label]["links"] == edges,
+              "scope of project projection changed")
+    check(scale["resumed_source"]["candidates"] ==
+          [dict(item=40010, source="compose", change="absent", projects=1)], "lost interrupted check")
+    nav = json.loads((folder / "catalog-navigation.json").read_text())
+    for stage in ("serial", "concurrent", "with_details"):
+        check(len(nav[stage]) == 3 and all(row["latency"] == 70 for row in nav[stage]), "navigation conditions")
+    for row in nav["with_details"]:
+        timings = {r["action"]: r for r in row["result"]}
+        check(timings["host_ready"]["requests"] == 1 and timings["host_ready"]["ms"] >= timings["host"]["ms"],
+              "host card and service list need separate timings")
+    print("OK · isolated catalog, 404 records and nine navigation trials")
+
+
 def verify_inventory(previous):
     """Check release identities and the redacted owner observations off-line."""
     folder = HERE.parent / "discovery"
+    verify_catalog(folder)
 
     def manifest(name, digest):
         raw = (folder / ("SHA256SUMS." + name)).read_bytes()

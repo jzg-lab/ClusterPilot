@@ -1,0 +1,76 @@
+{
+  "baseline": {
+    "nodes": {
+      "1": 9,
+      "4": 416
+    },
+    "links": 423,
+    "json_bytes": {
+      "workspace": 91454,
+      "four_hop_view": 111353
+    }
+  },
+  "migrated": {
+    "nodes": {
+      "1": 9,
+      "4": 17
+    },
+    "links": 24,
+    "json_bytes": {
+      "workspace": 1386,
+      "B_detail": 25136,
+      "four_hop_view": 6640
+    }
+  },
+  "fresh": {
+    "nodes": {
+      "1": 9,
+      "4": 17
+    },
+    "links": 24,
+    "json_bytes": {
+      "workspace": 1386,
+      "B_detail": 25136,
+      "four_hop_view": 6574
+    }
+  },
+  "comparison": {
+    "devices": 4,
+    "records": 404,
+    "compacted": 399,
+    "retained": 5
+  },
+  "with_choices": {
+    "devices": 4,
+    "records": 404,
+    "compacted": 396,
+    "retained": 8
+  },
+  "subsequent_changes": {
+    "absent": 1,
+    "choice": 2,
+    "import": 404,
+    "new": 1,
+    "returned": 5,
+    "uncovered": 6
+  },
+  "resumed_source": {
+    "status": "reviewed",
+    "unknown": 0,
+    "candidates": [
+      {
+        "item": 40010,
+        "source": "compose",
+        "change": "absent",
+        "projects": 1
+      }
+    ]
+  },
+  "stress": {
+    "current": 512,
+    "pages": 43,
+    "retained": 2048,
+    "overflow": "rejected",
+    "nodes": 17
+  }
+}

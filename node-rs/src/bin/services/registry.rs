@@ -1,47 +1,11 @@
 use super::*;
+use clusterpilot_node::service_inventory::{
+    Coverage, Reading,
+    records::{self, Item},
+};
 
-// A scope is only a human-readable group. A trusted deployment identity
-// is registered separately. Invocation and instance identities expire on
-// replacement. An observation with no identity cannot be assigned.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Reading {
-    source: String,
-    scope: String,
-    role: String,
-    identity: Option<String>,
-    instances: u32,
-    running: u32,
-    state: String,
-}
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Coverage {
-    source: String,
-    ok: bool,
-    count: usize,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Report {
-    profile: String,
-    observed: i64,
-    coverage: Vec<Coverage>,
-    items: Vec<Reading>,
-}
-#[derive(Clone, Serialize)]
-pub struct Item {
-    id: Id,
-    #[serde(flatten)]
-    reading: Reading,
-    pub current: bool,
-    editable: bool,
-    projects: Vec<Id>,
-    receipt: Option<String>,
-    skipped: bool,
-    #[serde(skip)]
-    answered: i64,
-}
+pub(super) use clusterpilot_node::service_inventory::Report;
+
 #[derive(Clone, Serialize)]
 pub struct Snapshot {
     pub fixture: bool,
@@ -50,11 +14,10 @@ pub struct Snapshot {
     pub added: Vec<Id>,
     #[serde(skip)]
     known: BTreeMap<(String, String), (Id, String)>,
-    #[serde(skip)]
-    label: String,
+
     #[serde(skip)]
     pub projects: BTreeMap<Id, String>,
-    device: Id,
+    pub device: Id,
     // Per-source allocation ranges are assigned during enrollment. IDs in
     // the release projection (including u32::MAX) stay outside these ranges.
     #[serde(skip)]
@@ -69,125 +32,50 @@ pub struct Snapshot {
     pub last_request: Option<String>,
     coverage: Vec<Coverage>,
     pub items: Vec<Item>,
-    asking: Vec<Id>,
+    pub asking: Vec<Id>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Summary {
+    request: String,
+    observed: i64,
+    coverage: Vec<Coverage>,
+    current: usize,
+    total: usize,
 }
 
 const FIRST: Id = 10_000;
 const LIMIT: usize = 2048;
 const BOUND: &str = "自检清单";
 const CHOICE: &str = "用途确认";
-const INFO: &str = "服务摘要";
+
 const NODE: &str = "clusterpilot-node-c.service";
 
 fn parse<T: serde::de::DeserializeOwned>(v: &Value) -> Outcome<T> {
     Ok(serde_json::from_value(v.clone())?)
 }
-fn prop(field: &str, value: Value) -> Property {
-    Property {
-        field: field.into(),
-        value: Some(value),
-        definition: Definition {
-            meaning: field.into(),
-            format: DataType::List,
-            unit: None,
-            required: false,
-        },
+fn display(reading: &Reading, sample: bool) -> &str {
+    match (sample, reading.source.as_str(), reading.role.as_str()) {
+        (true, "systemd", NODE) => "东京节点服务",
+        (true, "systemd", "redis.service") => "Redis",
+        (_, "systemd", role) => role.strip_suffix(".service").unwrap_or(role),
+        _ => &reading.role,
     }
-}
-fn asset(id: Id, kind: &str, name: &str, property: Property) -> Asset {
-    Asset {
-        id,
-        kind: kind.into(),
-        name: name.into(),
-        collections: vec![],
-        categories: None,
-        properties: vec![property],
-    }
-}
-fn valid(s: &str) -> bool {
-    (1..=96).contains(&s.len())
-        && s.bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"@._:-".contains(&c))
-}
-fn unit(s: &str) -> bool {
-    if !s.ends_with(".service") || !(9..=96).contains(&s.len()) {
-        return false;
-    }
-    let mut bytes = s.bytes();
-    while let Some(c) = bytes.next() {
-        if c == b'\\' {
-            if bytes.next() != Some(b'x')
-                || !(0..2).all(|_| bytes.next().is_some_and(|n| n.is_ascii_hexdigit()))
-            {
-                return false;
-            }
-        } else if !c.is_ascii_alphanumeric() && !b"@._:-".contains(&c) {
-            return false;
-        }
-    }
-    true
 }
 
-impl Reading {
-    fn key(&self) -> (String, String, String) {
-        (
-            self.source.clone(),
-            self.identity
-                .as_ref()
-                .map(|s| format!("id:{s}"))
-                .unwrap_or_else(|| format!("unknown:{}", self.scope)),
-            self.role.clone(),
-        )
-    }
-    fn check(&self) -> bool {
-        valid(&self.scope)
-            && self.instances > 0
-            && self.instances <= 4096
-            && self.running <= self.instances
-            && (self.running > 0) == (self.state == "running")
-            && matches!(
-                self.state.as_str(),
-                "failed" | "running" | "inactive" | "exited" | "other"
-            )
-            && match self.source.as_str() {
-                "docker" | "compose" => {
-                    valid(&self.role) && self.identity.as_ref().is_none_or(|id| valid(id))
-                }
-                "systemd" => {
-                    unit(&self.role)
-                        && self.scope == "system"
-                        && self
-                            .identity
-                            .as_ref()
-                            .is_none_or(|name| valid(name) || unit(name))
-                        && self.instances == 1
-                }
-                _ => false,
-            }
-    }
-    fn display(&self, sample: bool) -> &str {
-        match (sample, self.source.as_str(), self.role.as_str()) {
-            (true, "systemd", NODE) => "东京节点服务",
-            (true, "systemd", "redis.service") => "Redis",
-            (_, "systemd", role) => role.strip_suffix(".service").unwrap_or(role),
-            _ => &self.role,
-        }
-    }
-}
 impl Snapshot {
-    pub fn restore(k: &mut Kernel, device: Id, live: bool, fixture: bool) -> Outcome<Self> {
+    pub fn restore(
+        k: &mut Kernel,
+        db: &rusqlite::Connection,
+        device: Id,
+        live: bool,
+        fixture: bool,
+    ) -> Outcome<Self> {
         let fields = details(k, device)?;
-        let label = if live {
-            fields
-                .get("自检设备")
-                .and_then(Value::as_str)
-                .ok_or(Fault::Denied)?
-                .to_owned()
-        } else if fixture {
-            "东京 C".into()
-        } else {
-            "隔离 Linux".into()
-        };
+        if live && fields.get("自检设备").and_then(Value::as_str).is_none() {
+            return Err(Fault::Denied);
+        }
         let first = fields
             .get("服务起点")
             .map(parse::<Id>)
@@ -217,7 +105,6 @@ impl Snapshot {
         let mut state = Self {
             fixture,
             live,
-            label,
             first,
             project_index,
             added: vec![],
@@ -237,51 +124,85 @@ impl Snapshot {
             items: vec![],
             asking: vec![],
         };
+        let (items, added) = records::load(db, device)?;
         let Some(index) = fields.get(BOUND) else {
+            if !items.is_empty() {
+                return Err(Fault::Conflict);
+            }
             return Ok(state);
         };
-        let (request, observed, coverage, ids): (String, i64, Vec<Coverage>, Vec<Id>) =
-            parse(index)?;
-        state.request = Some(request.clone());
-        state.observed = observed;
-        state.coverage = coverage;
-        let current_ids = if live {
-            let (current, added): (BTreeSet<Id>, Vec<Id>) =
-                parse(fields.get("本次观察").ok_or(Fault::Conflict)?)?;
-            state.added = added;
-            Some(current)
-        } else {
-            None
-        };
-        for id in ids {
-            let values = details(k, id)?;
-            let (last, reading): (String, Reading) =
-                parse(values.get(INFO).ok_or(Fault::Conflict)?)?;
-            let current = current_ids
-                .as_ref()
-                .map_or(last == request, |ids| ids.contains(&id))
-                && (live || state.fixture || now() < observed + TTL);
-            let allocated = (first..first + LIMIT as Id * 10).contains(&id);
-            let editable = reading.identity.is_some() && allocated;
-            let (projects, receipt, skipped, answered): (Vec<Id>, Option<String>, bool, i64) =
-                match values.get(CHOICE) {
-                    Some(v) => parse(v)?,
-                    None if shared && !allocated => (vec![1], None, false, 0),
-                    None => (vec![], None, false, 0),
-                };
-            state.items.push(Item {
-                id,
-                reading,
-                current,
-                editable,
-                projects,
-                receipt,
-                skipped,
-                answered,
-            });
+        // A legacy array requires an explicit offline copy. Never compact a
+        // running workspace in place or confuse a partial migration with empty.
+        let summary: Summary = parse(index)?;
+        let mut identities = BTreeSet::new();
+        let mut sources = BTreeSet::new();
+        if items.len() != summary.total
+            || items.len() > LIMIT
+            || summary.current > 512
+            || items.iter().filter(|r| r.current).count() != summary.current
+            || !summary.coverage.iter().any(|c| c.ok)
+            || summary.coverage.iter().any(|c| {
+                !matches!(c.source.as_str(), "systemd" | "compose" | "docker")
+                    || !sources.insert(&c.source)
+                    || !c.ok && c.count != 0
+                    || c.count
+                        != items
+                            .iter()
+                            .filter(|r| r.current && r.reading.source == c.source)
+                            .count()
+            })
+            || items.iter().any(|r| {
+                let allocated =
+                    (first..first + LIMIT as Id * 10).contains(&r.id) && (r.id - first) % 10 == 0;
+                let registered = state.registered(&r.reading);
+                (r.current && !sources.contains(&r.reading.source))
+                    || r.awaiting_source
+                        && (r.current
+                            || summary
+                                .coverage
+                                .iter()
+                                .any(|c| c.ok && c.source == r.reading.source))
+                    || (!allocated && (registered != Some(r.id) || r.object != Some(r.id)))
+                    || (allocated && registered.is_some())
+                    || r.editable != (allocated && r.reading.identity.is_some())
+                    || !identities.insert(r.reading.key())
+                    || r.projects.iter().any(|id| !state.projects.contains_key(id))
+            })
+        {
+            return Err(Fault::Conflict);
         }
+        state.request = Some(summary.request);
+        state.observed = summary.observed;
+        state.coverage = summary.coverage;
+        state.added = added;
+        state.items = items;
         state.asking = state.questions().into_iter().next().unwrap_or_default();
         Ok(state)
+    }
+    // Expiry affects reads and choices only. Diffs compare with the actual
+    // last report, even if a lab sample expired between two collections.
+    pub(super) fn expired(&self, t: i64) -> bool {
+        !self.live && !self.fixture && self.request.is_some() && t >= self.observed + TTL
+    }
+    pub(super) fn at_time(mut self, t: i64) -> Self {
+        if self.expired(t) {
+            for row in &mut self.items {
+                row.current = false;
+            }
+            self.asking.clear();
+            self.added.clear();
+        }
+        self
+    }
+    fn registered(&self, reading: &Reading) -> Option<Id> {
+        if reading.source != "systemd" {
+            return None;
+        }
+        let id = reading.identity.as_ref()?;
+        self.known
+            .get(&(reading.role.clone(), id.clone()))
+            .map(|p| p.0)
+            .or_else(|| (self.fixture && reading.role == NODE && id == NODE).then_some(42))
     }
     // Group only the question. A Compose scope labels a deployment on one
     // device, never an identity. Keep ambiguous duplicate roles separate.
@@ -320,6 +241,21 @@ impl Snapshot {
             }
         }
         batches
+    }
+    pub(super) fn covers(&self, source: Option<&str>) -> bool {
+        source.map_or_else(
+            || self.complete(),
+            |name| self.coverage.iter().any(|c| c.source == name && c.ok),
+        )
+    }
+    pub(super) fn summary(&self) -> Value {
+        let current = self.items.iter().filter(|r| r.current).count();
+        let mut summary = json!({"device":self.device,"request":self.request,"observed":self.observed,
+            "coverage":self.coverage,"current":current,"history":self.items.len()-current});
+        if let Some(last) = &self.last_request {
+            summary["last_request"] = json!(last);
+        }
+        summary
     }
     pub fn shared(&self) -> bool {
         self.live && self.project_index != self.device
@@ -395,6 +331,8 @@ impl Snapshot {
         a: &ActionRequest,
     ) -> Outcome<(String, Vec<Edit>)> {
         let mut edits = vec![];
+        let mut removals = BTreeMap::new();
+        let mut items = self.items.clone();
         let skip = a.op == "skip";
         let mut projects = self.projects.clone();
         if let Some(name) = &a.new_project {
@@ -416,13 +354,32 @@ impl Snapshot {
             )));
         }
         for id in &a.services {
-            let row = self
-                .items
-                .iter()
+            let row = items
+                .iter_mut()
                 .find(|r| r.id == *id)
                 .ok_or(Fault::Denied)?;
             if row.answered >= c.now {
                 return Err(Fault::Conflict);
+            }
+            // Only an explicit owner choice needs a new independent identity.
+            // Use the reserved slot, keeping the catalog key stable on promotion.
+            if !skip && row.object.is_none() {
+                row.object = Some(*id);
+                edits.push(Edit::Put(Fact::object(
+                    *id,
+                    Class::Entity("service".into()),
+                    display(&row.reading, self.fixture),
+                )));
+                edits.push(Edit::Put(Fact::Layer {
+                    object: *id,
+                    layer: "services".into(),
+                }));
+                edits.push(Edit::Put(Fact::link(
+                    id + 1,
+                    *id,
+                    Kind::HostedOn,
+                    self.device,
+                )));
             }
             for &project in projects.keys() {
                 let key = if self.live {
@@ -434,7 +391,13 @@ impl Snapshot {
                     row.projects.contains(&project),
                     a.projects.contains(&project),
                 ) {
-                    (true, false) => edits.push(Edit::Remove(Key::Link(key))),
+                    (true, false) => {
+                        removals.insert(
+                            key,
+                            Fact::link(key, project, Kind::Related("使用".into()), *id),
+                        );
+                        edits.push(Edit::Remove(Key::Link(key)))
+                    }
                     (false, true) => edits.push(Edit::Put(Fact::link(
                         key,
                         project,
@@ -444,10 +407,23 @@ impl Snapshot {
                     _ => (),
                 }
             }
+            row.projects.clone_from(&a.projects);
+            row.skipped = skip || row.projects.is_empty();
+            row.answered = c.now;
+            row.receipt = Some(c.task.into());
+            if row.object.is_some() {
+                edits.push(Edit::Put(attribute(
+                    *id,
+                    CHOICE,
+                    json!([a.projects, c.task, row.skipped, c.now]),
+                )));
+            }
+        }
+        if skip {
             edits.push(Edit::Put(attribute(
-                *id,
-                CHOICE,
-                json!([a.projects, c.task, skip || a.projects.is_empty(), c.now]),
+                self.device,
+                "上次跳过",
+                json!({"request":c.task,"count":a.services.len()}),
             )));
         }
         k.trace_tool(
@@ -465,7 +441,31 @@ impl Snapshot {
             ),
             changes: edits,
         };
-        k.confirm(c, &batch)?;
+        let plan = k.preview(c, &batch)?;
+        for change in &plan.changes {
+            if let Some(prior) = &change.before {
+                match &prior.fact {
+                    Fact::Object { .. } => return Err(Fault::Conflict),
+                    Fact::Link { id, .. }
+                        if change.after.is_some()
+                            || removals.remove(id).as_ref() != Some(&prior.fact) =>
+                    {
+                        return Err(Fault::Conflict);
+                    }
+                    _ => (),
+                }
+            }
+        }
+        if !removals.is_empty() {
+            return Err(Fault::Conflict);
+        }
+        records::Update {
+            device: self.device,
+            before: &self.items,
+            after: &items,
+            added: &self.added,
+        }
+        .commit(k, c, &batch)?;
         Ok((
             if skip {
                 "已跳过，可在服务详情中补充。".into()
@@ -521,6 +521,9 @@ impl Snapshot {
                 return Err(Fault::Conflict);
             }
         }
+        if !coverage.iter().any(|c| c.ok) {
+            return Err(Fault::Invalid("no service source responded"));
+        }
         if items
             .iter()
             .any(|r| !r.check() || (!self.live && r.source == "docker"))
@@ -529,118 +532,117 @@ impl Snapshot {
         }
         items.sort_by_key(|r| (r.source.clone(), r.scope.clone(), r.role.clone()));
         let mut seen = BTreeSet::new();
-        let mut index: BTreeMap<_, _> =
-            self.items.iter().map(|i| (i.reading.key(), i.id)).collect();
+        let index: BTreeMap<_, _> = self.items.iter().map(|i| (i.reading.key(), i.id)).collect();
         let mut next = index
             .values()
             .copied()
             .filter(|id| (self.first..self.first + LIMIT as Id * 10).contains(id))
             .max()
             .map_or(self.first, |id| id + 10);
-        let mut assets = vec![];
-        let mut links = vec![];
-        let mut evidence = vec![];
-        let mut ids = vec![];
-        let previous: BTreeMap<_, _> = self.items.iter().map(|i| (i.id, &i.reading)).collect();
+        let mut rows = Vec::with_capacity(items.len());
+        let previous: BTreeMap<_, _> = self.items.iter().map(|i| (i.id, i)).collect();
         let mut added = vec![];
-        for reading in &items {
+        let mut used = BTreeSet::new();
+        let count = items.len();
+        for reading in items {
             let key = reading.key();
             if !seen.insert(key.clone()) {
                 return Err(Fault::Conflict);
             }
-            let known = if reading.source == "systemd" {
-                reading
-                    .identity
-                    .as_ref()
-                    .and_then(|id| self.known.get(&(reading.role.clone(), id.clone())))
+            let registered = self.registered(&reading);
+            let id = if let Some(old) = index.get(&key) {
+                *old
+            } else if let Some(id) = registered {
+                id
             } else {
-                None
-            };
-            let matched = known.is_some()
-                || self.fixture && reading.source == "systemd" && reading.role == NODE;
-            let id = *index.entry(key).or_insert_with(|| {
-                if matched {
-                    return known.map_or(42, |k| k.0);
+                if next >= self.first + LIMIT as Id * 10 {
+                    return Err(Fault::Invalid("service limit"));
                 }
                 let id = next;
                 next += 10;
-                id
-            });
-            ids.push(id);
-            if self.live && previous.get(&id) == Some(&reading) {
-                continue;
-            }
-            if !previous.contains_key(&id) && !matched {
                 added.push(id);
+                id
+            };
+            if !used.insert(id) {
+                return Err(Fault::Conflict);
             }
-            let name = known.map_or_else(|| reading.display(self.fixture), |k| k.1.as_str());
-            let value = json!([c.task, reading]);
-            assets.push(asset(id, "service", name, prop(INFO, value.clone())));
-            evidence.push(Edit::Put(attribute(id, INFO, value)));
-            evidence.push(Edit::Put(Fact::object(
-                id,
-                Class::Entity("service".into()),
-                name,
-            )));
-            if !matched {
-                links.push(Fact::link(id + 1, id, Kind::HostedOn, self.device));
+            let mut item = match previous.get(&id) {
+                Some(row) if row.reading.key() == key => (*row).clone(),
+                Some(_) => return Err(Fault::Conflict),
+                None => Item {
+                    id,
+                    object: registered,
+                    editable: reading.identity.is_some() && registered.is_none(),
+                    projects: if (self.shared() || self.fixture) && registered.is_some() {
+                        vec![1]
+                    } else {
+                        vec![]
+                    },
+                    skipped: false,
+                    receipt: None,
+                    answered: 0,
+                    current: true,
+                    awaiting_source: false,
+                    reading: reading.clone(),
+                },
+            };
+            item.current = true;
+            item.awaiting_source = false;
+            item.reading = reading;
+            rows.push(item);
+        }
+        for row in &self.items {
+            if !used.contains(&row.id) {
+                // A partial sample postpones the comparison until this source responds.
+                let awaiting_source = (row.current || row.awaiting_source)
+                    && !coverage
+                        .iter()
+                        .any(|c| c.ok && c.source == row.reading.source);
+                rows.push(Item {
+                    current: false,
+                    awaiting_source,
+                    ..row.clone()
+                });
             }
         }
-        for item in &self.items {
-            if !seen.contains(&item.reading.key()) {
-                ids.push(item.id)
-            }
+        if rows.len() > LIMIT {
+            return Err(Fault::Invalid("service limit"));
         }
-        if ids.len() > LIMIT {
-            return Err(Fault::Invalid("lab limit"));
-        }
-        let mut device_properties = vec![];
-        if self.live {
-            let observation = json!([&ids[..items.len()], added]);
-            device_properties.push(prop("本次观察", observation.clone()));
-            evidence.push(Edit::Put(attribute(self.device, "本次观察", observation)));
-        }
-        let meta = json!([c.task, observed, coverage, ids]);
-        assets.push(asset(
+        let summary = Summary {
+            request: c.task.into(),
+            observed,
+            coverage,
+            current: count,
+            total: rows.len(),
+        };
+        let evidence = vec![Edit::Put(attribute(
             self.device,
-            "device",
-            &self.label,
-            prop(BOUND, meta.clone()),
-        ));
-        assets
-            .last_mut()
-            .unwrap()
-            .properties
-            .extend(device_properties);
-        evidence.push(Edit::Put(attribute(self.device, BOUND, meta)));
-        evidence.extend(links.iter().cloned().map(Edit::Put));
+            BOUND,
+            serde_json::to_value(&summary)?,
+        ))];
+        let batch = Batch {
+            at: k.stamp(c)?,
+            evidence: format!("{profile} #{observed} · {}", c.task),
+            changes: evidence.clone(),
+        };
         k.trace_tool(
             c,
             "service_summary",
-            json!({"source":profile,"device":self.device,
-            "request":c.task,"coverage":coverage,"observed":observed,"count":items.len()}),
+            json!({"source":profile,"device":self.device,"request":c.task,
+            "coverage":summary.coverage,"observed":observed,"count":count,"added":added.len()}),
         )?;
-        // These are dated historical receipts. Freshness of a live state is
-        // checked separately. No delta ever purges a previous user decision.
-        let result = k.discover(
-            c,
-            &Inventory {
-                source: profile.into(),
-                sequence: observed,
-                observed,
-                until: i64::MAX,
-                assets,
-                links,
-            },
-        )?;
-        if !result.retained.is_empty() {
-            return Err(Fault::Conflict);
+        records::Update {
+            device: self.device,
+            before: &self.items,
+            after: &rows,
+            added: &added,
         }
+        .commit(k, c, &batch)?;
         let added = added.len();
-        let message = if self.live && coverage.iter().all(|c| c.ok) {
-            format!("自检完成，共 {} 项服务，新增 {added} 项。", items.len())
-        } else if coverage.iter().all(|c| c.ok) {
-            format!("自检完成，本次记录 {} 项服务。", items.len())
+        let message = if self.live && summary.coverage.iter().all(|c| c.ok) {
+            format!("自检完成，共 {count} 项服务，新增 {added} 项。")
+        } else if summary.coverage.iter().all(|c| c.ok) {
+            format!("自检完成，本次记录 {count} 项服务。")
         } else {
             "部分来源不可用，未返回的服务保留为历史记录。".into()
         };

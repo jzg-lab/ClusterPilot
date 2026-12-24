@@ -55,7 +55,7 @@ export function serviceDiscovery({fail,refresh,choose}) {
     }
     scanButton.lastChild.textContent=scan.request?"重新自检":"发现服务";
     if(scan.asking.length){
-      const nodes=scan.asking.map(id=>catalog.objects.get(id));
+      const nodes=scan.asking.map(catalog.entry);
       if(nodes.every(n=>n?.observation?.current))question(nodes);
     }
   }

@@ -20,6 +20,8 @@
 
 **目录与切换。** [目录查询](../../ui/cognition/world/directory.js)先补齐服务器、电脑、硬件与项目平面。未折叠且未截断的投影已覆盖内层关系。边界和其他对象另取设备的反向 `hosted_on` 与项目的一跳关系。每个平面最多 16 页，每页 256 项，各展开链最多 32 页，每页输出预算 128。缺页时提示部分结果。项目全景的 256 项上限与设备清单分开。
 
+**开发版单机明细。** [空间切换](../../ui/cognition/world/index.js)从多机工作区取得摘要后，并发取目录与当前机清单，换机时按需读取。响应需对应同一工作区、版本、设备和清单。旧请求不能覆盖后来选中的设备。[清单挂接](../../ui/cognition/world/catalog.js)把无图身份的条目保存在 `records`，不写入图对象和邻接关系。[应用分组](../../ui/cognition/world/connections.js)按需展开，进完整关系时用真实对象或承载设备定位。详见[开发版界面](current-page.md#本地新版与线上版本的区别)和[新接口](../architecture/access.md#清单与认知网络分离开发版)。
+
 [多机工作区](../../node-rs/src/bin/services/fleet.rs)每批最多 8 条独立目录读取，逐条执行内核的权限、版本和审计检查。合计超过 3 MiB 时改为逐条读取。游标按序使用，续查、确认和设备动作不会自动重放。普通读导航断线可重试一次。地球、程序清单和局部服务关系在同一身份、工作区、策略、图版本和有效期内复用结果。完整关系、同步和写操作仍经过内核。拒绝访问时清空旧数据。见[切换对照](../experiments/self-project/README.md#转到机房和两空间往返)。
 
 **从 web21 沿用的服务清单。** 从 `/api/cognition` 的 `workspace` 取 `inventories`，按设备对象关联，按节点编号查询对应的[自检设置](../../ui/cognition/world/schedule.js)。只有网关返回有效计划的设备才显示手动按钮。D 的一次性清单和到期后的观察保留采集时间。[确认控件](../../ui/cognition/world/discovery.js)把服务、项目、图版本及原清单编号交给 [Rust 工作区](../../node-rs/src/bin/services/fleet.rs)核对。确认用途不调用容量、管理 Pi 或执行服务。详见[原网权限](../architecture/access.md#原网限期采集)。

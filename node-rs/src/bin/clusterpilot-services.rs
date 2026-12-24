@@ -31,6 +31,7 @@ impl Workspace {
         shared: bool,
     ) -> Outcome<Self> {
         let new = !path.exists();
+        let checks = clusterpilot_node::service_inventory::records::open(path, new)?;
         let mut kernel = Kernel::open(path)?;
         let first = members.first().ok_or(Fault::Denied)?;
         let mut bindings = Vec::new();
@@ -94,14 +95,8 @@ impl Workspace {
         // The dated owner catalog remains readable after collection expires.
         // All new reads are independently gated by each member's deadline.
         let until = if shared { i64::MAX } else { first.until };
-        let checks = rusqlite::Connection::open(path)?;
-        checks.execute_batch(
-            "CREATE TABLE IF NOT EXISTS service_check(
-            slot INTEGER PRIMARY KEY, anchor TEXT NOT NULL,
-            observed INTEGER NOT NULL, request TEXT NOT NULL)",
-        )?;
         Ok(Self {
-            checks: Some(checks),
+            checks,
             kernel,
             profile,
             device,
@@ -239,7 +234,7 @@ mod tests {
             "device":32,"services":[10000],"projects":[1]}}});
         w.dispatch_live(action).unwrap();
         let mut stored = details(&mut w.kernel, 32).unwrap()["自检清单"].clone();
-        stored[1] = json!(yesterday);
+        stored["observed"] = json!(yesterday);
         let c = ctx("owner", "age-test");
         w.kernel
             .apply(
@@ -309,7 +304,7 @@ mod tests {
         assert_eq!(v["discovery"]["asking"], json!([10000]));
         let choice = json!({"owner":{"service":{"op":"assign","at":v["at"],"request":v["discovery"]["request"],"device":32,
           "services":[10000],"projects":[],"new_project":"客户相册"}}});
-        assert_eq!(w.dispatch_live(choice.clone()).unwrap()["verified"], 5);
+        assert_eq!(w.dispatch_live(choice.clone()).unwrap()["verified"], 8);
         assert!(w.dispatch_live(choice).is_err());
         drop(w);
         assert!(open("other").is_err());

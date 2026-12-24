@@ -27,8 +27,9 @@ export function checkDetails(sample,action,open){
     const compact=el("section","live-check check-strip",
       el("div","check-heading",el("div","",status,time),title.lastChild,action));
     const next=automatic?(s.next?"下次 "+checkDate(s.next):"授权期内无下次安排"):"";
-    if(inProgress||last&&last.outcome!=="unchanged"||next)compact.append(el("p","fine",
-      [inProgress?"正在核对…":last&&last.outcome!=="unchanged"?outcomes[last.outcome]:"",next,"北京时间"].filter(Boolean).join(" · ")));
+    const statusNote=last?.outcome==="failed"?"这次自检没收到新清单"+(sample.observed?"，仍显示上次记录":""):
+      inProgress?"正在核对…":last&&last.outcome!=="unchanged"?outcomes[last.outcome]:"";
+    if(statusNote||next)compact.append(el("p","fine",[statusNote,next,"北京时间"].filter(Boolean).join(" · ")));
     return compact;
   }
   const previous=row(inProgress?"本次":"上次",history);

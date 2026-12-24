@@ -38,6 +38,11 @@ function preview(node,data) {
   const desc=node.location ? node.location.place+" · "+node.location.area+"级示意位置" :
     node.programs?"未登记位置":"项目登记";
   const lines=[el("strong","",node.name),note(desc)];
+  if(node.inventorySummary&&!node.discovery){
+    lines.push(note("服务清单 · "+node.inventorySummary.current+" 项"));
+    tip.replaceChildren(...lines);
+    return;
+  }
   if(node.discovery?.node){
     const labels=serviceGroups(node,"overview").filter(g=>!g.background).map(g=>g.group);
     lines.push(note(labels.slice(0,3).join("、")+(labels.length>3?" 等 "+labels.length+" 组":"")||"查看服务清单"));
@@ -112,9 +117,8 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       row.style.setProperty("--i",Math.min(index,8));
       if (node.programs) {
         const scan=node.discovery;
-        const failed=scan?.node&&scan.items.filter(i=>i.current&&i.state==="failed").length;
-        const label=failed?failed+" 项失败":scan?.live&&!scan.node&&scan.asking.length?"待确认 "+scan.asking.length:short(node);
-        row.append(el("small",failed?"role failure-count":"role",label));
+        const label=scan?.live&&!scan.node&&scan.asking.length?"待确认 "+scan.asking.length:short(node);
+        row.append(el("small","role",label));
       }
       row.onpointerenter=event=>{if(event.pointerType==="mouse")peek(row,node)};
       row.onfocus=()=>{if(row.matches(":focus-visible"))peek(row,node)};
@@ -134,7 +138,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     const hosts=data.hosts.get(node.id)??[];
     for (const [id,row] of items) {
       row.setAttribute("aria-pressed",id===node.id);
-      row.classList.toggle("related",hosts.some(d=>d.id===id));
+      row.classList.toggle("related",node.anchor===id||hosts.some(d=>d.id===id));
     }
   }
   function link(node,detail) {
@@ -238,12 +242,30 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     }
     return bar;
   }
-  function show(node,host) {
+  function expand(key){
+    const rows=[...overview.querySelectorAll(".organized-list [data-group]")];
+    const toggle=rows.find(b=>b.dataset.group===key);
+    if(toggle){
+      if(toggle.getAttribute("aria-expanded")!=="true")toggle.click();
+    }else if(key==null){
+      const open=rows.find(b=>b.getAttribute("aria-expanded")==="true");
+      if(open)open.click();
+    }
+  }
+  function show(node,host,loaded=false) {
     mark(node);
     const scan=host?.discovery;
+    if(node.inventorySummary&&!scan){
+      capacityTarget=null;
+      sheet=node;
+      const waiting=note("正在读取已保存的清单 · "+node.inventorySummary.current+" 项");
+      waiting.setAttribute("role","status");
+      overview.replaceChildren(el("div","detail-sheet fleet-sheet",el("h1","",node.name),waiting));
+      return;
+    }
     const initial=scan?.node?"overview":"current";
     if(filterDevice!==host?.id||!scan){filter=initial;expanded=null}
-    filterDevice=host?.id;
+    filterDevice=host?.inventorySummary&&!scan?null:host?.id;
     if(node.observation&&!node.observation.current)filter="history";
     let lists=host?serviceGroups(host,filter):[];
     if(!lists.length||host?.programs.includes(node)&&!lists.some(g=>g.items.includes(node))){
@@ -254,7 +276,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       if(host.programs.includes(node))expanded=serviceSections(lists).find(g=>g.items.includes(node))?.key;
       if(!lists.some(g=>containsGroup(g,expanded)))expanded=null;
     }else expanded=null;
-    if(sheet===node)return;
+    if(sheet===node&&!loaded)return;
     const changed=sheet&&sheet.id!==node.id;
     sheet=node;
     capacityTarget=null;
@@ -321,7 +343,9 @@ export function panels({choose,enter,locate,check,service,filtered}) {
         const reverse=f.target===node.id;
         return link(data.objects.get(reverse?f.source:f.target),reverse && f.kind.related?"来自对方 · "+verb(f.kind):verb(f.kind,reverse));
       }),rows.length));
+      else if(node.recordOnly)parts.push(note("来自 "+host.name+" 的服务清单，尚无独立的项目登记。"));
       else parts.push(note("当前项目范围未返回直接关系。"));
+      if(obs?.current&&obs.state==="failed")parts.push(note("自检已读到这条记录。程序当时报告失败，是否影响使用还需核实。"));
       if(obs?.status_at)parts.push(note("采集于 "+checkDate(obs.status_at)+"（北京时间）"));
       if(obs)parts.push(service.edit(node));
     }
@@ -353,5 +377,5 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     if (node.row) extra.append(manage(node));
     $("identity").append(extra);
   }
-  return {directory,show,graph,update,foldRail,selected:()=>selected,filter:()=>filter,expanded:()=>expanded};
+  return {directory,show,graph,update,foldRail,expand,selected:()=>selected,filter:()=>filter,expanded:()=>expanded};
 }
