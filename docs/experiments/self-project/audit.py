@@ -104,6 +104,23 @@ def verify_inventory(previous):
           and all(r["offset"] == 0 and r["positions"] > 1 and r["error"] < .005 and
                   r["selected"] and r["sharp"] for r in landing), "globe landing or resolution")
     print("OK · web24 four centered racks, three navigation trials, original inventory inputs")
+    preview = manifest("web25", "3cc53ae227c630031c103b06665d79edf61a848a57388cfda8d2468ac8e93e31")
+    check(set(preview) == set(navigation) and {k for k, v in navigation.items() if preview[k] != v}
+          == {"public/static/cognition.js", "public/static/scene.js", "link_gateway.py", "current_receipts.py"},
+          "web25 unexpected package change")
+    bandwidth = json.loads((folder / "bandwidth.json").read_text(encoding="utf-8"))
+    check((bandwidth["latencyMs"], bandwidth["bytesPerSecond"]) == (150, 375000), "throttle settings")
+    for version in ("web24", "preview", "repeat"):
+        check(len(bandwidth[version]) == 3, "bandwidth trial count")
+        for trial in bandwidth[version]:
+            check(trial["api"] == 5 and trial["terrain"] == 1460162
+                  and 0 < trial["directory"] <= trial["earth"] <= trial["full"]
+                  and (trial["earth"] < trial["full"]) == (version != "web24"), "terrain arrival order")
+    for phase in ("previewLanding", "fullLanding"):
+        check([r["name"] for r in bandwidth[phase]] == [r["name"] for r in landing]
+              and all(r["offset"] == 0 and r["positions"] > 1 and r["error"] < .005 and
+                      r["selected"] and r["sharp"] for r in bandwidth[phase]), "preview changed rack position")
+    print("OK · web25 candidate, nine bandwidth trials, same four sites on both maps")
     with (folder / "web21.tsv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
     sequence = [("seed", n) for n in "ABCD"] + [

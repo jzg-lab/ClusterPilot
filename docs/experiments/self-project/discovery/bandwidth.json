@@ -1,0 +1,31 @@
+{
+  "latencyMs": 150,
+  "bytesPerSecond": 375000,
+  "web24": [
+    {"directory":3090,"earth":5949,"full":5949,"script":295987,"terrain":1460162,"start":1204,"api":5},
+    {"directory":3093,"earth":5957,"full":5957,"script":295987,"terrain":1460162,"start":1215,"api":5},
+    {"directory":3108,"earth":5962,"full":5962,"script":295987,"terrain":1460162,"start":1221,"api":5}
+  ],
+  "preview": [
+    {"directory":2605,"earth":2605,"full":6692,"script":329543,"terrain":1460162,"start":2566,"api":5},
+    {"directory":2565,"earth":2565,"full":6633,"script":329543,"terrain":1460162,"start":2550,"api":5},
+    {"directory":2575,"earth":2575,"full":6639,"script":329543,"terrain":1460162,"start":2560,"api":5}
+  ],
+  "repeat": [
+    {"directory":2563,"earth":2563,"full":6629,"script":329543,"terrain":1460162,"start":2542,"api":5},
+    {"directory":2586,"earth":2586,"full":6669,"script":329543,"terrain":1460162,"start":2558,"api":5},
+    {"directory":2570,"earth":2570,"full":6641,"script":329543,"terrain":1460162,"start":2554,"api":5}
+  ],
+  "previewLanding": [
+    {"name":"北京","positions":30,"offset":0,"error":0.0009124087591241281,"frames":33,"sharp":true,"selected":true,"folders":["ClusterPilot"]},
+    {"name":"东京","positions":29,"offset":0,"error":0.0009124087591241281,"frames":32,"sharp":true,"selected":true,"folders":["ClusterPilot","gallery"]},
+    {"name":"土耳其","positions":24,"offset":0,"error":0.0009124087591241281,"frames":30,"sharp":true,"selected":true,"folders":["ClusterPilot","gallery"]},
+    {"name":"香港","positions":30,"offset":0,"error":0.0009124087591241281,"frames":32,"sharp":true,"selected":true,"folders":["gallery","ClusterPilot"]}
+  ],
+  "fullLanding": [
+    {"name":"北京","positions":26,"offset":0,"error":0.0009124087591241281,"frames":29,"sharp":true,"selected":true,"folders":["ClusterPilot"]},
+    {"name":"东京","positions":29,"offset":0,"error":0.0009124087591241281,"frames":32,"sharp":true,"selected":true,"folders":["ClusterPilot","gallery"]},
+    {"name":"土耳其","positions":24,"offset":0,"error":0.0009124087591241281,"frames":30,"sharp":true,"selected":true,"folders":["ClusterPilot","gallery"]},
+    {"name":"香港","positions":30,"offset":0,"error":0.0009124087591241281,"frames":32,"sharp":true,"selected":true,"folders":["gallery","ClusterPilot"]}
+  ]
+}
