@@ -114,6 +114,8 @@ python3 -IB current_receipts.py verify
 
 **现行 web24。** 在 r24 用上方三项命令核对[17 项清单](../experiments/self-project/discovery/SHA256SUMS.web24)、实际进程和原网回执。网关的 `verify` 还会以策略文件所属的非 root UID/GID 读站点清单，检查服务能否读到网页及地形。核对两项网页服务 active、`clusterpilot-protect-web24-navigation.timer` inactive。用户展示与交互页选[香港 B](https://cluster.aglearn.ai/?device=B)，按用途展开到二级，再看服务关系，返回后切换 A、C、D。只核对现有记录，勿点击自检、巡查或提交关联。
 
+**开发版与现行站点的区别。** `6bb5254d` 的[弱网首屏候选](../experiments/self-project/README.md#弱网首屏和高清补图隔离试验)只在本机验证，尚未发布。核对 web24 必须使用表中的同版构建，较新的开发版会有两份脚本与正式站不同。未来若获准发布候选，先在 r24 复核上方三项，再按[候选清单](../experiments/self-project/discovery/SHA256SUMS.web25)向 A 的新目录 `20261224-r25-preview` 交付。对应站点为 `20261224-web25-preview`，沿用两个私有数据目录。确认脚本、回执、预览与完整地形、四端当轮报告、原清单与授权后方可确认。r25 只有 12 分钟保护，回退目标为 web24。
+
 **本批复建与切换。** 在管理 Mac 用上表的代码执行 `bash deploy/peer/build_cognition.sh /绝对路径/全新目录`。向 A 交付时保留文件和目录的权限。工具目录 root 持有且为 0700，打包时显式包含 `public` 和 `public/static` 两个 0755 目录。仅传文件会使解包端按私有 umask 创建 0700 父目录，root 的摘要校验无法发现网关无权进入。不要递归修改私有目录权限。
 
 先在 r22 核对上一版及回执。全新 r24 首次运行 `python3 -IB link_gateway.py prepare`，复用 web22 的登记、现有清单、计划和项目投影，已准备的目录不重复初始化。原工作区、项目归属、授权时限和计划不变，Pi 无执行中任务，旧计时器停止且四端报告正常后才可按授权切换。r24 的 `activate` 在启动前重新用网关身份核对读取权限。只有一个 12 分钟保护，不执行 `await-reports`。按下文步骤 4–6 验收。网页或访问限制失败立即 `rollback`，报告未齐保留保护。全部通过后在 r24 执行 `python3 -IB link_gateway.py confirm`，再核对实际进程、四端上报、读取送达和两项服务。
