@@ -106,7 +106,7 @@
 2026-12-24 北京时间，开发 Agent 在 macOS arm64 的独立工作树将 [oh-my-brain `2b7e3ac`](https://github.com/jzg-lab/oh-my-brain/tree/2b7e3accfc6f0a919cdacf4e11229241d2ded8ec/src/cognition) 同步至[产品内核](../../node-rs/src/cognition/mod.rs)，见 `171f60ab`。28 份文件逐一核对，差异限于资源模块的三个条件编译标记。产品始终包含该模块。接入说明见[内核交接](cognition-handoff.md#改动认知网络前的对照)。
 
 - **已入库。** SQLite、双向 CSR 和可选映射快照支持多层实体、抽象概念、跨网归属和局部续查。[关系核验](../../node-rs/src/cognition/current.rs)可沿查询路径检查独立观测，后台可按该任务抽样的疑点去重复查，不能据此断言所有关系都已覆盖。无观测、冲突、失效、超出可见范围与未查完分别处理。已有页面与前台工具沿用原查询方式。
-- **本轮复验。** 在本机隔离样本用 Rust 1.89.0 运行节点全特性、全部目标测试，162 项通过，2 项专用测试跳过。格式、Clippy、示例构建、工作区及认知页面回归通过。`bash scripts/check_local.sh` 返回 0，含本地回环和浏览器回归，未启用跨机专项。[服务发现](../experiments/self-project/discovery/check.py)使用临时 Git 副本和独立身份，结果与[原件](../experiments/self-project/discovery/observed.json)一致。未连接生产设备或部署。
+- **本轮复验。** 从 GitHub 全新检出 `68ca46fc`，用 Rust 1.89.0 运行 `cargo test --locked --manifest-path node-rs/Cargo.toml --all-features --all-targets`。常规目标通过 162 项，`cognition_world` 示例另通过 13 项，合计 175 项通过、0 失败。两个专用测试分别需要已安装的两台节点和独立签名集群，本轮跳过。格式、Clippy、示例构建、工作区及认知页面回归通过。`bash scripts/check_local.sh` 返回 0，含本地回环和浏览器回归，未启用跨机专项。[服务发现](../experiments/self-project/discovery/check.py)使用临时 Git 副本和独立身份，结果与[原件](../experiments/self-project/discovery/observed.json)一致。未连接生产设备或部署。
 - **拆分前后复验。** 在临时克隆以相同本机模型、前台、题序及判据复验 `f37bbe76` 和 `2be4760f`。所有原先通过的任务继续通过。跨会话条件判断仍有错误读取，尚未达到交付门槛。首批缺治理依赖的记录与两组正式结果均见[独立仓库的同题复验](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/host-split/README.md)。复验使用默认前台，未评估主动启用关系核验的效果。
 - **下一步。** 在未参与调试的项目对照无观测、漏通知、同名和撤权。区分缺证与明确否定。执行前仍向当前来源和目标核实。长期自动治理、任意模型接手和跨机执行仍需独立验收。研究对照、成本、失败和逐次记录见[阶段记录](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md)。
 
