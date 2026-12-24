@@ -47,13 +47,13 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 ## 原网限期服务自检
 
-**采集端与持久工作区沿用 web21。** 用户要求「看看服务器上有哪些程序」。开发 Agent 经所有者授权在 A 部署用户展示与交互页和独立工作区，在 A、B、C 加装限时采集程序。A 网关按所有者操作或计划派单，各机只读取[已核准的摘要](../architecture/access.md#原网限期采集)。D 只使用原先取得的那份摘要，不登录 D、不安装、不补采。旧控制器、UI 服务、目标进程、容量权限及业务服务保持原状。
+**采集端沿用 web21，A 的现行工作区为 web26。** 用户要求「看看服务器上有哪些程序」。开发 Agent 经所有者授权在 A 部署用户展示与交互页和独立工作区，在 A、B、C 加装限时采集程序。A 网关按所有者操作或计划派单，各机只读取[已核准的摘要](../architecture/access.md#原网限期采集)。D 只使用原先取得的那份摘要，不登录 D、不安装、不补采。旧控制器、UI 服务、目标进程、容量权限及业务服务保持原状。
 
 ### 只核对现有结果
 
-1. 先按[正式站版本表](#真实项目认知网络发布)核对 A 的站点、网关和原网回执。核对 A 的 `clusterpilot-protect-web24-navigation.timer` 为 inactive。首次七天授权截止于北京时间 2026-12-30 20:15:14，即 Unix 秒 `1798632914`。默认每天 04:00，允许另行手动读取。未启用变更通知。
+1. 先按[正式站版本表](#真实项目认知网络发布)核对 A 的站点、网关和原网回执。核对 A 的 `clusterpilot-protect-web26-catalog.timer` 为 inactive，`/opt/clusterpilot-web/inventory.ready` 为普通文件。首次七天授权截止于北京时间 2026-12-30 20:15:14，即 Unix 秒 `1798632914`。默认每天 04:00，允许另行手动读取。未启用变更通知。
 2. 授权内在 A、B、C 各自的 `/opt/clusterpilot-releases/20261223-inventory21` 执行 `sha256sum --strict --quiet -c SHA256SUMS` 和 `python3 -IB install.py A verify`，把 A 换成本机编号。输出的 accepted 是本次 socket 启动以来的采集次数。B、C 的容器助手另计。核对各机 `clusterpilot-protect-inventory21.timer` 为 inactive。不要连接采集 socket 来检查健康，连接本身就会触发一次读取。
-3. 登录后核对[设备清单与时间](../frontend/current-page.md#已授权设备自检)。A 上 `/var/lib/clusterpilot-web/inventory-21/` 下的 `schedule.json` 存共享默认计划、单机覆盖和最近一次结果，`services.sqlite` 存清单、项目和日志。用网页工作区 `inventories` 核对每台的 `schedule.last`、来源和下次时间。对齐 `last_request`，缺省时用 `request`。在对应设备检查 `journalctl -u clusterpilot-inventory.service -o cat` 中同一编号的 `delivered=true`。已送达仍须看工作区结果。D 的 `until` 为 0、无计划，编号与[首次导入](../experiments/self-project/README.md#四台服务器的限期自检)一致。
+3. 登录后核对[设备清单与时间](../frontend/current-page.md#已授权设备自检)。A 上 `/var/lib/clusterpilot-web/inventory-26/` 下的 `schedule.json` 存共享默认计划、单机覆盖和最近一次结果，`services.sqlite` 存清单、项目和日志。用网页工作区 `inventories` 核对每台的 `schedule.last`、来源和下次时间。对齐 `last_request`，缺省时用 `request`。在对应设备检查 `journalctl -u clusterpilot-inventory.service -o cat` 中同一编号的 `delivered=true`。已送达仍须看工作区结果。D 的 `until` 为 0、无计划，编号与[首次导入](../experiments/self-project/README.md#四台服务器的限期自检)一致。
 4. 看到「未取得摘要」先检查有效期、最近结果和设备回执。临时断线可能错过本次请求。核对旧清单的时间，不回填成功。页面「同步内核」只刷新登记。计划运行失败不会密集补采。确需另查时在授权内手动发起并分开记录。
 5. 到期后 A、B、C 不再接受新任务，设备等候进程结束，旧清单和关联仍在。此时安装工具的 `verify` 会因到期拒绝。用服务状态、停止增长的计数和页面无采集入口核对。时限不会被重启或设置变更延长，已安装的单元和私有文件不会自行删除。未来续用需要所有者重新指定范围，保持旧工作区和历史，不重跑初始化。
 
@@ -69,7 +69,7 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 ## 服务清单离线副本
 
-本节仅用于验证开发版。所有者另行指定停写的可信旧多设备工作区和同批成员配置。开发 Agent 在隔离机上读取完整的 SQLite 备份，输出到空目录。无需登录设备、发起自检或延长任何授权。没有获准备份时用[四机合成回放](../experiments/self-project/README.md#服务清单与认知网络分离)。单设备试验和临时实验室使用新工作区。
+本节供开发 Agent 在隔离环境重现 web24 到 web26 的转换。所有者另行指定停写的可信旧多设备工作区和同批成员配置。开发 Agent 在隔离机上读取完整的 SQLite 备份，输出到空目录。无需登录设备、发起自检或延长任何授权。没有获准备份时用[四机合成回放](../experiments/self-project/README.md#服务清单与认知网络分离)。单设备试验和临时实验室使用新工作区。
 
 1. 先用原版本核对可读性，保留原程序、配置、库和完整备份。确保没有在途任务或其他写入。不要单独复制正在写入的主库文件。记录每台当前、历史、已确认、跳过、上次回执和来源覆盖。
 2. 在仓库根目录构建新版清单程序。下列命令假设 `old_db` 和 `members` 分别为停写备份和同批配置的绝对路径。目标已存在、活动任务、冲突或不匹配时停止，保留原文件。
@@ -84,7 +84,7 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
    ```
 
 3. [转换程序](../../scripts/migrate_service_inventory.py)保留原操作与轨迹，生成新工作区标识和版本。只移出由采集自动创建、没有独立信息的服务叶子。对照第 1 步逐台读明细，核对登记对象和承载边、项目关联、历史、首次和最近回执、授权、任务与两份日志。详见[验收判据](../delivery/results.md#服务清单与认知网络分离)。复核新样本用 `python3 -B scripts/review_service_inventory.py "$work/services.sqlite" "$task"`，任务编号取自新版自检的完成回执。
-4. 隔离回退用旧程序重开原文件，旧库不接收新版写入。不要把新文件交给旧程序，不要在原文件上重复转换。正式站 web24 和已封存的 web25 候选使用旧数据目录。正式切换前需单独处理停写窗口、目录切换、验收与恢复，以及开放写入之后新增的回执和归属。
+4. 隔离回退用旧程序重开原文件，旧库不接收新版写入。不要把新文件交给旧程序，不要在原文件上重复转换。正式站已在新目录开放写入，恢复前须核对[确认后的数据](#真实项目认知网络发布)。
 
 ## 单设备服务清单试用
 
@@ -109,10 +109,11 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 **设备和对话。** 同一页面经 `/api/inventory` 读取 A 的目录，按设备编号关联。所有者点击「读取容量」或「让管理员巡查」后，页面重新核对目录，再用 `/api/resources` 逐台请求。A 以 management 身份发起，目标设备核验权限并返回结果。气泡打开时读取 `/api/chat`，发送时由 `/api/chat/send` 交给 A 的管理 Pi。正式站的日常复核只取网页、目录、状态、项目登记和已有清单，无需点击自检、巡查或发消息。其他管理功能从[设备管理](https://cluster.aglearn.ai/?view=devices)进入。
 
-**核对版本。** 先在 A 执行 `readlink /opt/clusterpilot-web`，按下表选择对应的工具目录，再运行下列命令。目录都位于 `/opt/clusterpilot-releases/`。[正式站已确认 web24](../delivery/results.md#四台服务器的服务清单)，对应 r24。上一确认版本为 web22。web23 是已自动回退的延时试发。日常复查只做核验，无需重复准备、激活或确认。
+**核对版本。** 先在 A 执行 `readlink /opt/clusterpilot-web`，按下表选择对应的工具目录，再运行下列命令。目录都位于 `/opt/clusterpilot-releases/`。[正式站已确认 web26](../delivery/results.md#四台服务器的服务清单)，对应 r26。上一确认版本为 web24。[web25](../experiments/self-project/README.md#弱网首屏和高清补图隔离试验)只做过隔离实验。日常复查只做核验，无需重复准备、激活或确认。
 
 | 站点目录 | 工具目录 | 源提交 | 数据目录名 |
 | --- | --- | --- | --- |
+| `20261224-web26-catalog` | `20261224-r26-catalog` | `1a28c42b` | `cognition-20261223-v4` 和 `inventory-26` |
 | `20261224-web24-navigation` | `20261224-r24-navigation` | 应用 `e60fcf1b`，网关读取核验 `197cb08f` | 沿用 web21 两个目录 |
 | `20261224-web23-groups2` | `20261224-r23-groups2` | 应用 `c82a0239`，发布工具 `945aacc2` | 沿用 web21 两个目录 |
 | `20261224-web22-groups` | `20261224-r22-groups` | `c82a0239` | 沿用 web21 两个目录 |
@@ -131,15 +132,17 @@ python3 -IB current_receipts.py verify
 
 **本机复核。** 在管理 Mac 的同版源码执行 `npm run build:web --prefix ui -- --cognition`。在仓库根目录运行 `python3 -B deploy/web/check_owner.py --handoff --frontend --cognition`。检查脚本会替换未使用的临时交接并退出本次会话，不要和其他交接同时运行。仅需隔离测试时，按[四台合成设备回归](../experiments/self-project/README.md#四台服务器的限期自检)构建网页和两个 Rust 程序，启用相应测试选项。
 
-**现行 web24。** 在 r24 用上方三项命令核对[17 项清单](../experiments/self-project/discovery/SHA256SUMS.web24)、实际进程和原网回执。网关的 `verify` 还会以策略文件所属的非 root UID/GID 读站点清单，检查服务能否读到网页及地形。核对两项网页服务 active、`clusterpilot-protect-web24-navigation.timer` inactive。用户展示与交互页选[香港 B](https://cluster.aglearn.ai/?device=B)，按用途展开到二级，再看服务关系，返回后切换 A、C、D。只核对现有记录，勿点击自检、巡查或提交关联。
+**现行 web26。** 在 r26 用上方三项命令核对[19 项发布文件](../experiments/self-project/discovery/SHA256SUMS.web26)、进程和 40 份回执。网关核验会用服务身份检查网页和地形的读取权限。核对 `clusterpilot-web.service`、`clusterpilot-ui.service` 均为 active，`clusterpilot-protect-web26-catalog.timer` 为 inactive，`/opt/clusterpilot-web/inventory.ready` 为普通文件。在[香港 B](https://cluster.aglearn.ai/?device=B)点「查看服务关系」，展开一个应用，再回到现实空间核对同一设备。只核对现有记录，勿点击自检、巡查或提交关联。
 
-**开发版与现行站点的区别。** `6bb5254d` 的[弱网首屏候选](../experiments/self-project/README.md#弱网首屏和高清补图隔离试验)只在本机验证，尚未发布。核对 web24 必须使用表中的同版构建，较新的开发版会有两份脚本与正式站不同。未来若获准发布候选，先在 r24 复核上方三项，再按[候选清单](../experiments/self-project/discovery/SHA256SUMS.web25)向 A 的新目录 `20261224-r25-preview` 交付。对应站点为 `20261224-web25-preview`，沿用两个私有数据目录。确认脚本、回执、预览与完整地形、四端当轮报告、原清单与授权后方可确认。r25 只有 12 分钟保护，回退目标为 web24。
+**恢复边界。** web26 已确认。新清单、计划和项目归属只写入 `inventory-26`。旧目录 `inventory-21` 保留在切换前的状态。直接切回会漏掉确认后的写入，[发布工具](../../deploy/peer/link_gateway.py)因此拒绝回退。不得移除 `inventory.ready` 强行退回。需要恢复时先停写，备份当前工作区和计划，核对新增回执、项目选择、日志和授权后，另行验证兼容的恢复方案。
 
-**本批复建与切换。** 在管理 Mac 用上表的代码执行 `bash deploy/peer/build_cognition.sh /绝对路径/全新目录`。向 A 交付时保留文件和目录的权限。工具目录 root 持有且为 0700，打包时显式包含 `public` 和 `public/static` 两个 0755 目录。仅传文件会使解包端按私有 umask 创建 0700 父目录，root 的摘要校验无法发现网关无权进入。不要递归修改私有目录权限。
+**本批切换记录。** A 在 r24 做基线核验。全新 r26 依次用 `prepare` 准备站点、`rehearse` 对照新旧读程序、`activate` 开启 12 分钟回退保护并停止网关。[迁移程序](../../scripts/migrate_service_inventory.py)从旧库重新备份，转换并核对四机清单与计划后才安装新目录。网关在保护期内禁止自检、改归属和保存计划。仅此时可退回 web24。核对所有者页面、退出拒绝、四端本轮报告、策略、送达和两项核验后，`confirm` 停止保护并创建写入标记。核对原网限期授权未变。无需重装采集端。
 
-先在 r22 核对上一版及回执。全新 r24 首次运行 `python3 -IB link_gateway.py prepare`，复用 web22 的登记、现有清单、计划和项目投影，已准备的目录不重复初始化。原工作区、项目归属、授权时限和计划不变，Pi 无执行中任务，旧计时器停止且四端报告正常后才可按授权切换。r24 的 `activate` 在启动前重新用网关身份核对读取权限。只有一个 12 分钟保护，不执行 `await-reports`。按下文步骤 4–6 验收。网页或访问限制失败立即 `rollback`，报告未齐保留保护。全部通过后在 r24 执行 `python3 -IB link_gateway.py confirm`，再核对实际进程、四端上报、读取送达和两项服务。
+**复建网页包。** 在管理 Mac 用上表的代码执行 `bash deploy/peer/build_cognition.sh /绝对路径/全新目录`。向 A 交付时保留文件和目录的权限。工具目录 root 持有且为 0700，打包时显式包含 `public` 和 `public/static` 两个 0755 目录。仅传文件会使解包端按私有 umask 创建 0700 父目录，root 的摘要校验无法发现网关无权进入。不要递归修改私有目录权限。
 
-**web24 回退。** 经授权在 r24 运行 `python3 -IB link_gateway.py rollback`，或在超时后核对自动回退。只切回 web22，保留工作区和采集端。用 r22 的两项 `verify` 与对应版本网页复验。手动回退后原保护计时器可能仍在运行，等它正常结束再重试。重启后四端需重新上报，历史登录和旧报告不算本轮通过。
+**以下为历史操作，不能用于已确认的 web26。** 从 web22 到 web24 时，先在 r22 核对上一版及回执。全新 r24 首次运行 `python3 -IB link_gateway.py prepare`，复用 web22 的登记、现有清单、计划和项目投影，已准备的目录不重复初始化。原工作区、项目归属、授权时限和计划不变，Pi 无执行中任务，旧计时器停止且四端报告正常后才可按授权切换。r24 的 `activate` 在启动前重新用网关身份核对读取权限。只有一个 12 分钟保护，不执行 `await-reports`。按下文步骤 4–6 验收。网页或访问限制失败立即 `rollback`，报告未齐保留保护。全部通过后在 r24 执行 `python3 -IB link_gateway.py confirm`，再核对实际进程、四端上报、读取送达和两项服务。
+
+**web24 当时的回退路径。** 经授权在 r24 运行 `python3 -IB link_gateway.py rollback`，或在超时后核对自动回退。只切回 web22，保留工作区和采集端。用 r22 的两项 `verify` 与对应版本网页复验。手动回退后原保护计时器可能仍在运行，等它正常结束再重试。重启后四端需重新上报，历史登录和旧报告不算本轮通过。
 
 **web22 历史记录。** 12 月 24 日北京时间 09:44:59 确认。两项网页服务均为 active，`clusterpilot-protect-web22-groups.timer` 为 inactive。核对[香港 B](https://cluster.aglearn.ai/?device=B)的归纳、已确认项目和自检范围。经授权需要回退时，先确认链接、原 r21 与当前 r22 包、无在途任务，再在 r22 执行 `python3 -IB link_gateway.py rollback`。用 r21 按上方命令复核 web21，核对现有清单、归属、历史、回执和自检计划。回退仅更换程序，保留共用工作区、采集端和授权期限。网关会重启，需重新收齐四端报告。
 

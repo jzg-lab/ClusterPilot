@@ -4,17 +4,19 @@
 
 **当前进度。** 单个本机 Git 项目已打通查图、获准实读、回执、改图、复核和新会话接手。前台只读示例可接本机模型，终端另可授予精确的改图权限。先前[双网、共性发现与使用统计](results.md#局部图模式与使用统计回放)继续保留。生产中枢、跨机隔离及不同外部 Harness 仍需单独验证。
 
-**正式站 web24。** [用户展示与交互页](https://cluster.aglearn.ai/)选机后地球转到示意位置，从该设备进入[数字空间](https://cluster.aglearn.ai/?view=cognition)。A 的[持久工作区](../../node-rs/src/bin/services/fleet.rs)从[发布快照](../experiments/self-project/spaces/project.json)和四份获准摘要初始化，维护设备清单与所有者确认的项目关系。[按项目与用途分组](../frontend/current-page.md#已授权设备自检)使用现有清单，推测不写入项目关系。原只读快照用于核对基线。巡查容量和自检服务分别授权，未开放通用改图或外接助手生产写入。先查[时限和复核方法](../operations/runbook.md#原网限期服务自检)，再看[发布与回执](results.md#四台服务器的服务清单)和[双空间阶段小结](../product/roadmap.md#双空间阶段小结)。只通过 A 核对 D 的一次性清单，不去 D 补采。
+**正式站 web26。** [用户展示与交互页](https://cluster.aglearn.ai/)选机后地球转到示意位置，从该设备进入[数字空间](https://cluster.aglearn.ai/?view=cognition)。A 的[持久工作区](../../node-rs/src/bin/services/fleet.rs)从[发布快照](../experiments/self-project/spaces/project.json)和四份获准摘要初始化，维护设备清单与所有者确认的项目关系。[按项目与用途分组](../frontend/current-page.md#已授权设备自检)使用现有清单，推测不写入项目关系。原只读快照用于核对基线。巡查容量和自检服务分别授权，未开放通用改图或外接助手生产写入。先查[时限和复核方法](../operations/runbook.md#原网限期服务自检)，再看[发布与回执](results.md#四台服务器的服务清单)和[双空间阶段小结](../product/roadmap.md#双空间阶段小结)。只通过 A 核对 D 的一次性清单，不去 D 补采。
 
 **开发接手。** 主工作树直读从 `550ec53` 开始，前端集成见 `72411ad`。 [外接助手通用写入](#自主组织工具)已接到独立身份，按两份日志局部复核，后任可从空会话查图。先看[条件误读与接手实测](results.md#自主组织和条件读取)，再读[实施顺序](../product/roadmap.md#自主组织与检索实验)和[验收方法](acceptance.md#自主组织与新助手接手)。不要让题目或工具提前给出对象应该归入哪个概念。语义搜索尚未实装，扫描和返回上限保留现值，后续单独做实验。
 
-**开发版。** 网页另有[慢网首屏预览](../experiments/self-project/README.md#弱网首屏和高清补图隔离试验)。开发版先画可选机的低分辨率地形，完整地形随后加载。核对线上版本以前先看[版本表](../operations/runbook.md#真实项目认知网络发布)。
+**接手服务清单。** 先读[建模原则](../architecture/resource-model.md#从描述到独立对象)、[接口](../architecture/access.md#清单与认知网络分离)和[线上与隔离对照](../experiments/self-project/README.md#服务清单与认知网络分离)。多设备 `workspace` 只给摘要，按版本取一台的明细。清单编号不能直接当成图引用。独立管理员入口按任务只读复核。网页先画[低分辨率地形](../experiments/self-project/README.md#弱网首屏和高清补图隔离试验)，再补完整地形。
 
-**接手开发版服务清单。** 先读[建模原则](../architecture/resource-model.md#从描述到独立对象)、[接口](../architecture/access.md#清单与认知网络分离开发版)和[可复现对照](../experiments/self-project/README.md#服务清单与认知网络分离)。多设备 `workspace` 只给摘要，按版本取一台的明细。清单编号不能直接当成图引用。独立管理员入口按任务只读复核。下一步在获准、停写的多设备副本上按[离线流程](../operations/runbook.md#服务清单离线副本)逐项验收，核对旧版回退。正式切换还需配套发布方案。不要把 web24 或 web25 的原地切换脚本用于新格式。
+**下一次复核。** A 已从旧库副本迁移到 `inventory-26`。按[版本表](../operations/runbook.md#真实项目认知网络发布)检查现行站点。等下一次计划自检或所有者确认归属后，核对新回执、原关联、来源缺失和历史，避免额外采集。旧版只能在[隔离副本](../operations/runbook.md#服务清单离线副本)上重放，不能直接切回旧库。
 
 ## 改动认知网络前的对照
 
-**通用库和产品各自可以独立构建。** 本机内核 `171f60ab` 同步自 [oh-my-brain `2b7e3ac`](https://github.com/jzg-lab/oh-my-brain/tree/2b7e3accfc6f0a919cdacf4e11229241d2ded8ec/src/cognition)。本仓库始终启用资源功能，引擎库把它做成可选项。更新时比对 `src/cognition/` 和 `node-rs/src/cognition/`，通用引擎的 `mod.rs` 与 `scenarios.rs` 有三处资源特性开关。合入服务清单后，产品另在 `governance.rs` 保留所有者别名，在 `kernel.rs` 把清单写入和图修改放入同一事务，在 `src/access.rs` 独立校验服务读取动作。逐文件摘要见[引擎输入](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/live-paths/results/final-inputs.json)。
+**通用库和产品各自可以独立构建。** 产品内核在 `171f60ab` 同步自 [oh-my-brain `2b7e3ac`](https://github.com/jzg-lab/oh-my-brain/tree/2b7e3accfc6f0a919cdacf4e11229241d2ded8ec/src/cognition)。本仓库始终启用资源功能，引擎库把它做成可选项。更新时比对 `src/cognition/` 和 `node-rs/src/cognition/`，通用引擎的 `mod.rs` 与 `scenarios.rs` 有三处资源特性开关。合入服务清单后，产品另在 `governance.rs` 保留所有者别名，在 `kernel.rs` 把清单写入和图修改放入同一事务，在 `src/access.rs` 独立校验服务读取动作。逐文件摘要见[引擎输入](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/live-paths/results/final-inputs.json)。
+
+**本轮合并。** `54ed6d87` 合入主分支的内核与产品边界，web26 从 `1a28c42b` 构建。独立库核对至 [`5e6bda72`](https://github.com/jzg-lab/oh-my-brain/tree/5e6bda72af62b316c80f4671978eb68f64ff2edd)，相对 `2b7e3ac` 的 `src/` 和 `Cargo.toml` 没有变化。本轮用独立库的 `lab.py audit` 和 `compare` 复查[拆分前后的存档](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/host-split/README.md)，逐题判定相同。前台对跨会话条件的误读仍在，未重新生成模型回答。生产不依赖题库、模型权重或该仓库的本地路径。
 
 - 查登记用 `Kernel::query`。需要逐条核验时，可信宿主可显式调用 [`Kernel::query_current`](../../node-rs/src/cognition/current.rs)。`WhenObserved` 允许从未取得观测的登记并单列计数，`RequireObserved` 只沿有相符有效观测的关系继续。证据冲突、撤回或过期会阻断路径。不足时保留未知，按当前身份和版本续查。产品默认入口仍查登记。
 - 数据管理员按两份日志和独立事实复核。`review_link_gaps` 只复查本任务轨迹中抽样记录的关系疑点，复核意见不会自行改图。改图不授予操作权限，目标子进程仍须重新验权。新助手只复用[核实过的查法](../architecture/resource-model.md#新助手怎样复用查法)，每次都要取得新回执。角色 A → B → A 不能恢复旧决定。

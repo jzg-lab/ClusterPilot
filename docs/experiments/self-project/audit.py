@@ -141,6 +141,14 @@ def verify_inventory(previous):
               and all(r["offset"] == 0 and r["positions"] > 1 and r["error"] < .005 and
                       r["selected"] and r["sharp"] for r in bandwidth[phase]), "preview changed rack position")
     print("OK · web25 candidate, nine bandwidth trials, same four sites on both maps")
+    catalog = manifest("web26", "084d40ba2430d40b08a12b1d12fc1bed5d071056deec3ccc3c4db8919a9fb4c9")
+    check(set(catalog) == set(navigation) | {"migrate_service_inventory.py", "records.sql"}
+          and {k for k, v in navigation.items() if catalog[k] != v} == {
+              "clusterpilot-web", "clusterpilot-cognition", "clusterpilot-services",
+              "link_gateway.py", "current_receipts.py", "public/static/scene.js",
+              "public/cognition.html", "public/static/cognition.css", "public/static/cognition.js"},
+          "web26 unexpected package change")
+    print("OK · web26 catalog migration, unchanged project, enrollment inputs and terrain")
     with (folder / "web21.tsv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
     sequence = [("seed", n) for n in "ABCD"] + [

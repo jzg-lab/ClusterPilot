@@ -19,7 +19,7 @@
 
 **查看服务器上有哪些程序。** [北京 A](https://cluster.aglearn.ai/?device=A) · [香港 B](https://cluster.aglearn.ai/?device=B) · [东京 C](https://cluster.aglearn.ai/?device=C) · [土耳其 D](https://cluster.aglearn.ai/?device=D)。在用户展示与交互页看「项目与应用」，按项目展开，再按用途查看服务。点「更多」查看全部或历史。项目归属以登记和确认记录为准。[归纳规则和实测](docs/experiments/self-project/README.md#项目文件夹和地球切换)可复查。点「自检范围」核对时间和来源。沿用 web21 为前三台开放的「立即自检」和北京时间每日 04:00 自检，授权至 2026 年 12 月 30 日 20:15。D 仅保留 12 月 23 日 19:39 的一次性清单。[自检设置和项目关联](docs/frontend/current-page.md#已授权设备自检) · [正式验收](docs/delivery/results.md#四台服务器的服务清单) · [复查和回退](docs/operations/runbook.md#原网限期服务自检) · [隔离实测](docs/experiments/self-project/README.md#单设备定时发现)
 
-**开发版的服务清单。** 设备自检保留获准的程序记录，默认图展示项目、应用分组和设备。需要查单个程序时再展开。[看新版界面](docs/frontend/current-page.md#本地新版与线上版本的区别) · [查清单与认知网络的边界](docs/architecture/resource-model.md#从描述到独立对象) · [复现实验](docs/experiments/self-project/README.md#服务清单与认知网络分离) · [核对离线副本](docs/operations/runbook.md#服务清单离线副本)。正式站仍为 web24。
+**正式站 web26 的数字空间。** 打开[香港 B](https://cluster.aglearn.ai/?device=B)，点「查看服务关系」。先看设备、应用分组和关联项目，再点应用看用途与程序。普通程序保留在可查的清单中。[看新版界面](docs/frontend/current-page.md#按应用查看服务关系) · [查清单与认知网络的边界](docs/architecture/resource-model.md#从描述到独立对象) · [复现实验](docs/experiments/self-project/README.md#服务清单与认知网络分离) · [核对离线副本](docs/operations/runbook.md#服务清单离线副本)。
 
 ### 用两份隔离副本试资源任务
 
