@@ -1,6 +1,7 @@
 // Only the opt-in owner release emits protected external scripts and styles.
 // The loopback development page remains self-contained.
 import {build} from "esbuild";
+import {gzipSync,gunzipSync} from "node:zlib";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import terrain from "../prototype/assets/relief.js";
@@ -12,10 +13,21 @@ const [shell,css,pilot,credits]=await Promise.all([
   read("cognition/index.html"),read("cognition/style.css"),read("cognition/pilot.css"),
   Promise.all(["three","lucide"].map(name=>read("node_modules/"+name+"/LICENSE")))
 ]);
+// A quarter-size preview of the same land mask can be turned before the full map arrives.
+function preview(){
+  const map=gunzipSync(Buffer.from(terrain,"base64")),small=new Uint8Array(1080*540);
+  if(map.length!==4320*2160)throw Error("Unexpected terrain size");
+  for(let y=0;y<540;y++)for(let x=0;x<1080;x++){
+    const v=map[(4*y+2)*4320+4*x+2];
+    small[y*1080+x]=v<94?83:Math.min(255,226+12*Math.round((v-226)/12));
+  }
+  return gzipSync(small,{level:9}).toString("base64");
+}
 const worker=published?await build({absWorkingDir:process.cwd(),entryPoints:["cognition/world/terrain-worker.js"],
   bundle:true,minify:true,write:false,target:"es2022",format:"iife"}):null;
 const bundle=await build({absWorkingDir:process.cwd(),entryPoints:["cognition/app.js"],bundle:true,minify:true,write:false,
-  define:{__WORLD__:String(published),__SERVICE_LAB__:String(lab),__TERRAIN_WORKER__:JSON.stringify(worker?.outputFiles[0].text??"")},
+  define:{__WORLD__:String(published),__SERVICE_LAB__:String(lab),__MAP_PREVIEW__:JSON.stringify(published&&!lab?preview():""),
+    __TERRAIN_WORKER__:JSON.stringify(worker?.outputFiles[0].text??"")},
   target:"es2022",format:"iife",legalComments:"inline",banner:{js:"/*!\n"+credits.join("\n")+"\n*/"}});
 const js=bundle.outputFiles[0].text.replace(/<\/script/gi,"<\\/script");
 if(published){

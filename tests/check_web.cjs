@@ -581,7 +581,7 @@ async function checkSchedule(owner,phone){
   console.log("Schedule settings passed across management, desktop and 320px phone, including concurrent saves");
 }
 
-async function checkRotation(page){
+async function checkRotation(page,quality){
   const result=await page.evaluate(async()=>{
     const canvas=document.querySelector("#viewport canvas"),ctx=canvas.getContext("2d");
     const ellipse=ctx.ellipse,drawImage=ctx.drawImage;
@@ -633,11 +633,11 @@ async function checkRotation(page){
     assert.ok(r.error<.005&&r.positions>=3&&r.offset===0&&r.selected&&r.sharp,JSON.stringify(r));
     assert.equal(r.folders.filter(name=>name==="ClusterPilot").length,1,r.name);
   }
-  console.log("Four selected racks rotated to center, round throughout, high resolution restored",JSON.stringify(result));
+  console.log("Four selected racks centered, round throughout, settled raster restored",quality,JSON.stringify(result));
 }
 
-async function checkFleet(owner,phone){
-  if(process.env.CP_NAV_PROFILE==="1")await require("../docs/experiments/self-project/discovery/navigation.cjs")(owner,site+"/?device=B");
+async function checkFleet(owner,phone,cdp){
+  if(process.env.CP_NAV_PROFILE==="1"||process.env.CP_NAV_BANDWIDTH==="1")await require("../docs/experiments/self-project/discovery/navigation.cjs")(owner,site+"/?device=B",cdp);
   const check=page=>page.locator("#overview .live-check");
   let release,reads=0,batches=0;
   const held=new Promise(resolve=>{release=resolve});
@@ -650,7 +650,10 @@ async function checkFleet(owner,phone){
   try{
     await owner.goto(site+"/?device=B");
     await check(owner).filter({hasText:"每天一次"}).waitFor();
-    assert.equal(await owner.locator("#viewport canvas[data-ready]").count(),0);
+    await owner.waitForSelector('#viewport canvas[data-ready=preview]');
+    await owner.waitForSelector('#sites [aria-pressed=true][data-id="31"]');
+    await checkRotation(owner,"preview");
+    await capture(owner,"earth-preview");
     assert.ok(batches>=3);
     const before=reads;
     await owner.locator("#digital").click();
@@ -661,12 +664,13 @@ async function checkFleet(owner,phone){
     await owner.locator("#overview h1").getByText("东京 C").waitFor();
     assert.equal(reads,before);
   }finally{release()}
-  await owner.waitForSelector("#viewport canvas[data-ready]");
+  await owner.waitForSelector("#viewport canvas[data-ready=true]");
   await owner.waitForSelector('#sites [aria-pressed=true][data-id="32"]');
   await owner.unroute("**/static/terrain.bin");
   await owner.unroute("**/api/cognition");
-  console.log("Recovered a dropped batch. Directory and both spaces usable before terrain, without repeated graph reads");
-  await checkRotation(owner);
+  console.log("Recovered a dropped batch. Directory and both spaces usable before full terrain, without repeated graph reads");
+  await checkRotation(owner,"full");
+  await capture(owner,"earth-original");
   const layout=await owner.evaluate(async()=>{
     const canvas=document.querySelector("#viewport canvas"),samples=[];
     function sample(){
@@ -811,14 +815,16 @@ async function checkFleet(owner,phone){
   await owner.locator("#refresh").click();
   await check(owner).waitFor();
   console.log("Directory denial clears the prior inventory without replay and sync restores it");
-  // The first download can fail before the directory arrives and retries on bind.
+  // A failed full terrain request must leave the preview usable until the next sync.
   await owner.route("**/static/terrain.bin",route=>route.fulfill({status:503,body:""}));
   await owner.goto(site+"/?device=C");
-  await owner.locator("#map-status").getByText(/地形加载失败/).waitFor();
+  await owner.waitForFunction(()=>document.querySelector("#geography").textContent.includes("地形预览"));
+  await owner.waitForSelector('#viewport canvas[data-ready=preview]');
+  await owner.waitForSelector('#sites [aria-pressed=true][data-id="32"]');
   await check(owner).waitFor();
   await owner.unroute("**/static/terrain.bin");
   await owner.locator("#refresh").click();
-  await owner.waitForSelector('#viewport canvas[data-ready]');
+  await owner.waitForSelector('#viewport canvas[data-ready=true]');
   await owner.waitForSelector('#sites [aria-pressed=true][data-id="32"]');
   console.log("Failed terrain leaves inventory usable and sync restores the selected site");
 }
@@ -900,7 +906,7 @@ async function main() {
     await capture(owner, "access");
     assert.equal(await owner.locator("#browsers li").count(), 2);
     assert.equal(await post(owner, "/fixture-restart"), 204);
-    if(process.env.CP_FLEET_BROWSER==="1")await checkFleet(owner,second);
+    if(process.env.CP_FLEET_BROWSER==="1")await checkFleet(owner,second,cdp);
     if(process.env.CP_INVENTORY_BROWSER==="1"){
       await checkSchedule(owner,second);
       await owner.getByRole("button",{name:"立即自检"}).click();

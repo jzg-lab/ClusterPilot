@@ -1,5 +1,6 @@
 // Runs only inside the disposable four-machine HTTPS test. No payloads or identities are saved.
-module.exports=async function profile(page,url) {
+module.exports=async function profile(page,url,cdp) {
+  if(process.env.CP_NAV_BANDWIDTH==="1")return bandwidth(page,url,cdp);
   const latency=70;
   const routes=["**/api/cognition","**/api/inventory"];
   const requests=[];
@@ -54,3 +55,34 @@ module.exports=async function profile(page,url) {
   }
   for(const path of routes)await page.unroute(path,delay);
 };
+// Four synthetic sites only. Use the same aggregate rate for terrain and data.
+async function bandwidth(page,url,cdp) {
+  const rule={urlPattern:"",latency:150,downloadThroughput:375000,uploadThroughput:-1};
+  await cdp.send("Network.emulateNetworkConditionsByRule",{offline:false,matchedNetworkConditions:[rule]});
+  try{
+    for(let trial=0;trial<3;trial++){
+      await page.goto(url);
+      const result=await page.evaluate(async()=>{
+        const $=s=>document.querySelector(s);
+        const ready={};
+        while(performance.now()<16000){
+          await new Promise(requestAnimationFrame);
+          const now=Math.round(performance.now());
+          if($("#directory .asset")&&$("#overview .live-check"))ready.directory??=now;
+          if($("#viewport canvas[data-ready]")&&$("#sites [aria-pressed=true]"))ready.earth??=now;
+          if($("#viewport canvas[data-ready=true]"))ready.full??=now;
+          if(ready.earth&&ready.full&&ready.directory)break;
+        }
+        const files=performance.getEntriesByType("resource");
+        const find=name=>files.find(r=>new URL(r.name).pathname==="/static/"+name);
+        const js=find("cognition.js"),map=find("terrain.bin");
+        return {...ready,script:js.encodedBodySize,terrain:map?.encodedBodySize,start:Math.round(map?.startTime),
+          api:files.filter(r=>new URL(r.name).pathname.startsWith("/api/")).length};
+      });
+      if(!result.earth||!result.full||!result.directory||!result.terrain)throw Error(JSON.stringify(result));
+      console.log("Bandwidth profile",JSON.stringify(result));
+    }
+  }finally{
+    await cdp.send("Network.emulateNetworkConditionsByRule",{offline:false,matchedNetworkConditions:[]});
+  }
+}

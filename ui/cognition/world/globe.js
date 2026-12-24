@@ -1,6 +1,6 @@
 import {$,button} from "../view.js";
 import {makeAtlas,reliefSize} from "../../prototype/atlas.js";
-import {decodeTerrain,loadTerrain} from "../../prototype/relief.js";
+import {decodePacked,decodeTerrain,loadTerrain} from "../../prototype/relief.js";
 
 export const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -13,9 +13,10 @@ export function globe({choose, moved, interrupt}) {
     layers:{clouds:true,waves:true,grid:false,link:false},emphasis:{}};
   const labels=new Map();
   let draw,sites=[],hits=[],home,selected,drag,frame,turn,terrain,active=false,bound=false;
-  let worker,pending,high,loading;
+  let worker,pending,high,loading,failed;
   async function loadMap(){
     if(__SERVICE_LAB__)return loadTerrain();
+    if(!terrain)return decodePacked(__MAP_PREVIEW__,3);
     const res=await fetch("/static/terrain.bin",{redirect:"error",signal:AbortSignal.timeout(30000)});
     if(!res.ok)throw Error("地形暂不可用");
     return decodeTerrain(res.body);
@@ -25,7 +26,8 @@ export function globe({choose, moved, interrupt}) {
     const url=URL.createObjectURL(new Blob([__TERRAIN_WORKER__],{type:"text/javascript"}));
     function fallback(){
       worker?.terminate();
-      worker=null;
+      worker=null;pending=false;
+      high?.bitmap.close();high=null;
       render(!!turn||!!drag);
     }
     try{
@@ -106,7 +108,10 @@ export function globe({choose, moved, interrupt}) {
     if(worker&&!relief){
       const {lon,lat}=view,size=reliefSize(base,ratio),key=[lon,lat,size].join();
       if(high?.key===key)relief=high.bitmap;
-      else if(!fast&&!pending){pending=true;worker.postMessage({lon,lat,size,key})}
+      // Keep the preview visible at this exact pose until the matching full image arrives.
+      if(!fast&&!pending&&(!relief||high.samples!==terrain.samples)){
+        pending=true;worker.postMessage({lon,lat,size,key,samples:terrain.samples});
+      }
     }
     hits=draw(view,{ratio,dx:width/2,dy:height*.475,base,scale:base/1000,fast:fast||!!worker,relief})
       .filter(m=>m.x>4 && m.x<width-4 && m.y>8 && m.y<height-6);
@@ -198,7 +203,7 @@ export function globe({choose, moved, interrupt}) {
     if (!terrain || !bound) return;
     draw=makeAtlas(canvas,terrain,sites);
     $("map-status").hidden=true;
-    canvas.dataset.ready="true";
+    canvas.dataset.ready=terrain.samples===12?"true":"preview";
   }
   function bind(directory) {
     stop();
@@ -210,10 +215,8 @@ export function globe({choose, moved, interrupt}) {
     bound=!!directory;
     home=directory?.home?.location && directory.home.id;
     if (!directory) {draw=null;canvas.width=1;delete canvas.dataset.ready;return}
-    if(!terrain){
-      if(active&&!loading)show(true);
-      $("map-status").textContent="正在加载地球…";
-    }
+    failed=false;
+    if(!terrain)$("map-status").textContent="正在加载地球…";
     for (const device of directory.devices) {
       if (!device.location) continue;
       const {id,key,location,home}=device;
@@ -229,18 +232,34 @@ export function globe({choose, moved, interrupt}) {
     $("geography").textContent=sites.length+" 台有位置 · "+(directory.devices.length-sites.length)+" 台未标位置";
     $("relocate").firstElementChild.textContent=(directory.home?.location?.place??"")+"管理机在视野外";
     mount();
+    load();
   }
   function show(visible) {
     active=visible;
     if (!active) {stop();return}
-    if (terrain||loading) return;
-    if(bound)$("map-status").textContent="正在加载地球…";
+    load();
+  }
+  function load(){
+    // Keep the large terrain response off the connection until the directory is ready.
+    if(!active||loading||failed||terrain?.samples===12||(terrain&&!bound))return;
     loading=loadMap().then(data=>{
-      terrain=data;sharpen();mount();render();
+      loading=null;
+      if(worker){
+        worker.onmessage=worker.onerror=null;
+        worker.terminate();
+        worker=null;pending=false;
+      }
+      terrain=data;sharpen();mount();render(!!turn||!!drag);
       $("home-camera").disabled=$("enlarge").disabled=false;
+      if(terrain.samples!==12)load();
     }).catch(()=>{
       loading=null;
       if(!bound)return;
+      failed=true;
+      if(terrain){
+        $("geography").textContent+=" · 地形预览";
+        return;
+      }
       $("map-status").textContent="地形加载失败，仍可使用资源目录。";
       $("home-camera").disabled=$("enlarge").disabled=true;
     });

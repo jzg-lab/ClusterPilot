@@ -93,6 +93,7 @@ SPACE_BUILDS = {
     "20261224-r22-groups": "20261224-web22-groups",
     "20261224-r23-groups2": "20261224-web23-groups2",
     "20261224-r24-navigation": "20261224-web24-navigation",
+    "20261224-r25-preview": "20261224-web25-preview",
 }
 HERE = Path(__file__).resolve().parent
 SPACES = HERE.parent == RELEASES and HERE.name in SPACE_BUILDS
@@ -101,7 +102,8 @@ GROUP_RETRY = HERE == RELEASES / "20261224-r23-groups2"
 REPORT_WAIT = HERE == RELEASES / "20261223-r19-spaces3" or GROUP_RETRY
 SERVICES = HERE == RELEASES / "20261223-r20-services"
 INVENTORY = HERE == RELEASES / "20261223-r21-inventory"
-NAVIGATION = HERE == RELEASES / "20261224-r24-navigation"
+PREVIEW = HERE == RELEASES / "20261224-r25-preview"
+NAVIGATION = HERE == RELEASES / "20261224-r24-navigation" or PREVIEW
 ORGANIZED = HERE == RELEASES / "20261224-r22-groups" or GROUP_RETRY or NAVIGATION
 if SPACES:
     UPGRADE = GLOBE = COGNITION = True
@@ -110,6 +112,8 @@ if SPACES:
         PREVIOUS = RELEASES / "20261223-web20-services"
     if ORGANIZED:
         PREVIOUS = RELEASES / ("20261224-web22-groups" if NAVIGATION else "20261223-web21-inventory")
+    if PREVIEW:
+        PREVIOUS = RELEASES / "20261224-web24-navigation"
     STAGE = HERE
     WEB = RELEASES / SPACE_BUILDS[HERE.name]
     TIMER = "clusterpilot-protect-" + WEB.name.split("-", 1)[1]
@@ -302,6 +306,9 @@ def check_inventory_upgrade():
                  "public/static/app.js", "public/cognition.html")
     if not NAVIGATION:
         unchanged += ("clusterpilot-web", "public/static/scene.js")
+    if PREVIEW:
+        unchanged += ("clusterpilot-web", "clusterpilot-services", "public/static/terrain.bin",
+                      "public/static/cognition.css")
     for name in unchanged:
         run("cmp", STAGE / name, PREVIOUS / name)
     run("cmp", STAGE / "project.json", GRAPH / "project.json")
@@ -331,6 +338,8 @@ def prepare():
             prior_tool = "20261223-r20-services"
         if ORGANIZED:
             prior_tool = "20261224-r22-groups" if NAVIGATION else "20261223-r21-inventory"
+        if PREVIEW:
+            prior_tool = "20261224-r24-navigation"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)

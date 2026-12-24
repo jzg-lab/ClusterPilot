@@ -70,6 +70,7 @@ class GatewayProtectionTest(unittest.TestCase):
             ("20261224-r22-groups", "web22-groups", ["12m"]),
             ("20261224-r23-groups2", "web23-groups2", ["35m", "12m"]),
             ("20261224-r24-navigation", "web24-navigation", ["12m"]),
+            ("20261224-r25-preview", "web25-preview", ["12m"]),
         ]:
             g = self.load(folder)
             self.assertEqual(g.TIMER, "clusterpilot-protect-" + version)
@@ -80,8 +81,8 @@ class GatewayProtectionTest(unittest.TestCase):
                 previous = "20261223-web21-inventory"
                 self.assertTrue(g.ORGANIZED)
                 self.assertFalse(g.INVENTORY)
-            if version=="web24-navigation":
-                previous = "20261224-web22-groups"
+            if version in ("web24-navigation", "web25-preview"):
+                previous = "20261224-web24-navigation" if version == "web25-preview" else "20261224-web22-groups"
                 self.assertTrue(g.NAVIGATION and g.ORGANIZED)
                 self.assertFalse(g.INVENTORY or g.GROUP_RETRY)
             self.assertEqual(g.PREVIOUS.name, previous)
@@ -102,7 +103,7 @@ class GatewayProtectionTest(unittest.TestCase):
                         g.await_reports()
 
     def test_groups_reuse_the_existing_inventory_and_enrollment(self):
-        for folder in ("20261224-r22-groups", "20261224-r24-navigation"):
+        for folder in ("20261224-r22-groups", "20261224-r24-navigation", "20261224-r25-preview"):
             with self.subTest(folder):
                 self.check_reuse(self.load(folder))
 
@@ -140,6 +141,8 @@ class GatewayProtectionTest(unittest.TestCase):
                 g.prepare()
                 guard.assert_called_once()
                 prior = "20261224-r22-groups" if g.NAVIGATION else "20261223-r21-inventory"
+                if g.PREVIEW:
+                    prior = "20261224-r24-navigation"
                 self.assertEqual(run.call_args_list[0].kwargs["cwd"], root / prior)
             self.assertEqual((g.WEB / "public/static/terrain.bin").exists(), g.NAVIGATION)
             self.assertEqual((g.WEB / "enrollment.json").read_text(), "original enrollment")

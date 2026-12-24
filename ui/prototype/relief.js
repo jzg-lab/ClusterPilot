@@ -2,7 +2,6 @@
 // The bytes are hillshade and a land mask, not elevations or telemetry.
 import terrain from "./assets/relief.js";
 
-const width = 4320, height = 2160;
 const rad = Math.PI / 180;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 export function geographic(lon, lat) {
@@ -18,14 +17,16 @@ export function projection(lon, lat) {
   };
 }
 
-async function decode() {
-  const data = atob(terrain);
+export async function decodePacked(encoded, samples) {
+  const data = atob(encoded);
   const packed = new Uint8Array(data.length);
   for (let i = 0; i < data.length; i++) packed[i] = data.charCodeAt(i);
-  return decodeTerrain(new Blob([packed]).stream());
+  return decodeTerrain(new Blob([packed]).stream(), samples);
 }
 
-export async function decodeTerrain(stream) {
+// Samples per degree, shared by the hillshade, coastal dots and moving longitude.
+export async function decodeTerrain(stream, samples = 12) {
+  const width = 360 * samples, height = 180 * samples;
   const raw = stream.pipeThrough(new DecompressionStream("gzip"));
   const map = new Uint8Array(await new Response(raw).arrayBuffer());
   if (map.length !== width * height) throw Error("地形数据不完整");
@@ -33,6 +34,8 @@ export async function decodeTerrain(stream) {
   // Equally spaced samples on the sphere. The denser amber stipple is
   // decorative coastal relief, never a set of additional facilities.
   const dots = [];
+  const diagonal = Math.round(1.5 * samples) * (width + 1);
+  const nearby = [samples, -samples, samples * width, -samples * width, diagonal, -diagonal];
   for (const coast of [false, true]) {
     const rows = coast ? 422 : 150;
     for (let j = 0; j < rows; j++) {
@@ -40,20 +43,19 @@ export async function decodeTerrain(stream) {
       const count = Math.round(2 * rows * Math.cos(lat * rad));
       for (let i = 0; i < count; i++) {
         const lon = 360 * (i + .5) / count - 180;
-        const pos = Math.floor((90 - lat) * 12) * width + Math.floor((lon + 180) * 12);
+        const pos = Math.floor((90 - lat) * samples) * width + Math.floor((lon + 180) * samples);
         if ((map[pos] >= 94) !== coast) continue;
-        if (coast && ![12, -12, 12 * width, -12 * width, 18 + 18 * width, -18 - 18 * width]
-          .some(offset => map[pos + offset] < 94)) continue;
+        if (coast && !nearby.some(offset => map[pos + offset] < 94)) continue;
         const phase = Math.sin(j * 1.788 + i * 2.054);
         const jitter = coast ? phase * .18 : 0;
         dots.push([...geographic(lon + jitter, lat - jitter), coast, phase]);
       }
     }
   }
-  return { map, dots };
+  return { map, dots, samples };
 }
 let loaded;
-export const loadTerrain = () => loaded ??= decode();
+export const loadTerrain = () => loaded ??= decodePacked(terrain);
 
 const rgb = (r, g, b) => 0xff000000 | clamp(r, 0, 255) |
   (clamp(g, 0, 255) << 8) | (clamp(b, 0, 255) << 16);
@@ -77,7 +79,8 @@ function palette() {
 }
 const colors = palette();
 
-export function makeRelief({ map, dots }, size, surface = document.createElement("canvas")) {
+export function makeRelief({ map, dots, samples = 12 }, size, surface = document.createElement("canvas")) {
+  const width = 360 * samples, height = 180 * samples;
   surface.width = surface.height = size;
   const ctx = surface.getContext("2d");
   const image = ctx.createImageData(size, size);
@@ -140,7 +143,7 @@ export function makeRelief({ map, dots }, size, surface = document.createElement
     if (lat !== lastLat) projectRows(lat);
     lastLat = lat;
     lastLon = lon;
-    const shift = ((lon * 12 % width + width) % width) * 256 | 0;
+    const shift = ((lon * samples % width + width) % width) * 256 | 0;
     for (let i = 0; i < offsets.length; i++) {
       const start = offsets[i];
       if (start === 0xffffffff) continue;
