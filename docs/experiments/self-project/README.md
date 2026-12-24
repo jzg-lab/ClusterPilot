@@ -24,6 +24,17 @@
 
 **批量关联边界。** 构建下节的 Rust 程序后，在仓库根目录运行 `python3 -B docs/experiments/self-project/discovery/bundles.py`。[该用例](discovery/bundles.py)每步重开临时工作区。8 个运行角色分为 6 和 2。拒绝混批、单一批次跳过其中一部分、跨独立容器合并、无标识写入和重复来源角色。跳过前 6 项后确认后 2 项，替换其中 1 个实例。旧关联只随历史项保存，新实例无归属，另一项仍关联。测试不发网络请求。
 
+**跨版本复验。** 管理 Mac 用 web21 的 `b9ee882e` 版清单程序建临时库，在新版执行上段操作。初次打开、跳过、确认关联和替换实例后，各按 web22 → web21 → web22 的顺序重开。只排除 `asking` 和 `bundles` 两个版本间不同的提问字段，三次工作区内容逐一相同。旧程序看不到新版的批量选项，仍能读到原选择、回执和历史。先构建下节的新版调试程序，再在仓库根目录执行以下命令。生产库没有参与此实验。
+
+```sh
+set -eu
+prior="$(mktemp -d)"
+git archive b9ee882e node-rs deploy/bootstrap/clusterpilot-member-mesh.service deploy/bootstrap/clusterpilot-member-node.service | tar -xf - -C "$prior"
+CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked --manifest-path "$prior/node-rs/Cargo.toml" --bin clusterpilot-services
+python3 -B docs/experiments/self-project/discovery/bundles.py "$prior/node-rs/target/debug/clusterpilot-services"
+rm -r "$prior"
+```
+
 **构建输入。** 源码 `c82a0239`。[交付包](discovery/SHA256SUMS.web22)有 16 项。与 web21 相比只改清单读取程序、两份网页资源和两份版本核验工具。web22 首次因未收齐两端上报自动退回。重试使用 `945aacc2` 的两份发布工具。[重试包](discovery/SHA256SUMS.web23)其余 14 项与前次完全一致，A 上两个站点的文件清单也完全相同。web23 在 35 分钟内未收到 C 的有效报告，自动退回 web21。用 [audit.py](audit.py) 离线核对清单。正式站复查见[验收结果](../../delivery/results.md#四台服务器的服务清单)。
 
 **发布时的设备上报对照。** 12 月 24 日北京时间。开发 Agent 从已登录的 A 读取 `/api/network/status`。下表只统计独立等候脚本中有完整返回的状态行，不含另做的整站验收、中断会话和检查之间的空档。前三端统计 `applied` 次数，Mac 统计原有 `degraded`，送达统计 `confirmed`。最后一列要求同一时点符合四端和送达条件。一次设备报告可以在多次检查中出现。每轮等待脚本时长不同，旧版收齐后立即结束，不能据此比较版本的上报成功率。

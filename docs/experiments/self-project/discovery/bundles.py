@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -15,7 +16,7 @@ def role(name, identity, scope="gallery", source="compose"):
                 instances=1, running=1, state="running")
 
 
-def run(folder):
+def run(folder, previous=None):
     config = folder / "test.json"
     now = int(time.time())
     config.write_text(json.dumps([dict(node="C", profile="exampleC", until=now + 600,
@@ -30,21 +31,28 @@ def run(folder):
         return dict(node="C", request_id=token * 32,
                     services=dict(profile="exampleC", coverage=coverage, items=rows, observed=timestamp))
 
-    def command(mode):
-        return [READER, mode, config, folder]
+    def command(mode, reader):
+        return [reader, mode, config, folder]
 
-    subprocess.run(command("--seed"), cwd=WORK, check=True, capture_output=True,
+    subprocess.run(command("--seed", previous or READER), cwd=WORK, check=True, capture_output=True,
                    input=json.dumps([packet("1", now - 5)]).encode(), timeout=20)
 
-    def call(message):
+    def call(message, reader=READER):
         # Restart the shared reader every time, with its original database.
-        result = subprocess.run(command("--fleet"), cwd=WORK, check=True, capture_output=True,
+        result = subprocess.run(command("--fleet", reader), cwd=WORK, check=True, capture_output=True,
                                 input=(json.dumps(message) + "\n").encode(), timeout=20)
         return json.loads(result.stdout)
 
     def view():
         ws = call({"owner": "workspace"})
         scan, = ws["inventories"]
+        if previous:
+            old = call({"owner": "workspace"}, previous)
+            prior, = old["inventories"]
+            assert "bundles" not in prior
+            # Only the grouping of the next question may differ after rollback.
+            prior["asking"], prior["bundles"] = scan["asking"], scan["bundles"]
+            assert old == ws == call({"owner": "workspace"})
         return ws["at"], scan
 
     def change(items, op="assign"):
@@ -93,5 +101,10 @@ def run(folder):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 2:
+        raise SystemExit("usage: bundles.py [web21-reader]")
+    previous = Path(sys.argv[1]).resolve(strict=True) if len(sys.argv) == 2 else None
     with tempfile.TemporaryDirectory() as work:
-        run(Path(work))
+        run(Path(work), previous)
+    if previous:
+        print("OK · web21 seed and web22 → web21 → web22 reads agree at all four checkpoints")
