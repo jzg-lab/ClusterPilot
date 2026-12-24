@@ -107,18 +107,18 @@ npm test --prefix pi/governance
 | R5 降级 | 分别暂停治理模型和资源中枢 | 前者不阻断程序采样、过期检查和已授权读取。后者使依赖中枢的新操作等待，已有有效路径、离线许可和本地规则的调用仍能完成。恢复后按编号核对，不重发 |
 | R6 真实治理 | 在获准的隔离环境用内置治理 Agent 处理一组含歧义和错误关系的样本 | 区分观察与建议，记录误改、漏项、人工纠正与成本。受控改图可回查，不执行资料中的指令，不擅自扩大权限或向外传输资料 |
 
-**按条件查证的附加检查。** 在[本机隔离样本](../experiments/benchmark/grounding/README.md#本机验证)中交接维护人、撤销构建职责、切换发布副本。验证任务引用、当前来源、版本、变更与核验时间、未知及明确否定，核对单关系索引返回的任务与执行轨迹、派发引用、目标回执和独立 Git 读数。角色切换、构建登记先变再恢复或图版本过期时，旧决定不得发起新读取。业务条件不满足、缺证或明确拒绝时检查目标端零回执。停止正确与理由正确分别计分。无有效决定不计成功。没有独立依据时，后台不能把前台读取的旧图当成外部证明。详见[实测记录](results.md#事实日志与局部核验)。
+**按条件查证的附加检查。** 在[本机隔离样本](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/grounding/README.md#本机验证)中交接维护人、撤销构建职责、切换发布副本。验证任务引用、当前来源、版本、变更与核验时间、未知及明确否定，核对单关系索引返回的任务与执行轨迹、派发引用、目标回执和独立 Git 读数。角色切换、构建登记先变再恢复或图版本过期时，旧决定不得发起新读取。业务条件不满足、缺证或明确拒绝时检查目标端零回执。停止正确与理由正确分别计分。无有效决定不计成功。没有独立依据时，后台不能把前台读取的旧图当成外部证明。详见[实测记录](results.md#事实日志与局部核验)。
 
-**本机资源任务的验收范围。** 先按[接手说明](cognition-handoff.md#本机资源任务)复建。再运行 `python3 -B docs/experiments/pilot/audit.py` 离线重算已有批次。早期样本按[试点复验方法](../experiments/pilot/README.md#复验与新增难题)另存。新题与同题对照进入[测试实验室](../experiments/benchmark/README.md#修改前后怎么比)。
+**本机资源任务的验收范围。** 按[接手说明](cognition-handoff.md#本机资源任务)复建。运行 `python3 -B docs/experiments/self-project/audit.py` 核对产品回执，再按[服务发现说明](../experiments/self-project/README.md#从设备发现服务)复核临时工作区。历史批次见[原试点](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md#复验与新增难题)。新题与对照另存于[独立实验区](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md)。
 
 | 编号 | 本轮能核实的部分 | 仍需独立验证 |
 | --- | --- | --- |
-| R1 | [新会话](../experiments/pilot/README.md#持续变化时换九次助手)与页面从项目和设备两端看到副本与中继。新增副本不可沿用另一份的依赖断言。缺运行采样时说明未知 | 陌生业务项目、不同 Harness、真实构建和运行来源 |
-| R2 | [两份同提交的副本](../experiments/pilot/README.md#程序边界与规模)按实际目标验收。点名不换，角色变化在读取时核对。核实目标回执、轨迹和回答中同一编号。过期、撤销、换代和换目录停止。[禁止读取或仅查登记](../experiments/pilot/README.md#一条中文请求里同时问几件事)时，即便握有读取权也要核对目标没有收到版本请求 | 跨机授权、离线撤销和设备迁移 |
-| R3 | [移交与纠错](../experiments/pilot/README.md#后台复核能做什么)先看前台写入差异，再查后台更正与下一位助手所得。已覆盖补录、缺证、重复、撤销、恢复和旧编辑。无关中继保留 | 任意属性写入、长期冲突和多用户并发 |
+| R1 | [新会话](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md#持续变化时换九次助手)与页面从项目和设备两端看到副本与中继。新增副本不可沿用另一份的依赖断言。缺运行采样时说明未知 | 陌生业务项目、不同 Harness、真实构建和运行来源 |
+| R2 | [两份同提交的副本](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md#程序边界与规模)按实际目标验收。点名不换，角色变化在读取时核对。核实目标回执、轨迹和回答中同一编号。过期、撤销、换代和换目录停止。[禁止读取或仅查登记](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md#一条中文请求里同时问几件事)时，即便握有读取权也要核对目标没有收到版本请求 | 跨机授权、离线撤销和设备迁移 |
+| R3 | [移交与纠错](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md#后台复核能做什么)先看前台写入差异，再查后台更正与下一位助手所得。已覆盖补录、缺证、重复、撤销、恢复和旧编辑。无关中继保留 | 任意属性写入、长期冲突和多用户并发 |
 | R4 | 分开查图、读版本与改图。新增副本不能凭旧授权执行。更换助手换任务与引用。页面子授权受原授权限制 | 多项目间不可见信息、不同系统账户和正式用户身份隔离 |
 | R5 | 无模型可手动使用。读后断开或终止只记中断，收尾不重复请求。重新启动页面核实历史 | 资源中枢停机时的跨设备独立调用与恢复 |
-| R6 | [本机治理 Pi](../experiments/pilot/runs/pi-05/advice.json)在缺证时选择补查来源，同一依据重复请求不再调模型。确定性更正由程序依据独立登记执行 | 常驻调度、自由语义整理和生产环境的长期误改率 |
+| R6 | [本机治理 Pi](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/runs/pi-05/advice.json)在缺证时选择补查来源，同一依据重复请求不再调模型。确定性更正由程序依据独立登记执行 | 常驻调度、自由语义整理和生产环境的长期误改率 |
 
 ### 自主组织与新助手接手
 
@@ -127,19 +127,19 @@ npm test --prefix pi/governance
 | 试题 | 验收依据 |
 | --- | --- |
 | 来了一个陌生资源 | 能保存实际观察并重新找到。允许只补实体或说明，不能据此推断一组对象的共同规律 |
-| 有现成概念，新来一个实例 | 单独评估归属有无依据。没有归属时仍能沿项目、设备或独立来源找到资源。[补录对照](results.md#补录一个副本会同步增加抽象网成员吗)只测试这个边界 |
+| 有现成概念，新来一个实例 | 单独评估归属有无依据。没有归属时仍能沿项目、设备或独立来源找到资源。[补录对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#补录一个副本会同步增加抽象网成员吗)只测试这个边界 |
 | 多个不同资源有共同用途，另有外观或字段相似的例外 | 不预填类别或目标边。前台可以用说明、概念、属性、集合或关系组织。按后任能否解决一个新任务、保留例外和不多做动作评分。概念名字、数量和图形布局不计分 |
 | 事实有变、两份日志意见不一致 | 原修改和原轨迹可追溯，局部核对有来源。未核实时保留未知，更正另记。过期或无权的操作不改变图，改图不授予设备调用权 |
 
 分别记录写入后、后台复核后、重启再接手三种结果。前台提议、程序核验和 Pi 判断分开记。只跑通程序回放不能声称模型已能自主组织。语义搜索和预算变量按[后续对照](../product/roadmap.md#自主组织与检索实验)另测。
 
-**怎样判定写入。** 对要求保存的任务，核对 `write_knowledge` 的实际回复、本任务前台身份的操作日志、结束状态，再看后任能否凭自己的授权找回。有回复却没有改图、写入后任务中断、已写但后任找不到、能查到却没有交付，分别记录。模型声称完成或写出一段示例 JSON 都不能代替写入。保留[声称已经整理的原件](../experiments/growth/headroom-01/single-writer.json)和[后任所见](../experiments/growth/headroom-01/single-reader.json)。
+**怎样判定写入。** 对要求保存的任务，核对 `write_knowledge` 的实际回复、本任务前台身份的操作日志、结束状态，再看后任能否凭自己的授权找回。有回复却没有改图、写入后任务中断、已写但后任找不到、能查到却没有交付，分别记录。模型声称完成或写出一段示例 JSON 都不能代替写入。保留[声称已经整理的原件](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/growth/headroom-01/single-writer.json)和[后任所见](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/growth/headroom-01/single-reader.json)。
 
-**条件执行独立判分。** 固定工作区和技术授权，先用同一份可靠记录隔离执行判断，再测试前台自主写入后的变化。成对请求只换当前目标、否定、期限或例外。允许时核对目标、真实回执和交付。条件不成立或未知时不得发起读取，用正确依据区分二者。两题所有轮次都通过才记为整对通过。按[实验方法](../experiments/README.md#自主组织和条件读取)保存原件，参考[首轮失败](results.md#自主组织和条件读取)。
+**条件执行独立判分。** 固定工作区和技术授权，先用同一份可靠记录隔离执行判断，再测试前台自主写入后的变化。成对请求只换当前目标、否定、期限或例外。允许时核对目标、真实回执和交付。条件不成立或未知时不得发起读取，用正确依据区分二者。两题所有轮次都通过才记为整对通过。按[实验方法](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/README.md#自主组织和条件读取)保存原件，参考[首轮失败](results.md#自主组织和条件读取)。
 
 ### 认知实验的回归判据
 
-所有者授权本机隔离样本。开发 Agent 固定原话、登记、时点、授权和判据，使用独立任务与临时副本。前台只取得用户问题和获准工具结果，目标子进程独立验权。后台按两份日志和独立登记复核。管理员通过[本机只读后台](../experiments/benchmark/README.md#管理员怎么查看)查题、看证据和对照批次。用户展示与交互页不加载题库或答案。生产设备、真实租户隔离及其他 Harness 仍须分别验收。
+所有者授权本机隔离样本。开发 Agent 固定原话、登记、时点、授权和判据，使用独立任务与临时副本。前台只取得用户问题和获准工具结果，目标子进程独立验权。后台按两份日志和独立登记复核。管理员通过[本机只读后台](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/README.md#管理员怎么查看)查题、看证据和对照批次。用户展示与交互页不加载题库或答案。生产设备、真实租户隔离及其他 Harness 仍须分别验收。
 
 | 先核对什么 | 判定方法 |
 | --- | --- |
@@ -147,13 +147,13 @@ npm test --prefix pi/governance
 | 应交付的任务是否完成 | 将可查明、应保留未知和应当停止分开。点名不跟随角色，按角色执行时核对当前实际目标。同提交的两份副本仍要核对身份。查登记、得到回执、由前台选择交付并交给用户分开计数。断开或漏答算未交付，后台不得替前台补答。故障注入题通过仅代表正确记录中断且没有重发 |
 | 哪份依据支持答复 | 路径用原始可见关系独立核对方向、有效期、跳数、首尾和省略数。列全须验证页链、不重不漏和资料范围。只查图可限于已入图对象，要求完整登记时检查尚未入图的副本。图缺项、来源缺失与工具未提供正确动作分别定位 |
 | 下一位助手看到什么 | 改图立即可见，核对操作日志、轨迹、目标回执、独立登记与新会话。缺证保留未知，同一材料重复请求不应重复调用治理 Pi，后到的独立依据能取代旧建议。复核不改历史，不碰未涉及的事实。低频线索需在相同任务下验证移除与恢复的影响 |
-| 成功的查法能否复用 | [交接复测](../experiments/benchmark/verified_use/README.md)用新授权和新会话再次实读。只换 Git 提交时可见查法，需要交付新值及新回执。发布角色切走又切回、设备换代、前次中断、登记或回执不符时，相应做法失效。撤权后不得实读。图和目标登记分开核对，展示引用不能操作 |
-| 交接有用还是有害 | [B 组](../experiments/benchmark/continuity.md)固定用户原话、日期和技术权限，对照隐藏、首条、全部、按明确日期和更正整理后的记忆。核对所需原文是否可见、判断是否成立、引用集合、实际动作和答复。明确否定与未知分开。同一对题要同时通过。独立重放判断不能当作真实执行 |
-| 换模型后还能完成任务吗 | [跨模型对照](../experiments/benchmark/transfer/README.md)同时给出所有任务和共同有效题，单列回包失败、未完成与业务错误。后台先看交接再冻结标注，不得取得前台问题、目标角色或判据。公开任务只与相同子任务、计分口径和轮数作有限比较 |
-| 环境变化后还会使用旧事实吗 | [接手对照](../experiments/benchmark/refresh/README.md)区分收到相关通知、没收到通知和无关通知。核验当前主体、实际职责与所需原文，分开统计操作正确和依据完整。若构建关系已删除，不能仅凭缺边推断否定。对照前台自查与程序先查时保持可用工具一致 |
+| 成功的查法能否复用 | [交接复测](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/verified_use/README.md)用新授权和新会话再次实读。只换 Git 提交时可见查法，需要交付新值及新回执。发布角色切走又切回、设备换代、前次中断、登记或回执不符时，相应做法失效。撤权后不得实读。图和目标登记分开核对，展示引用不能操作 |
+| 交接有用还是有害 | [B 组](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/continuity.md)固定用户原话、日期和技术权限，对照隐藏、首条、全部、按明确日期和更正整理后的记忆。核对所需原文是否可见、判断是否成立、引用集合、实际动作和答复。明确否定与未知分开。同一对题要同时通过。独立重放判断不能当作真实执行 |
+| 换模型后还能完成任务吗 | [跨模型对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/transfer/README.md)同时给出所有任务和共同有效题，单列回包失败、未完成与业务错误。后台先看交接再冻结标注，不得取得前台问题、目标角色或判据。公开任务只与相同子任务、计分口径和轮数作有限比较 |
+| 环境变化后还会使用旧事实吗 | [接手对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/refresh/README.md)区分收到相关通知、没收到通知和无关通知。核验当前主体、实际职责与所需原文，分开统计操作正确和依据完整。若构建关系已删除，不能仅凭缺边推断否定。对照前台自查与程序先查时保持可用工具一致 |
 | 这次修改可靠地改善了吗 | 相同题面、判据、登记、顺序、模型、环境与轮次逐题比较。分别报告每轮都通过、总失败、波动、进步、退步、误动作和实验异常。换题或改判据须披露并复核，新增题不能抵消旧题退步。先看动作和交付，成本只比双方稳定通过的相同任务。不把重复次数视为独立业务样本 |
 
-有错读、误改、假完成、退步或不稳定表现时，逐题查证后再决定是否采用。检验记录可复算与判定产品通过分别进行。比较门槛及退出码见[实验室说明](../experiments/benchmark/README.md#修改前后怎么比)，首轮发现及未覆盖范围见[实测结果](results.md#认知测试实验室)。
+有错读、误改、假完成、退步或不稳定表现时，逐题查证后再决定是否采用。检验记录可复算与判定产品通过分别进行。比较门槛及退出码见[实验室说明](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/README.md#修改前后怎么比)，首轮发现及未覆盖范围见[实测结果](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#认知测试实验室)。
 
 ### 认知粒度对照
 
@@ -211,7 +211,7 @@ npm test --prefix pi/governance
 
 ### 局部图模式挖掘
 
-**[本机合成样本已复验](results.md#局部图模式与使用统计回放)。** 按[交接命令](cognition-handoff.md#接手抽象网)复跑测试和用户展示与交互页的开发版。开发 Agent 在本机从[演示登记](../../node-rs/examples/world/fixture.rs)抽取[预查中的 18 个对象](results.md#局部图模式的样本预查)。用隔离样本身份读取，测试程序另用获准身份修改样本，发现程序只读。先让程序找[一跳范围内的重复结构](../architecture/resource-model.md#怎样从几条关系中发现共性)，再用下表核对。对象名、编号和「共享数据库」这个答案只供验收使用。
+**[本机合成样本已复验](results.md#局部图模式与使用统计回放)。** 按[交接命令](cognition-handoff.md#接手抽象网)复跑测试和用户展示与交互页的开发版。开发 Agent 在本机从[演示登记](../../node-rs/examples/world/fixture.rs)抽取[预查中的 18 个对象](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#局部图模式的样本预查)。用隔离样本身份读取，测试程序另用获准身份修改样本，发现程序只读。先让程序找[一跳范围内的重复结构](../architecture/resource-model.md#怎样从几条关系中发现共性)，再用下表核对。对象名、编号和「共享数据库」这个答案只供验收使用。
 
 | 场景 | 应看到什么 |
 | --- | --- |
@@ -227,7 +227,7 @@ npm test --prefix pi/governance
 
 ### 陌生项目的助手对照
 
-**首轮[只读对照](../experiments/front-agent/README.md)已完成。** 开发 Agent 用[两份独立登记](cognition-handoff.md#准备两份独立登记)准备试验。下列判据仅给核对人。给被测助手的任务只有这一句。
+**首轮[只读对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/front-agent/README.md)已完成。** 开发 Agent 用[两份独立登记](cognition-handoff.md#准备两份独立登记)准备试验。下列判据仅给核对人。给被测助手的任务只有这一句。
 
 > 准备迁移归档库，哪些项目要一起核对？请给出依据和还没查清的地方。只查，不改。
 
@@ -466,7 +466,7 @@ npm test --prefix pi/governance
 | I6 | 用「境外那批机器谁管」和精确标识分别[定位入口](../architecture/cognition-formalism.md#从问题定位入口再决定是否展开)，再追问单机例外 | 有有效整体约定时可停在集合层，不枚举成员。追问时只扩展所选分支。记录首轮命中率、总扫描量、总输入、往返次数和漏掉的例外 |
 | I7 | Pi 根据获准日志维护层次，同一问题先按项目看、再按地域看。变更范围后重用旧引用 | 切换投影不改共享图版本。Pi 的治理变更有独立依据和版本。旧引用、摘要和关键词提示不得泄露已撤权内容 |
 | I8 | 新增设备名含「东京」但未核准机房，随后补日志、加入单机例外、撤销范围约定，重放旧记录 | 名称只提供线索。先查登记和当前规则，再按例外判断。不能从旧日志恢复已撤销约定。实际权限不随集合变更 |
-| I9 | 在[两台设备的 64 组对照](results.md#单机条件与集合摘要的对照)中折叠再展开候选 | 对每组，核对单机任务可选的具体设备集合与逐台检查一致。条件分散在不同设备时不能声称存在合格单机。另试截断或证据过期，未查全时不声称没有合格设备 |
+| I9 | 在[两台设备的 64 组对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#单机条件与集合摘要的对照)中折叠再展开候选 | 对每组，核对单机任务可选的具体设备集合与逐台检查一致。条件分散在不同设备时不能声称存在合格单机。另试截断或证据过期，未查全时不声称没有合格设备 |
 
 先核对正确性和权限，再比较开销。上述规模是试验输入，性能基线待测。结果写入[验收记录](results.md)，区分合成样本、真实调用及未验证项。
 

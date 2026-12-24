@@ -18,11 +18,11 @@
 
 | 已经跑通 | 证据和适用范围 |
 | --- | --- |
-| 两张网和局部探索 | 从项目正查、设备反查、概念找实例，按需续查。长链与截断在[内核单独验证](../delivery/results.md#认知测试实验室)，实际前台工具范围看[交接表](../delivery/cognition-handoff.md#前台现在能查什么) |
+| 两张网和局部探索 | 从项目正查、设备反查、概念找实例，按需续查。长链与截断在[内核单独验证](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#认知测试实验室)，实际前台工具范围看[交接表](../delivery/cognition-handoff.md#前台现在能查什么) |
 | 使用资源和修正认知 | 同一仓库的隔离副本可按角色或点名实读。限定的前台修改立即生效，后台对照两份日志和独立登记补漏、更正，后任能看到。见[本机资源任务](../delivery/results.md#本机资源任务与新助手接手) |
-| 发现变化是否有益 | [开发版实验室](../experiments/benchmark/README.md)可查 384 题、28 批和 10,249 次尝试。全量基线有 339 题连续三轮通过。仍有 45 题稳定失败，包含不应执行时的误动作。不能将合成题的通过比例当作线上完成率 |
+| 发现变化是否有益 | 在[独立实验区](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md)核对任务、目标、回执和最终交付。合成题中仍出现不应执行时的误操作，实际使用需另验 |
 
-以上是 `9850168` 节点的记录，覆盖局部补录、特定写入和有限的治理判断。后续已接入[自主组织工具](../delivery/cognition-handoff.md#自主组织工具)，见[同题回归](../delivery/results.md#接入知识工具后的同题回归)。模型自主建图、语义搜索、长期合并与遗忘、跨机实用效果各自需要新证据。优先做[自主组织与检索实验](#自主组织与检索实验)。
+以上是 `9850168` 节点的记录，覆盖局部补录、特定写入和有限的治理判断。后续已接入[自主组织工具](../delivery/cognition-handoff.md#自主组织工具)，见[同题回归](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#接入知识工具后的同题回归)。模型自主建图、语义搜索、长期合并与遗忘、跨机实用效果各自需要新证据。优先做[自主组织与检索实验](#自主组织与检索实验)。
 
 ## 认知框架阶段小结
 
@@ -42,13 +42,13 @@
 | 用户表达意图、看结果，必要时澄清或纠正 | 当前指令有歧义，前台直接问。后台自己整理日常缺项，不让人维护审核清单 | [分级治理](../architecture/resource-model.md#自动发现与分级治理) · [对外求助](../architecture/resource-model.md#对外求助) |
 | 同一任务检验认识、行动和成本 | 回答的版本号碰巧相同，也可能读错副本。以实际目标和两端回执核对 | [对照实验](../architecture/cognition-kernel.md#第一组对照实验) · [治理近期表现](../frontend/resource-graph.md#治理近期表现) |
 
-**当前取舍。** 不强制给每个特征找对象或补连线，不因低频清除底层实体，不要求每次纠错都生成测试。先看新助手能否用对资源、交付结果，再看成本。可视化、真实任务日志与[固定题组](../experiments/benchmark/README.md)互相补充。集合和其他上层实体是否采用频率机制仍待决定。
+**当前取舍。** 不强制给每个特征找对象或补连线，不因低频清除底层实体，不要求每次纠错都生成测试。先看新助手能否用对资源、交付结果，再看成本。可视化、真实任务日志与[固定题组](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/README.md)互相补充。集合和其他上层实体是否采用频率机制仍待决定。
 
 **不要提前定死的部分**
 
 - **试行。** [至少五个不同实体才考虑主动抽象](../architecture/resource-model.md#何时提炼新概念)、[最近一个月的治理变化摘要](../architecture/resource-model.md#近期变化与主动核验)、5W1H 核对日志及重复争议的停止时机都要靠实战调整。当日高频指标与独立审计记录沿各自规则处理。
 - **灵感。** [订阅一个问题、按动作解释状态、信息压缩分工](../architecture/resource-model.md#设计灵感与待验证问题)、自然语言圈选改图与[跨组织只开放服务](#远期展望)保留为探索方向。没有新增发布条件。
-- **工程研究。** [形式概念分析（FCA）暂缓](../architecture/references.md#形式概念分析和图模式的取舍)。[数学表示](../architecture/cognition-formalism.md)是候选模型。[文档示例](../delivery/results.md#认知框架的文档示例复核)只验证了局部规则。副本迁移身份、索引、持久化、代价预算、治理模型与中枢备份都留有选择空间。[论文选题](../architecture/cognition-kernel.md#值得研究的三个问题)需要独立实验支持。
+- **工程研究。** [形式概念分析（FCA）暂缓](../architecture/references.md#形式概念分析和图模式的取舍)。[数学表示](../architecture/cognition-formalism.md)是候选模型。[文档示例](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#认知框架的文档示例复核)只验证了局部规则。副本迁移身份、索引、持久化、代价预算、治理模型与中枢备份都留有选择空间。[论文选题](../architecture/cognition-kernel.md#值得研究的三个问题)需要独立实验支持。
 
 ## 认知引擎实施顺序
 
@@ -68,7 +68,7 @@
 
 | 工作 | 下一步 | 交付依据 |
 | --- | --- | --- |
-| 抽象网，验证实际帮助 | [三组只读对照](../experiments/front-agent/README.md)已完成。用真实遗漏决定保留哪些线索，继续区分浏览与确有帮助的使用 | [认知演化图](../architecture/resource-model.md#认知怎样生长和精简)与[实施顺序](#抽象网的下一步) |
+| 抽象网，验证实际帮助 | [三组只读对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/front-agent/README.md)已完成。用真实遗漏决定保留哪些线索，继续区分浏览与确有帮助的使用 | [认知演化图](../architecture/resource-model.md#认知怎样生长和精简)与[实施顺序](#抽象网的下一步) |
 | 资源管理，当前主线 | 让前台在授权内自行组织新知识，后台按日志局部治理，后任从空会话验证效果 | [下阶段安排](#自主组织与检索实验)与[验收](../delivery/acceptance.md#自主组织与新助手接手) |
 | 用户展示与交互页，同步推进 | [从三维图选择副本并查看回执](../frontend/resource-graph.md#本机资源任务入口)已接本机工作区。继续验证用户能否区分当前提交、过去执行和实际运行 | [关系图任务书](../frontend/resource-graph.md)与[动态回执](../frontend/resource-activity.md) |
 | 互联层，持续维护 | 结合实际使用处理问题。原第 2、3 阶段的故障、撤权、跨机复验和正式切换单列 | [互联层维护](../network/maintenance.md)与[未通过的冷启动](../delivery/results.md#额外一次冷启动窗口) |
@@ -92,7 +92,7 @@
 
 ### 抽象网的下一步
 
-**本地已能找出重复结构、按需请 Pi 解释，并核对两种概念用途。** [本机回放](../delivery/results.md#局部图模式与使用统计回放)中，小模型重复了已知关系。[登记、结构与治理说明的对照](../experiments/front-agent/README.md)没有观察到每题都附治理解释的稳定收益。保留[工具旁的短说明](../experiments/README.md#哪些做法有实验依据)，先看哪些线索真的帮助找到了获准对象。若要长期保留新的解释，在没有参与归纳的样本里再看能否减少遗漏或误报。
+**本地已能找出重复结构、按需请 Pi 解释，并核对两种概念用途。** [本机回放](../delivery/results.md#局部图模式与使用统计回放)中，小模型重复了已知关系。[登记、结构与治理说明的对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/front-agent/README.md)没有观察到每题都附治理解释的稳定收益。保留[工具旁的短说明](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/README.md#哪些做法有实验依据)，先看哪些线索真的帮助找到了获准对象。若要长期保留新的解释，在没有参与归纳的样本里再看能否减少遗漏或误报。
 
 | 步骤 | 本地进度 | 下一次核对什么 |
 | --- | --- | --- |
@@ -142,7 +142,7 @@
 | [本机 MCP](../delivery/cognition-handoff.md#本机资源任务)及受限中文示例已接入 | 不同外部 Harness 对调用方式和交付格式的依赖仍未知 | 让独立前台从空会话开始，不预给验收答案。记录查证、实际动作、交付和复核，保留中断 |
 
 
-**建议的交付顺序。** [测试实验室](../experiments/benchmark/README.md)已能按题比较改动。先用“只问方法”和“现在执行”的配对题核对是否应该动手，同时检查明确请求有没有被误拦。再核对上述三问，换助手检查程序已核实的修正。只在双方稳定通过的题目中比较工具数、耗时与 Token。用未参与调试的项目和表达补题，保留首测与失败原件。暂缓通用调度和生产写入。
+**建议的交付顺序。** [测试实验室](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/README.md)已能按题比较改动。先用“只问方法”和“现在执行”的配对题核对是否应该动手，同时检查明确请求有没有被误拦。再核对上述三问，换助手检查程序已核实的修正。只在双方稳定通过的题目中比较工具数、耗时与 Token。用未参与调试的项目和表达补题，保留首测与失败原件。暂缓通用调度和生产写入。
 
 ### 三个问题如何落到开发顺序
 

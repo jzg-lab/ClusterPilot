@@ -1,6 +1,6 @@
 # 认知内核开发交接
 
-给接手第二层认知内核的开发 Agent。先看[真实主工作树](#查看真实工作树)。复现实验时运行[本机资源任务](#本机资源任务)，对照[实验记录](../experiments/pilot/README.md)和[验收标准](acceptance.md#资源管理试点验收)。下方保留[早期只读对照](#前台-agent-只读接入)与[独立双网工作区](#启动双网工作区)。文末有[新窗口提示词](#新窗口提示词)。
+给接手第二层认知内核的开发 Agent。先看[真实主工作树](#查看真实工作树)。复现实验时运行[本机资源任务](#本机资源任务)，对照[实验记录](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md)和[验收标准](acceptance.md#资源管理试点验收)。下方保留[早期只读对照](#前台-agent-只读接入)与[独立双网工作区](#启动双网工作区)。文末有[新窗口提示词](#新窗口提示词)。
 
 **当前进度。** 单个本机 Git 项目已打通查图、获准实读、回执、改图、复核和新会话接手。前台只读示例可接本机模型，终端另可授予精确的改图权限。先前[双网、共性发现与使用统计](results.md#局部图模式与使用统计回放)继续保留。生产中枢、跨机隔离及不同外部 Harness 仍需单独验证。
 
@@ -10,25 +10,17 @@
 
 ## 改动认知网络前的对照
 
-2026-12-23，开发 Agent 复验时区分三件事。前台可以在获准范围内整理知识。后台数据管理员根据操作日志、执行轨迹与当前登记做局部核对。实际派发仍由执行方重新验权。知识里记得某个副本，也不能代替当前读取授权。
+**通用库和产品各自可以独立构建。** 本机内核 `171f60ab` 同步自 [oh-my-brain `2b7e3ac`](https://github.com/jzg-lab/oh-my-brain/tree/2b7e3accfc6f0a919cdacf4e11229241d2ded8ec/src/cognition)。本仓库始终启用资源功能，引擎库把它做成可选项。更新时比对 `src/cognition/` 和 `node-rs/src/cognition/`，本轮唯一差异是 `mod.rs` 与 `scenarios.rs` 合计三处 `#[cfg(feature = "resources")]`。另查两边 `src/access.rs`。逐文件摘要见[引擎输入](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/live-paths/results/final-inputs.json)。
 
-1. **先核对当前事实。** [六组日志试验](results.md#事实日志与局部核验)中，优先保留 S 组交接。当前对象和通用规则先给，其他对象只作旁证，原话可回查。遇到会变化的职责，程序按对象与关系核对来源、版本和时间，过期或缺证时保留未知。原始日志留底，索引可重建。不要让后一次摘要覆盖原始观察。
-2. **再检查历史是否值得带入。** [旧公开库对照](results.md#与公开运行逐题核对)显示，扩充参考资料后正确数从 99 降到 59。新版从[官方框架的固定实验](../experiments/benchmark/official/README.md)开始，固定前台、题序和查询预算。每次只换一项，例如概念匹配、失效范围或后台交接。先查有没有多答对，再看查了几次、用量和耗时。
-3. **两类证据分开验收。** 公开库有明确的迁移通知，适合测学习和遗忘。真实项目还要测没有通知的换版、撤销、默认规则的例外，以及该停时是否停住。S 组动作正确 135/144、全项 101/144、漏读 8 次，24 次应判未知只判对 8 次。多条件分组仍属实验，先在陌生项目复查缺证被误写成否定的情况，再决定产品改动。
-
-**本轮已验证。** [最初五组](results.md#官方框架下的数据库迁移)之后，开发 Agent 用 [29 组和三批新数据](results.md#数据库探索单项与公开榜首复核)检查前台如何用好已有网络。[逐题看差异](../experiments/benchmark/ascent/comparison.html)时先对照公开单项榜首，再选逐题重查。字段用法组独立复验得 33.573 分、答对 184/200，逐题重查得 25.840 分、答对 179/200。共同答对的 173 次少查 498 次。收益主要来自复用已核实的证据。公开题上附三条范例与全部成功范例只差几次，不能断定某种排序普遍最优。
-
-**本机已接入。** 所有者确认将已测组合中的短说明、真实核验、有限用法与两份日志复核接入当前网络。双网和授权边界保持不变。先看[生成条件和失效规则](../architecture/resource-model.md#新助手怎样复用查法)，再看[本机同题与连续接手复测](results.md#核验用法接入本机认知网络)。使用本仓库的 `cognition_world pilot` 时默认生效。外接助手通过 `inspect_registry.usage` 取得提示，本机助手也消费该返回。没有将 SQL 实验的题目、查询模板、模型网关或数据库装进资源工具。正式站与生产设备未变更。
-
-**验证顺序。** 按[复跑说明](../experiments/benchmark/verified_use/README.md)核对版本，再用新的短期身份读取同项目。只推进 HEAD 时查法仍可用，回执和提交必须重新取得。发布角色 A → B → A 不得恢复旧角色的查法。若用户只要登记，按 `lookup_only` 收尾。多目标或条件有歧义时优先让前台澄清，本机有限中文示例遇到不支持的条件直接停止。
-
-**下一步。** [简单 Git 读取对照](../experiments/benchmark/verified_use/README.md#单独比较方法提示)没有测到范例提分。换一个没参与调试的项目，让助手从多个可行工具里判断先核对什么。先计误操作、遗漏和实际交付，再看重复查询和用量。本机单项目的登记拒绝重名副本。跨设备同名标签、复杂条件与多方同意仍需单独验证。公开题 7、112、119 仅作开发回归。再次改变产品架构前先向用户说明方案和影响。
+- 查登记用 `Kernel::query`。需要逐条核验时，可信宿主可显式调用 [`Kernel::query_current`](../../node-rs/src/cognition/current.rs)。`WhenObserved` 允许从未取得观测的登记并单列计数，`RequireObserved` 只沿有相符有效观测的关系继续。证据冲突、撤回或过期会阻断路径。不足时保留未知，按当前身份和版本续查。产品默认入口仍查登记。
+- 数据管理员按两份日志和独立事实复核。`review_link_gaps` 只复查本任务轨迹中抽样记录的关系疑点，复核意见不会自行改图。改图不授予操作权限，目标子进程仍须重新验权。新助手只复用[核实过的查法](../architecture/resource-model.md#新助手怎样复用查法)，每次都要取得新回执。角色 A → B → A 不能恢复旧决定。
+- 先用未参与调试的项目测同名、无通知换版、撤销和例外。已查到却未交付或中断均记失败，不自动补答。先看目标和交付，再看成本。涉及架构变动先向所有者说明方案和影响。
 
 ## 先确认拿到了什么
 
-**修改引擎、工具或助手前。** 查看[测试实验室](../experiments/benchmark/README.md)的固定题组，在隔离工作区保存对照基线。管理员点[开发版右上角「测试实验室」](../frontend/resource-graph.md#开发版测试实验室入口)或从[本机独立启动器](../experiments/benchmark/测试实验室.command)查原件，受测助手只看到本次任务及获准工具结果。现有[实验结论](results.md#认知测试实验室)揭示了有权限却没有执行意图时的误动作。先用成对请求复查这些问题，保留中断和漏交付。
+**验收从本仓库开始。** 运行 `python3 -B docs/experiments/self-project/audit.py` 核对本机回执，再按[服务发现复验](../experiments/self-project/README.md#从设备发现服务)重建隔离样本。产品运行和构建均无需题库或独立仓库。
 
-**接手知识工具分支。** 在包含新批次的工作树启动实验室，进入「批次对比」。无模型题选 `before-learning-01` 和 `after-learning-01`，全量选 `reference-v3` 和 `growth-reference-01`。对照[回归结果](results.md#接入知识工具后的同题回归)。单独打开[24 题逐轮对照](../experiments/growth/comparison.md)复查条件判断，避免混入旧题得分。两种客户端的接手步骤见[四个会话](../experiments/growth/interop-01/summary.json)。
+**复查研究时另用独立仓库。** 从[实验与阶段记录](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md)选对照。管理员按[历史实验室说明](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/README.md)进入批次对比，受测助手只取得用户问题及获准工具结果。知识工具回归可对照 `reference-v3` 与 `growth-reference-01`，另查[例外与条件误读](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/growth/comparison.md)。新增研究在独立仓库另建目录，不改历史原件。
 
 从[仓库入口](../../README.md)和[工作约定](../../AGENTS.md)开始。先在仓库根目录核对版本与文件，保留其他窗口正在进行的工作。
 
@@ -70,7 +62,7 @@ cargo run --locked --manifest-path node-rs/Cargo.toml --example cognition -- dem
 
 先按上节准备 Rust、Node 和页面依赖，另需 Git、Python 3.9 或更高版本。双击[资源任务.command](../../ui/cognition/资源任务.command)，或运行下面第一行。按 Control+C 关闭本次服务。重开可获得新会话。
 
-**开发版入口。** 真实项目、两个隔离启动器和[双网预览](../../ui/cognition/预览.command)都经由[本机启动程序](../../scripts/cognition_dev.py)打开。用 `--no-open` 时，在三分钟内打开终端提示的一次性 HTML 文件，才能从右上角进实验室。另列的地址仅用于工作区。文件和资源任务地址含临时凭据，不发给助手、不写进文档或截图。工作区页面授权最长 8 小时，实验室独立会话最长 4 小时。直接运行内核 `serve` 或 `pilot serve` 只开工作区。
+**开发版入口。** 本机启动器默认只开工作区。要同时查看[历史实验室](../frontend/resource-graph.md#开发版测试实验室入口)，在确认独立仓库可信后运行 `CLUSTERPILOT_BRAIN_ROOT="/absolute/trusted/oh-my-brain" bash scripts/resource_pilot.sh`。这会执行该仓库的启动程序。设置后用 `--no-open` 时，在三分钟内打开终端提示的一次性 HTML 文件才能进入实验室。工作区地址和启动文件含临时凭据，不交给助手或写入日志。直接运行 `serve` 或 `pilot serve` 只开工作区。
 
 ```sh
 bash scripts/resource_pilot.sh
@@ -83,7 +75,7 @@ ui/cognition/资源任务与本机助手.command
 - **本机助手。** [带模型启动器](../../scripts/resource_pilot_local.py)使用 `artifacts/resource-pilot/runtime/bin/llama-server` 与 `artifacts/resource-pilot/runtime/model.gguf`，可通过 `CLUSTERPILOT_LLAMA_SERVER` 和 `CLUSTERPILOT_MODEL_FILE` 指定本机文件。模型和运行时都不入库。它仅启动一次本机回环服务并随启动器退出。已有兼容服务可改用 `CLUSTERPILOT_LOCAL_PORT=49573 CLUSTERPILOT_LOCAL_MODEL=qwen2.5-1.5b-local bash scripts/resource_pilot.sh`。该入口不会停止已有服务。只选可信本地进程，问题与获准可见结果会发给它。
 - **每次独立授权。** 点「问本机助手」，默认仅查关系。选「还可读取当前发布版本」或只读一份具体副本，核对题目，点「交给本机助手」。每次是空会话和独立临时身份，只在父授权内签发，结束撤回。只支持[示例助手](../../scripts/resource_assistant.py)能明确处理的中文任务，不承诺任意表达都能理解。只看图和手动读取不依赖模型。
 - **怎样判断完成。** 页面显示「工具已完成」只代表宿主接受了结束请求。看到「本机助手已交付」才说明宿主收到这次答复。外部 Harness 的最终文字由它自己交付，须另行核对。中断按失败处理，查看已有记录，不补答、不重发。复核是结束后在同一进程以独立身份和事务执行的程序步骤。未完成复核可用 `drain`。没有常驻治理进程。
-- **再试两个容易混淆的问题。** 只读副本 B 时问「读一下副本 B的 Git 版本，再看这份副本是否依赖 SQLite」。核对实际回执与路径都来自 B。换为仅查关系，问「SQLite 依赖 ClusterPilot 吗？」核对方向。在仅查关系时要求实读应看到范围不符和未交付。见[中文组合问题](../experiments/pilot/README.md#一条中文请求里同时问几件事)。
+- **再试两个容易混淆的问题。** 只读副本 B 时问「读一下副本 B的 Git 版本，再看这份副本是否依赖 SQLite」。核对实际回执与路径都来自 B。换为仅查关系，问「SQLite 依赖 ClusterPilot 吗？」核对方向。在仅查关系时要求实读应看到范围不符和未交付。见[中文组合问题](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md#一条中文请求里同时问几件事)。
 
 ### 接自选前台助手
 
@@ -98,7 +90,7 @@ ws="$home/workspace"
 "$world" pilot grant "$ws" reader-01 release 600 "$home/reader-01.grant"
 ```
 
-在可信 Harness 里将 stdio MCP 命令设为 `$world` 的绝对路径，参数依次为 `pilot`、`mcp`、工作区绝对路径和授权文件绝对路径。配置不展开 shell 变量时用真实路径。[独立 MCP 客户端](../experiments/pilot/README.md#用独立-mcp-客户端核对同一份登记)已验证查图、点名和按角色读取。服务是[本机 MCP 适配](../../node-rs/examples/world/pilot/mcp.rs)，只把工具交给模型。不得让模型取得终端、授权文件或目录访问能力。不要把授权值写进指令或参数。文件独占创建，权限 0600。也可在相同本机模型已就绪时运行下列示例。运行后另在终端查记录。
+在可信 Harness 里将 stdio MCP 命令设为 `$world` 的绝对路径，参数依次为 `pilot`、`mcp`、工作区绝对路径和授权文件绝对路径。配置不展开 shell 变量时用真实路径。[独立 MCP 客户端](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md#用独立-mcp-客户端核对同一份登记)已验证查图、点名和按角色读取。服务是[本机 MCP 适配](../../node-rs/examples/world/pilot/mcp.rs)，只把工具交给模型。不得让模型取得终端、授权文件或目录访问能力。不要把授权值写进指令或参数。文件独占创建，权限 0600。也可在相同本机模型已就绪时运行下列示例。运行后另在终端查记录。
 
 ```sh
 python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
@@ -144,7 +136,7 @@ python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
 
 **三个入口的差别。** [本机示例助手](../../scripts/resource_assistant.py)先取概览，程序按中文表达和已知名称挑选动作，必要时核对全名或登记，模型最多选九轮。模型不能随意调用上述全部工具。[开发页](../../ui/cognition/dialogs.js)的「查找概念」空输入只列概念，输入文字后先取最多 80 项混合结果再筛概念，可能遗漏后面的命中。内核另有按网分层、候选筛选、影响分析和模式发现能力。MCP 仅在独立知识权限下开放 `details`，不提供正文搜索、原始证据或向量搜索。
 
-**哪些知识会留下。** 两份副本的隔离[资源任务](../../node-rs/examples/world/pilot/catalog.rs)初建时预置「设备」「版本库」等样本。网页助手只有查询和获准实读。外接助手分别取得 `maintain` 或 `builder` 后，能直接写对应的一条分工，单任务最多改一次。独立的 `learn` 可以多次组织知识。查到新副本时，[后台补录的内容](results.md#补录一个副本会同步增加抽象网成员吗)与[旧的双网整理试验](../architecture/resource-model.md#双网怎样按变化整理)分开看。
+**哪些知识会留下。** 两份副本的隔离[资源任务](../../node-rs/examples/world/pilot/catalog.rs)初建时预置「设备」「版本库」等样本。网页助手只有查询和获准实读。外接助手分别取得 `maintain` 或 `builder` 后，能直接写对应的一条分工，单任务最多改一次。独立的 `learn` 可以多次组织知识。查到新副本时，[后台补录的内容](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#补录一个副本会同步增加抽象网成员吗)与[旧的双网整理试验](../architecture/resource-model.md#双网怎样按变化整理)分开看。
 
 ### 自主组织工具
 
@@ -158,21 +150,21 @@ python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
 | 核对 | `finish` 后由独立复核身份检查本次改动。用 `pilot log DIR TASK` 读 `entry.review.knowledge`。`paired` 核对两份日志，`current` 和 `superseded` 区分当前与后来的改动，`concepts` 是归纳依据。`missing_evidence` 保留为缺独立证据。复查用 `pilot review DIR TASK` |
 | 可选 Pi | 对尚未核实的新概念，从管理员记录取得概念号。所有者执行 `pilot explain DIR TASK LOCAL_PORT MODEL CONCEPT_ID`，使用本机治理进程。只发名称、理由、样本总数及至多八个样本的名称、类型与当前归属状态。只可留下一条待查问题或等待。用 `pilot log` 看 `concept_notes`。不传任务全文，不执行资源操作，不自动连边。同版本已有结论可复用 |
 
-终端运行[可复现实验](../experiments/README.md#自主组织和条件读取)。[授权入口](../../node-rs/src/cognition/kernel.rs)保留普通策略只读，只有[专用事务](../../node-rs/src/cognition/knowledge.rs)允许写入。不能用通用工具更改业务登记、责任、授权、观测和回执。AI 整理的内容不能覆盖人工登记或移除。写入有效不代表判断已核实。
+终端运行[可复现实验](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/README.md#自主组织和条件读取)。[授权入口](../../node-rs/src/cognition/kernel.rs)保留普通策略只读，只有[专用事务](../../node-rs/src/cognition/knowledge.rs)允许写入。不能用通用工具更改业务登记、责任、授权、观测和回执。AI 整理的内容不能覆盖人工登记或移除。写入有效不代表判断已核实。
 
 ### 查看和演化工作区
 
 - 在所有者终端用 `"$world" pilot log "$ws" TASK` 看两份日志和复核结果，`"$world" pilot receipt "$ws" REQUEST` 对原始回执。替换示例中的大写编号。任务编号与每次目标调用编号用途不同。进程突然消失时，下次 `serve`、`mcp` 或 `pilot drain "$ws"` 只收尾已失去进程锁的任务。若复核未存成，按任务执行 `pilot review "$ws" TASK`。
 - 在**隔离库**里用 `pilot switch "$ws" 102` 改发布角色。用 `pilot turnover "$ws" 101` 模拟同一台设备换代，整机副本旧读取授权失效。用 `pilot add "$ws" COPY.json` 登记一个新的本机副本，文件只给 `name` 和规范的绝对目录 `path`。核对副本登记后后台只补证实的副本、项目与承载关系。新副本须另获授权。所有者重开页面可获得当前目录的新授权。
-- 要试“如果「雾岛机」现在仍由运维团队维护，读取「雾岛展览」当前发布副本的 Git 版本”，用[隔离样本和本机助手](../experiments/benchmark/grounding/README.md#本机验证)。终端所有者可用 `pilot checks "$ws" owner` 或 `pilot checks "$ws" builder` 找最近八次单关系核验，再按 `pilot log "$ws" TASK` 查原始轨迹和派发。核验后发生角色切换或构建登记换版，不能沿用旧决定。下一轮先换陌生项目，复测[缺证与默认例外](results.md#事实日志与局部核验)。
-- 用 `pilot builder "$ws" yes`、`no` 或 `unknown` 更新独立的构建职责登记。缺证不清除关系。新依据优先复核最近未明修改，已确认分工发生变化则另记任务。同来源版本可排定同秒的先后，同版本矛盾保留争议。确有未核实的构建职责时，可在准备好 `pi/governance` 依赖后显式调用 `pilot explain "$ws" TASK LOCAL_PORT MODEL`，只让本机治理 Pi 选择补查来源。结论与[实际限制](../experiments/pilot/README.md#后台复核能做什么)分开核对。
+- 要试“如果「雾岛机」现在仍由运维团队维护，读取「雾岛展览」当前发布副本的 Git 版本”，用[隔离样本和本机助手](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/grounding/README.md#本机验证)。终端所有者可用 `pilot checks "$ws" owner` 或 `pilot checks "$ws" builder` 找最近八次单关系核验，再按 `pilot log "$ws" TASK` 查原始轨迹和派发。核验后发生角色切换或构建登记换版，不能沿用旧决定。下一轮先换陌生项目，复测[缺证与默认例外](results.md#事实日志与局部核验)。
+- 用 `pilot builder "$ws" yes`、`no` 或 `unknown` 更新独立的构建职责登记。缺证不清除关系。新依据优先复核最近未明修改，已确认分工发生变化则另记任务。同来源版本可排定同秒的先后，同版本矛盾保留争议。确有未核实的构建职责时，可在准备好 `pi/governance` 依赖后显式调用 `pilot explain "$ws" TASK LOCAL_PORT MODEL`，只让本机治理 Pi 选择补查来源。结论与[实际限制](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md#后台复核能做什么)分开核对。
 - 复建多副本隔离对照时参考[样本清单](../../scripts/resource_pilot.sh)，用 `pilot init NEW_WORKSPACE MANIFEST.json` 指定一个项目、一个承载设备、一个中继、一项共同依赖、2 至 32 个不同 Git 目录和唯一的发布角色。仅用独立副本，必须有独立的 `.git` 目录。清单中的共同依赖会登记给所有初始副本，需事先核实。不要用它指向生产路径。以 `pilot serve NEW_WORKSPACE 0` 启动。上述命令省略的可执行文件前缀均为 `"$world"`。
 
 ## 启动双网工作区
 
 单独复查图时运行[双网回放](acceptance.md#双网工作区回放)，核对[全景与分层三维回放](results.md#全景与分层三维回放)和[本机治理的实测与未完成项](results.md#双网工作区与本机治理)。[本机宿主](../../node-rs/examples/cognition_world.rs)与[用户展示与交互页的开发版](../../ui/cognition/app.js)独立于已发布页面和旧 Pi 扩展。开发 Agent 只在本机运行，不需要设备引导凭据。
 
-在已装好项目依赖及 Python 3.9 或更高版本的 macOS 上，可双击[预览.command](../../ui/cognition/预览.command)，先打开[全景](../frontend/figures/cognition-atlas-2026-12-20.jpg)。点「立体」看按登记分开的点群，再点「查看周围」，拖动核对两台渲染机的前后位置。详见[从全景进入局部](../frontend/resource-graph.md#从全景进入局部)。终端执行 `ui/cognition/预览.command --no-open` 时按[开发版入口](#在-mac-上试用)选择一次性文件或普通地址。图数据来自临时演示，实验室独立读取已有档案。也可按下列命令分别构建和运行。
+在已装好项目依赖及 Python 3.9 或更高版本的 macOS 上，可双击[预览.command](../../ui/cognition/预览.command)，先打开[全景](../frontend/figures/cognition-atlas-2026-12-20.jpg)。点「立体」看按登记分开的点群，再点「查看周围」，拖动核对两台渲染机的前后位置。详见[从全景进入局部](../frontend/resource-graph.md#从全景进入局部)。终端执行 `ui/cognition/预览.command --no-open` 时使用终端提示的工作区地址。图数据来自临时演示。[另接实验室](#在-mac-上试用)时才有一次性文件。也可按下列命令分别构建和运行。
 
 ```sh
 node ui/cognition/build.mjs
@@ -271,11 +263,11 @@ printf '%s\n' '{"read":{"op":"search","term":"素材库","limit":4}}' | "$world"
 
 **仅在已备妥[本机模型](#用本机模型整理)时**，用 `"$world" interpret "$workspace" "$LOCAL_PORT" "$LOCAL_MODEL" 53 105 106` 复验受限解释。省略中心时沿用近期范围。每次最多调用四次，只记建议。同一份证据立即重跑应复用记录。先核对 `calls`、`reused`、`pending` 和 `usage`，再看建议能否帮助下一次查询。更换模型做对照时要用新工作区，避免重用上一轮的复核记录。`govern` 和 `cycle` 不包含这次显式解释。
 
-**三组只读对照已完成。** 核对[迁库实验](../experiments/front-agent/README.md)与[工具说明的对照](../experiments/README.md#哪些做法有实验依据)。未看到给每题都附加 Pi 解释的稳定收益。保留语义短说明及按需查证。
+**三组只读对照已完成。** 核对[迁库实验](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/front-agent/README.md)与[工具说明的对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/README.md#哪些做法有实验依据)。未看到给每题都附加 Pi 解释的稳定收益。保留语义短说明及按需查证。
 
 ## 前台 Agent 只读接入
 
-**以下用于重放早期对照。** [首次实验](../experiments/front-agent/README.md)已完成，真正接入资源请改用[本机资源任务](#本机资源任务)的 MCP 入口。
+**以下用于重放早期对照。** [首次实验](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/front-agent/README.md)已完成，真正接入资源请改用[本机资源任务](#本机资源任务)的 MCP 入口。
 
 | 谁 | 负责什么 | 从哪里核对 |
 | --- | --- | --- |
@@ -317,11 +309,11 @@ printf '%s\n' '{"read":{"op":"search","term":"归档库","limit":4}}' | "$world"
 - 适配器先开放定位、按方向展开与续查、依赖和单条关系核对。宿主按任务提供同一组工具，不能提前替助手选定查询路径。每次限制扫描和返回量，保留截断与未知。遇到 `stale` 或 `denied` 停用旧引用，按当前身份重新核对。
 - `query` 使用开发用的 `viewer`，在本机样本内可见完整拓扑。受限身份试验需由宿主用独立的 `Policy::reader` 和 `Context` 调用 `Kernel::dispatch`，或者给演示宿主增加独立受限身份。只做本机合成试验，无需把通用写入口、治理工具、整份审计日志或网页凭据交给助手。
 - `shapes.json` 仅供宿主选择可披露的结构。跨样本只传 `shape` 中的类型、方向和关系，不能把另一工作区的对象、证据、授权或结论搬进来。可选的治理说明取自练习库的 `interpret`，另存原始回答用于比较。没有可用解释时如实记录。
-- 改换模型或 Harness 时重新确认授权、资料去向与独立身份。将实验留在 [docs/experiments](../experiments/README.md)，主线文档只链接结论。
+- 改换模型或 Harness 时重新确认授权、资料去向与独立身份。新增对照保存在[独立仓库](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md)，产品文档链接结论和采用的版本。
 
 ## 建议的下一次验证
 
-**先验证能否留下有用的新知识。** 从[输出上限对照](../experiments/growth/headroom-01/summary.json)和[读错例外](../experiments/growth/comparison.md)选择失败样本，另备未见说法，换一个已获准的模型复查。用同一个工作区和不同任务身份，先添加一个新实例，再提供若干确有共性和几项例外的观察。由前台自己选择留下什么，允许不建概念。核对真实写入、更正、两份日志、后台复查、重启后的可见性以及另一位助手的任务结果。独立登记和实读回执仍由原来的服务负责。见[本机补录样本](results.md#补录一个副本会同步增加抽象网成员吗)。
+**先验证能否留下有用的新知识。** 从[输出上限对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/growth/headroom-01/summary.json)和[读错例外](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/growth/comparison.md)选择失败样本，另备未见说法，换一个已获准的模型复查。用同一个工作区和不同任务身份，先添加一个新实例，再提供若干确有共性和几项例外的观察。由前台自己选择留下什么，允许不建概念。核对真实写入、更正、两份日志、后台复查、重启后的可见性以及另一位助手的任务结果。独立登记和实读回执仍由原来的服务负责。见[本机补录样本](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#补录一个副本会同步增加抽象网成员吗)。
 
 **资源执行方面另行验证。**
 
@@ -329,18 +321,18 @@ printf '%s\n' '{"read":{"op":"search","term":"归档库","limit":4}}' | "$world"
 
 1. 所有者指定新项目、独立副本、调用者、可用动作与期限。没有新增授权时用另一份合成登记。给未参与调试的新助手一套独立 Harness，通过 [stdio MCP](../../node-rs/examples/world/pilot/mcp.rs) 查图和读取，记录是否需要提示、实际调用和最终答复。
 2. 先验证按角色选定和点名固定、同一提交、撤权、换代、不应执行的请求。另用独立的写入授权，移交维护方或故意写错职责。改变独立登记后，核对两份日志和下一位获准助手的答案。不要把上一个助手的旧会话交给它。
-3. 在[测试实验室](../experiments/benchmark/README.md#修改前后怎么比)保存新批次。正确交付、错读、漏读、保留未知和中断分开记。先看任务完成和实际目标，再看成本。按[验收标准](acceptance.md#资源管理试点验收)注明仍未覆盖的权限和来源。生产中枢、异机服务、常驻治理和正式页面需另行验证。
+3. 按[原判据](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/README.md#修改前后怎么比)在[独立实验区](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md)另存新批次。正确交付、错读、漏读、保留未知和中断分开记。先看任务完成和实际目标，再看成本。按[验收标准](acceptance.md#资源管理试点验收)注明仍未覆盖的权限和来源。生产中枢、异机服务、常驻治理和正式页面需另行验证。
 
 ## 新窗口提示词
 
 以下交给开发 Agent。前台助手只看本次用户问题、获准工具和实际返回。
 
 ```text
-请在 ClusterPilot 接手本机资源任务 MVP。用户已指定本项目主工作树作为第一份真实项目。线上已有登记，开发版独立运行。先看 git status、AGENTS.md、README.md、docs/delivery/cognition-handoff.md 的「查看真实工作树」和「本机资源任务」、docs/experiments/self-project/README.md 及 docs/delivery/acceptance.md 的「资源管理试点验收」。保留并行窗口改动，先检查内核、示例、前端和实验原件是否齐全。
+请在 ClusterPilot 接手本机资源任务 MVP。用户已指定本项目主工作树作为第一份真实项目。线上已有登记，开发版独立运行。先看 git status、AGENTS.md、README.md、docs/delivery/cognition-handoff.md 的「查看真实工作树」和「本机资源任务」、docs/experiments/self-project/README.md 及 docs/delivery/acceptance.md 的「资源管理试点验收」。保留并行窗口改动，先检查内核、示例、前端和验收样本是否齐全。
 
-先运行 python3 -B docs/experiments/pilot/audit.py，再按交接复建本机入口。已能从获准 Git 副本真实读版本、按回执交付、用独立身份改图、按两份日志和当前登记复核并让新会话接手。带模型入口是受限中文助手。对照自由调用的已有失败，别把工具完成计作用户已得到答复。中断记失败，不自动重发或补答。
+先运行 python3 -B docs/experiments/self-project/audit.py，再按交接复建本机入口。已能从获准 Git 副本真实读版本、按回执交付、用独立身份改图、按两份日志和当前登记复核并让新会话接手。带模型入口是受限中文助手。对照自由调用的已有失败，别把工具完成计作用户已得到答复。中断记失败，不自动重发或补答。
 
-按 docs/product/roadmap.md 的「自主组织与检索实验」和 docs/delivery/acceptance.md 的「自主组织与新助手接手」继续。先运行 python3 -B docs/experiments/growth/audit.py，读本页「自主组织工具」和 docs/delivery/results.md 中的「自主组织和条件读取」。前台已能独立写入，后台按任务复核。下一步验证后任怎样区分有权限、条件成立和缺依据，尤其是撤销、同名和例外。不要预设分类答案。单例补录、已有概念复用、多实例归纳分开测试。语义搜索和查询预算后续另测。不要把答案、核对脚本、整张图、所有者的命令行或凭据交给被测助手。结果和失败单独归档，先核对准确性和实际交付，再看工具数、耗时与 Token。
+按 docs/product/roadmap.md 的「自主组织与检索实验」和 docs/delivery/acceptance.md 的「自主组织与新助手接手」继续。先读本页「自主组织工具」和 docs/delivery/results.md 中的「自主组织和条件读取」。前台已能独立写入，后台按任务复核。下一步验证后任怎样区分有权限、条件成立和缺依据，尤其是撤销、同名和例外。不要预设分类答案。单例补录、已有概念复用、多实例归纳分开测试。语义搜索和查询预算后续另测。不要把答案、核对脚本、整张图、所有者的命令行或凭据交给被测助手。结果和失败单独归档，先核对准确性和实际交付，再看工具数、耗时与 Token。
 
-没有外部 Harness 或新项目授权时先做隔离样本，记录未测条件。不要使用真实设备、部署、借用管理 Pi 或引导凭据。新增难题和复测按 docs/experiments/benchmark/README.md 归档。
+没有外部 Harness 或新项目授权时先做隔离样本，记录未测条件。不要使用真实设备、部署、借用管理 Pi 或引导凭据。新增难题和复测按 docs/experiments/README.md 指引，在 oh-my-brain 的实验区单独归档。
 ```

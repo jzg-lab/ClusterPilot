@@ -886,7 +886,7 @@ async function verifyWorkspace(browser){
 }
 async function verifyResourceTasks(browser){
   // Synthetic Git references, isolated owner. Real project reads are
-  // covered separately by docs/experiments/pilot/exercise.py.
+  // covered separately by the resource pilot replay in oh-my-brain.
   const base=realpathSync(temporary),workspace=join(base,"pilot");
   const manifest=join(base,"manifest.json");
   const makeCopy=(letter,i)=>{
