@@ -117,7 +117,7 @@ r22 仅有 12 分钟保护，禁止执行 `await-reports`。激活和核验按�
 
 **服务归纳重试 web23。** 仅此重试获得延长等候上报的授权。r23 使用[核验清单](../experiments/self-project/discovery/SHA256SUMS.web23)，准备和回退仍从 web21 出发。执行 `prepare` 后核对 web22 和 web23 站点的 `SHA256SUMS` 完全相同。执行 `activate` 后，`clusterpilot-protect-web23-groups2-page.timer` 保留网页和权限 12 分钟保护，`clusterpilot-protect-web23-groups2.timer` 自切换起计时 35 分钟。先完成上段的网页、权限、原清单和回执验收，失败立即 `rollback`。通过后在 r23 执行 `python3 -IB link_gateway.py await-reports`，只停止网页计时器。核对总保护仍在原定时刻到期。四端收齐、原策略和读取送达吻合时执行 `python3 -IB link_gateway.py confirm`，核对两计时器均为 inactive，重新运行两项 verify。超时回到 web21，不操作采集程序。这次重试已在 06:17:10 [自动退回](../delivery/results.md#四台服务器的服务清单)，延时授权已用完。不要重复使用 r23 的 35 分钟窗口。
 
-**再次核对时。** 从 A 查看 `/api/network/status` 的 `observedAtMs` 是否持续推进，核对本轮的四份报告与读取送达。在管理 Mac 独立检查正式域名的登录页。网关重启后旧会话与旧报告不能用于新一轮确认。原 12 分钟流程复用已准备好的 r22 时，先核对站点仍为 web21、原始清单和回执、r22 文件摘要及所有保护计时器的状态，不再执行 `prepare`。
+**再次核对时。** 从 A 查看 `/api/network/status` 的 `observedAtMs` 是否持续推进，核对本轮的四份报告与读取送达。从管理 Mac 新建连接核对正式域名登录页。在已获得对应设备的只读排查授权时，还可对照该端上报程序的状态变化和匿名登录页访问结果。重连不稳定时先保留正常工作的现有连接，见[实测对照](../experiments/self-project/README.md#网关重启和设备重连)。网关重启后旧会话与旧报告不能用于新一轮确认。原 12 分钟流程复用已准备好的 r22 时，先核对站点仍为 web21、原始清单和回执、r22 文件摘要及所有保护计时器的状态，不再执行 `prepare`。
 
 **从 web19 发布 web20（历史）。** 按[清单](../experiments/self-project/spaces/SHA256SUMS.web20)核对 r20。旧版检查和回退目标均为 web19。复用 v4 快照。下列步骤跳过第 3 步，激活后只有 12 分钟保护，禁止执行 `await-reports`。核对「香港 B → 查看服务关系 → 观察端 → 回到现实空间」和四端基线后再确认。
 
