@@ -10,9 +10,8 @@ import sys
 import time
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "pilot"))
-from fixtures import by_actor, connect, isolated, ref
-from client import BIN
+sys.path.insert(0, str(HERE.parents[3] / "tests"))
+from pilot_fixture import BIN, by_actor, connect, isolated, ref
 
 
 def asset(row):
@@ -130,6 +129,6 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run without -O so the replay assertions are enabled")
     case = json.loads(subprocess.check_output(["node", HERE / "replay.mjs"], timeout=60))
-    with isolated(real=False) as root:
+    with isolated() as root:
         case["handoff"] = trial(root, case)
     print(json.dumps(case, indent=2, ensure_ascii=False))

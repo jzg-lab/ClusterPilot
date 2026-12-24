@@ -571,8 +571,10 @@ impl Kernel {
             // A service summary does not carry aliases. Preserve the owner's
             // existing names when refreshing an independently bound object.
             let mut object = Fact::object(a.id, Class::Entity(a.kind.clone()), &a.name);
-            if let Some(Document { fact: Fact::Object { aliases, .. }, .. }) =
-                fetch(&tx, &Key::Object(a.id))?
+            if let Some(Document {
+                fact: Fact::Object { aliases, .. },
+                ..
+            }) = fetch(&tx, &Key::Object(a.id))?
                 && let Fact::Object { aliases: names, .. } = &mut object
             {
                 *names = aliases;

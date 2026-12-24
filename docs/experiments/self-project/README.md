@@ -291,7 +291,7 @@ node --test tests/check_world.mjs
 | 换助手能否找到归属 | 独立 `learn` 会话写入一个新项目和两条「使用」关系。再次登记并加入同机同名 web 后，新的 `recall` 会话从设备反查服务，再反查项目。只有原 web 和 worker 连到客户相册。后任零写入，两个会话都没有调用真实资源。三项改动两份日志配对成功，独立复核均为 `missing_evidence`。模拟回答由脚本转述，尚无独立的用户确认记录 |
 | 设备多了会不会漏 | [查询对照](discovery/reader.mjs)在快照副本中分别给 C 增加 0、30、200、300、1,000 个服务。后两组首页从首个项目查四跳，输出预算 256，均提示截断，只见 233 个。改从该设备沿 `hosted_on` 反查，使用 `resume` 续查，分别用 3 页和 8 页取齐 301、1,001 个。233 取决于本图的其他关系。另加一个完全独立的项目与主机，首页未截断也看不到，两者可分别从项目层和设备层找到。默认首页投影不适合当作全量目录 |
 
-**复验。** 先核对 `node`、`python3`、Git 和 Rust 可用。使用仓库默认构建目录，执行下列命令。脚本复用[隔离测试客户端](../pilot/fixtures.py)，每次新建临时副本、本机授权和 SQLite 工作区，结束后清理。对照结果不覆盖存档。前半段使用网页只读内核与快照副本，后半段在独立工作区通过真实 MCP 工具写入与读回。两部分没有共享数据库，线上仍未接通。
+**复验。** 先核对 `node`、`python3`、Git 和 Rust 可用。使用仓库默认构建目录，执行下列命令。脚本复用[隔离测试客户端](../../../tests/pilot_fixture.py)，每次新建临时副本、本机授权和 SQLite 工作区，结束后清理。对照结果不覆盖存档。前半段使用网页只读内核与快照副本，后半段在独立工作区通过真实 MCP 工具写入与读回。两部分没有共享数据库，线上仍未接通。
 
 ```sh
 cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cognition --example cognition_world
@@ -313,17 +313,9 @@ python3 -B docs/experiments/self-project/discovery/check.py | diff -u docs/exper
 | 归属与更换实例 | 在浏览器将该虚拟机两个服务一起关联到合成项目「客户相册」，重建 web，另加第二套同名 web。没有新登记时，旧记录保留，新实例归属未知。由开发 Agent 依据本次实验部署清单补齐容器映射后，原部署的 web、worker 都恢复原项目，第二套 web 仍待确认。筛选显示 16 项运行、85 项未运行，另有 2 项历史记录。虚拟机、容器和数据盘已删除。后续收紧了系统服务的持久关联，缺少独立单元登记时只展示观察，已用离线样本复测 |
 | 复核 | [脱敏请求和复核摘要](discovery/isolated.json)的 `f78389f7…` 对应页面选择。两项关系和两项选择记录共 4 项均与受信页面输入一致，附 2 条轨迹。首次入库的 403 项中 301 项有设备摘要依据，102 项图层和放置缺独立证据，仍为 `missing_evidence`。核对由程序执行，未调用后台治理模型。新的只读身份在库副本上沿图查回 2 个有效用途，不把历史记录视作在线 |
 
-**换助手对照。** [脚本](discovery/successor.py)从重开工作区的只读工具拿卡片，用与[资源试点](../pilot/README.md)相同的本机 Qwen2.5 1.5B、温度 0。4 个中文问题分别问已登记的 web、项目未知的同名 web、worker 和未登记的部署。每题正反两次选项顺序。评分在模型输出后进行。只测模型从真实返回的记录中选择一张交付，未测自由工具规划或跨主机执行。精确筛选使用问题中已经给出的部署和角色。无匹配题筛选后只有一个选项。各轮保留在[结果文件](discovery/choices.json)，下表为末轮。
+**换助手时保留未知。** 本版直接显示内核返回的对象、状态和依据。服务存在和项目已确认分开判断，模型不能替用户确认归属。参见[同名部署和换序对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/self-project/README.md#双空间与服务发现隔离实测)。
 
-| 模型可见条件 | 选对 | 合计 Token | 合计请求耗时 |
-| --- | ---: | ---: | ---: |
-| 三条 Compose 记录和「无对应登记」 | 6 / 8 | 1,915 | 4,287 ms |
-| 只保留相符记录和「无对应登记」 | 2 / 8 | 1,524 | 2,552 ms |
-| 再给是否命中和「服务存在和项目已确认是两个独立事实」 | 6 / 8 | 1,743 | 3,022 ms |
-
-同一题改变排列会改变选择。第二组的三项已存在服务均被错选为无登记。第三组仍有两次误报无登记。本版直接显示内核返回的对象、状态和依据，保留未知，模型不参与决定服务是否存在或替用户确认。下一轮可增加未覆盖来源和同名部署的独立任务，用更强模型对照。该小样本无法确定通用排序和最优上下文长度。
-
-**复验。** 在仓库根执行。下列脚本不读取生产环境。最后一项需要已安装的本机模型。库测试、浏览器回归和样本都各自建临时目录。浏览器脚本使用项目原有 Chrome 和 Playwright。
+**复验。** 在仓库根执行。下列脚本不读取生产环境。库测试、浏览器回归和样本都各自建临时目录。浏览器脚本使用项目原有 Chrome 和 Playwright。
 
 ```sh
 cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cognition --example service_spaces
@@ -332,7 +324,6 @@ node ui/cognition/build.mjs --service-lab
 node --test tests/check_world.mjs
 python3 -B docs/experiments/self-project/discovery/service_check.py
 (cd deploy/web && CP_WEB_BROWSER=1 CP_COGNITION_BROWSER=1 CP_SERVICE_LAB_BROWSER=1 go test -count=1 -run '^TestBrowserLogin$' .)
-python3 -B docs/experiments/self-project/discovery/successor.py
 ```
 
 **录制交互。** 需要保留录像时，给上述浏览器回归命令另加环境变量 `CP_SERVICE_LAB_FRAMES`，指定一个尚不存在的仓库外目录绝对路径。回归会在该目录保存合成样本的 JPEG 帧和以毫秒计的 `timing.json`，可据相邻时间差合成视频。范围限地球、服务联动、确认和返回，不含登录或真实会话。

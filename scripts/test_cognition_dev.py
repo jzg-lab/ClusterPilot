@@ -1,13 +1,11 @@
-"""Local development launcher contract, using only temporary test identities."""
+"""Local development launcher. The separate lab tests live with its viewer."""
 import contextlib
-import http.client
 import io
-import json
 from pathlib import Path
 import tempfile
-import threading
 import unittest
 from unittest.mock import patch
+from urllib.parse import unquote, urlsplit
 
 import cognition_dev as dev
 
@@ -33,68 +31,43 @@ class DevelopmentLauncher(unittest.TestCase):
         browser.assert_not_called()
         lines = out.getvalue().splitlines()
         self.assertTrue(lines[-1].endswith("/?view=atlas"))
-        entry = Path(lines[-2].split(" ", 1)[1])
-        self.assertTrue(entry.is_absolute())
-        self.assertFalse(entry.parent.exists())
         self.assertNotIn("/start#", out.getvalue())
         self.assertNotIn("reopened", out.getvalue())
 
+    def test_workspace_has_no_lab_session(self):
+        key = "b" * 32
+        url = "http://127.0.0.1:43210/#" + key
+        out = io.StringIO()
 
-class DevelopmentViewer(unittest.TestCase):
-    def setUp(self):
-        stack = contextlib.ExitStack()
-        self.addCleanup(stack.close)
-        self.server = stack.enter_context(dev.admin.local())
-        self.server.RequestHandlerClass = dev.DevHandler
-        self.origin = "http://" + self.server.authority
-        directory = stack.enter_context(tempfile.TemporaryDirectory())
-        self.key = "a" * 32
-        self.entry = dev.private_entry(self.server, directory, "43210", self.key)
-        thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
-        thread.start()
-        stack.callback(thread.join)
-        stack.callback(self.server.shutdown)
+        def open_entry(uri):
+            entry = Path(unquote(urlsplit(uri).path))
+            self.assertEqual(entry.stat().st_mode & 0o777, 0o600)
+            self.assertIn("url=" + url, entry.read_text())
+            return True
 
-    def request(self, path, status, token="", method="GET", origin=None):
-        headers = {"X-Benchmark-Admin": token}
-        if origin:
-            headers["Origin"] = origin
-        with contextlib.closing(http.client.HTTPConnection(self.server.authority, timeout=4)) as conn:
-            conn.request(method, path, headers=headers)
-            response = conn.getresponse()
-            self.assertEqual(response.status, status)
-            self.assertEqual(response.getheader("Cache-Control"), "no-store")
-            return response.read()
+        with patch("sys.stdin", io.StringIO(url)), patch.object(dev.webbrowser, "open", side_effect=open_entry) as browser, \
+                contextlib.redirect_stdout(out):
+            dev.launch(atlas=False, auto_open=True)
+        browser.assert_called_once()
+        self.assertTrue(browser.call_args.args[0].startswith("file:///"))
+        self.assertFalse(Path(unquote(urlsplit(browser.call_args.args[0]).path)).exists())
+        self.assertNotIn(key, browser.call_args.args[0])
+        self.assertNotIn(key, out.getvalue())
 
-    def test_private_bootstrap_and_independent_view(self):
-        once = self.server.auth.once
-        self.assertEqual(self.entry.stat().st_mode & 0o777, 0o600)
-        self.assertIn(f"/start#{once}:43210:{self.key}", self.entry.read_text())
-        for path in ("/start", "/from-workspace", "/development.js", "/development.css"):
-            page = self.request(path, 200)
-            self.assertNotIn(once.encode(), page)
-            self.assertNotIn(self.key.encode(), page)
-        self.assertIn(b"/development.js", self.request("/from-workspace", 200))
-        self.assertNotIn(b"/development.js", self.request("/", 200))
-        self.request("/from-workspace", 403, origin="http://127.0.0.1:43210")
-
-    def test_workbench_and_workspace_permissions_are_separate(self):
-        once = self.server.auth.once
-        self.request("/api/bank", 401)
-        self.request("/api/index", 401, self.key)
-        self.request("/api/unlock", 403, once, "POST", "http://127.0.0.1:43210")
-        self.assertTrue(self.entry.exists())
-        response = self.request("/api/unlock", 200, once, "POST", self.origin)
-        self.assertFalse(self.entry.exists())
-        self.request("/api/unlock", 401, once, "POST", self.origin)
-        session = json.loads(response)["session"]
-        self.assertTrue(json.loads(self.request("/api/bank", 200, session))["cases"])
-        self.request("/api/lock", 200, session, "POST", self.origin)
-        self.request("/api/bank", 401, session)
-
-    def test_expired_entry(self):
-        self.server.auth.expires = 0
-        self.request("/api/unlock", 401, self.server.auth.once, "POST", self.origin)
+    def test_explicit_lab_requires_complete_absolute_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            lab = root / "docs/experiments/clusterpilot"
+            entry = lab / "scripts/cognition_dev.py"
+            entry.parent.mkdir(parents=True)
+            entry.touch()
+            for bad in (root, "relative"):
+                with self.assertRaises(SystemExit):
+                    dev.lab_launcher(bad)
+            admin = lab / "docs/experiments/benchmark/admin.py"
+            admin.parent.mkdir(parents=True)
+            admin.touch()
+            self.assertEqual(dev.lab_launcher(root), entry)
 
 
 if __name__ == "__main__":

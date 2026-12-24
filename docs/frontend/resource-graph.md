@@ -18,9 +18,9 @@
 
 ## 开发版测试实验室入口
 
-开发者问「这次改动让哪些题变好，又在哪些题上做错了事？」从[本机开发版启动器](../delivery/cognition-handoff.md#在-mac-上试用)进入，点[右上角的测试实验室](figures/cognition-lab-entry.png)。同一标签页进入独立的只读后台，按题查看每轮结果、筛选关键异常或[对比两批](figures/cognition-lab-compare.png)。点「返回工作区」重新读取当前工作区。正在执行资源任务或保存修改时，入口暂时不可用。实验室不执行任务，也不发起测试。
+开发者问「这次改动让哪些题变好，又在哪些题上做错了事？」默认只开工作区。确认独立仓库可信后，用 `CLUSTERPILOT_BRAIN_ROOT` 指定其绝对路径，从[本机开发版启动器](../delivery/cognition-handoff.md#在-mac-上试用)进入，点[右上角的测试实验室](figures/cognition-lab-entry.png)。同一标签页进入独立的只读后台，按题查看每轮结果、筛选关键异常或[对比两批](figures/cognition-lab-compare.png)。点「返回工作区」重新读取当前工作区。正在执行资源任务或保存修改时，入口暂时不可用。实验室不执行任务，也不发起测试。
 
-[启动程序](../../scripts/cognition_dev.py)让本机实验管理员在独立端口建立会话。[工作区](../../ui/cognition/app.js)仅在当前浏览记录里保存该端口，普通地址另开时隐藏入口。管理员身份由[实验室服务](../experiments/benchmark/README.md#管理员怎么查看)逐次核对。题目、答案、实验记录和会话凭据都不进入工作区页面包、`/rpc` 或助手工具。正式用户展示与交互页没有这个入口。
+[启动程序](../../scripts/cognition_dev.py)仅在显式指定路径时执行[独立仓库的启动程序](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/scripts/cognition_dev.py)，让本机实验管理员在独立端口建立会话。[工作区](../../ui/cognition/app.js)仅在当前浏览记录里保存该端口，普通地址另开时隐藏入口。管理员身份由[实验室服务](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/README.md#管理员怎么查看)逐次核对。题目、答案、实验记录和会话凭据都不进入工作区页面包、`/rpc` 或助手工具。正式用户展示与交互页没有这个入口。
 
 ## 本机资源任务入口
 
@@ -31,13 +31,13 @@
 | 用户动作 | 页面应当呈现的结果 |
 | --- | --- |
 | 从「资源任务」点「在图中查看」 | 从设备向上找副本。点副本下的机器名核对「位于」的登记依据。纯中继不会据此成为副本所在设备。可切到[立体全景](#从全景进入局部)，再点「返回上个对象」回到同一项目 |
-| 点副本名，再点「选中这份副本」 | [返回时预选该份](../experiments/pilot/figures/graph.png)。点选、拖动、切换到全景、抽象或查询视图都不触发 Git 读取。未获准版本读取的副本显示「仅登记」 |
-| 选「跟随当前发布角色」或「只读 副本 B」，点「核对依赖并读版本」 | 跟随角色在实际读取时核对。点名不改选。结果给出实际副本、分支、提交、采样时间和编号。优先展示经本次副本的路径。若只有项目路径，明确标出本次副本的[依赖仍未证实](../experiments/pilot/runs/journey-02/new-release.json) |
-| 启用本机模型后点「问本机助手」 | [每次确认本次权限和问题](../experiments/pilot/figures/ask.png)，默认仅查关系。可另选一项只读动作，再点「交给本机助手」。完成时在[结果与依据](../experiments/pilot/figures/delivery.png)区分本机助手的答复与目标回执。无交付只展示实际动作，不代答 |
-| 选「变更维护方」并确认 | 直接保存本机分工。查[维护移交](../experiments/pilot/runs/journey-02/transfer.json)的前后差异，不会向设备发指令。再看[下一位助手的查询](../experiments/pilot/runs/journey-02/successor.json)。终端另一位前台写入的错误也能沿任务看到[后台更正](../experiments/pilot/figures/correction.png) |
-| 点「核对副本登记」或「同步记录」 | 前者按当前登记发起一次核对，后台可[补入漏记的副本](../experiments/pilot/figures/added.png)，无权读版本时按钮不可用。后者只刷新任务记录，不重复执行。重新打开同一工作区仍可查历史 |
+| 点副本名，再点「选中这份副本」 | [返回时预选该份](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/figures/graph.png)。点选、拖动、切换到全景、抽象或查询视图都不触发 Git 读取。未获准版本读取的副本显示「仅登记」 |
+| 选「跟随当前发布角色」或「只读 副本 B」，点「核对依赖并读版本」 | 跟随角色在实际读取时核对。点名不改选。结果给出实际副本、分支、提交、采样时间和编号。优先展示经本次副本的路径。若只有项目路径，明确标出本次副本的[依赖仍未证实](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/runs/journey-02/new-release.json) |
+| 启用本机模型后点「问本机助手」 | [每次确认本次权限和问题](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/figures/ask.png)，默认仅查关系。可另选一项只读动作，再点「交给本机助手」。完成时在[结果与依据](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/figures/delivery.png)区分本机助手的答复与目标回执。无交付只展示实际动作，不代答 |
+| 选「变更维护方」并确认 | 直接保存本机分工。查[维护移交](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/runs/journey-02/transfer.json)的前后差异，不会向设备发指令。再看[下一位助手的查询](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/runs/journey-02/successor.json)。终端另一位前台写入的错误也能沿任务看到[后台更正](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/figures/correction.png) |
+| 点「核对副本登记」或「同步记录」 | 前者按当前登记发起一次核对，后台可[补入漏记的副本](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/figures/added.png)，无权读版本时按钮不可用。后者只刷新任务记录，不重复执行。重新打开同一工作区仍可查历史 |
 
-**验收要看同一任务。** 选中「最近任务」的一项，分别核对「结果与依据」「执行轨迹」和「后台复核」。任务编号关联两份日志，目标请求编号关联一次读取。终端助手的「工具已完成」不能当作已将文字答复交给用户。核对移动宽度下的[三份副本反查](../experiments/pilot/figures/mobile-three.png)，编号、路径和切换操作都应可读。入口代码在 [pilot.js](../../ui/cognition/pilot.js)，从仓库根目录按[复验命令](../delivery/results.md#本机资源任务与新助手接手)构建后运行 `node tests/check_cognition.cjs`。
+**验收要看同一任务。** 选中「最近任务」的一项，分别核对「结果与依据」「执行轨迹」和「后台复核」。任务编号关联两份日志，目标请求编号关联一次读取。终端助手的「工具已完成」不能当作已将文字答复交给用户。核对移动宽度下的[三份副本反查](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/figures/mobile-three.png)，编号、路径和切换操作都应可读。入口代码在 [pilot.js](../../ui/cognition/pilot.js)，从仓库根目录按[复验命令](../delivery/results.md#本机资源任务与新助手接手)构建后运行 `node tests/check_cognition.cjs`。
 
 ## 从全景进入局部
 
