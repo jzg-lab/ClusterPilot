@@ -155,8 +155,7 @@ pub async fn command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
                 key,
                 assistant,
             };
-            let result =
-                server::listen(k, Value::Null, Some(folder.clone()), port, Some(handle)).await;
+            let result = server::listen(k, folder.clone(), port, handle).await;
             let mut k = open_workspace(folder)?;
             revoke(dir, &mut k, &actor)?;
             return result;

@@ -178,11 +178,21 @@
 - **本机项目。** 程序只登记一份主工作树。开发 Agent 使用 `learn` 整理资料，23 项新知识与两份日志对应，缺少后台独立证据。[另一只读身份](../experiments/self-project/first/handoff-1797905570.json)与[用户展示与交互页](../experiments/self-project/first/page.json)分别由本机目标核验并读到 `main@1099015`。请求 `a35489123113783f2d54fbbcc7cca498` 和 `f0ef841c20863de574c46efb57a78b9f` 分别与当时主工作树 HEAD 一致。后任由脚本驱动，未计入模型成功率。没有把未提交改动或集成分支当成此次读取结果。
 - **回归。** 集成分支运行 `bash scripts/check_local.sh` 返回 0，末行为 `ClusterPilot local checks passed.`。网页 Rust 47 项常规测试通过，另跑浏览器登录通过。运维脚本 56 项、页面 Python 13 项通过。含 Go 竞态检查、回环目标和任务交接，未启用跨设备网络专项。Rust 1.89.0 下节点全特性 146 项通过、2 项忽略，`cognition_world` 示例 9 项通过。格式、Clippy、`node tests/check_cognition.cjs`、`growth/audit.py` 和 `pilot/audit.py` 通过。临时工作树覆盖新提交、旧回执保持、320 像素、重开、目录替换以及无发布角色时拒绝发布读取。运行 [`self-project/audit.py`](../experiments/self-project/audit.py) 可离线复核首轮记录。
 
+## 接入独立引擎
+
+2026-12-25 北京时间，开发 Agent 在 macOS arm64 的隔离工作树对照 `4d144edd` 和[锁定源码](https://github.com/jzg-lab/OntoBraid/tree/71946670f571978e7c3b6fb146ada6dcd5c0e28c)。未部署、未访问真实设备。核对[构建与分工](../experiments/README.md)时，以清单和两份锁文件为准。
+
+- **构建来源。** 节点和 Web 的反向依赖树中都只有一个 `ontobraid`。开发示例另依赖同一提交的 `ontobraid-studio`。从 GitHub 单独拉取固定版本后，关闭 Cargo 联网重建。未读取独立开发仓库或实验题库。
+- **逐项对照。** 迁移前节点所有目标共通过 182 项。迁移后产品 94 项、上游全功能内核 89 项、Studio 1 项。按测试名核对旧项全部保留，另加别名与事务回滚两项。产品在已有所有者确认用例中模拟清单写失败，核对版本、重开和重试。两项专用组网测试需要额外环境，未计入。Web 常规回归另通过 47 项，单独运行的浏览器登录与撤权测试通过。
+- **实际行为。** 终端演示、双网演示和工具说明输出一致。本机工作区、服务预览和网页 [8 个构建文件](https://github.com/jzg-lab/OntoBraid/blob/main/bench/results/clusterpilot-4d144edd.sha256)的 SHA-256 一致。浏览器复验了本地 Git 实读、角色和副本变化、重启、移动布局、撤销与 140 台合成设备续查。治理 Pi 的 6 项协议测试使用本机模拟服务。
+- **交付包与可选实验室。** 本机用 Rust 1.100.1、Zig 0.17.1、Go 1.27.2 和 Node.js 26.10.0 执行 [Linux 构建脚本](../../deploy/peer/build_cognition.sh)，核对 19 个打包文件。未上传。双空间 17 项回归全部通过，包括 1,001 个程序的续查。开发启动器分别以合成图和私有工作区试开，默认只显示工作区。指定可信仓库后，两种模式都可查看完整的[实验索引](https://github.com/jzg-lab/OntoBraid/blob/main/bench/README.md)并对照 408 题。
+- **范围。** [历史实验与失败](https://github.com/jzg-lab/OntoBraid/blob/main/bench/editions/README.md)单独复算。本轮没有重新调用前台模型，旧 408 题结果不能作为当前版本的新成绩。下一步仍需在获准的新项目核对条件撤销和最终交付。
+
 ## 认知内核本地原型
 
-2026-12-24 北京时间，开发 Agent 在 macOS arm64 的独立工作树将 [OntoBraid `2b7e3ac`](https://github.com/jzg-lab/OntoBraid/tree/2b7e3accfc6f0a919cdacf4e11229241d2ded8ec/src/cognition) 同步至[产品内核](../../node-rs/src/cognition/mod.rs)，见 `171f60ab`。28 份文件逐一核对，差异限于资源模块的三个条件编译标记。产品始终包含该模块。接入说明见[内核交接](cognition-handoff.md#改动认知网络前的对照)。
+2026-12-24 北京时间，开发 Agent 在 macOS arm64 的独立工作树将 [OntoBraid `2b7e3ac`](https://github.com/jzg-lab/OntoBraid/tree/2b7e3accfc6f0a919cdacf4e11229241d2ded8ec/src/cognition) 同步至[当时的产品内核](https://github.com/jzg-lab/ClusterPilot/blob/4d144edd13610feac8e13b130a20788491a7d224/node-rs/src/cognition/mod.rs)，见 `171f60ab`。28 份文件逐一核对，差异限于资源模块的三个条件编译标记。产品始终包含该模块。接入说明见[内核交接](cognition-handoff.md#改动认知网络前的对照)。
 
-- **已入库。** SQLite、双向 CSR 和可选映射快照支持多层实体、抽象概念、跨网归属和局部续查。[关系核验](../../node-rs/src/cognition/current.rs)可沿查询路径检查独立观测，后台可按该任务抽样的疑点去重复查，不能据此断言所有关系都已覆盖。无观测、冲突、失效、超出可见范围与未查完分别处理。已有页面与前台工具沿用原查询方式。
+- **已入库。** SQLite、双向 CSR 和可选映射快照支持多层实体、抽象概念、跨网归属和局部续查。[关系核验](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/current.rs)可沿查询路径检查独立观测，后台可按该任务抽样的疑点去重复查，不能据此断言所有关系都已覆盖。无观测、冲突、失效、超出可见范围与未查完分别处理。已有页面与前台工具沿用原查询方式。
 - **本轮复验。** 从 GitHub 全新检出 `68ca46fc`，用 Rust 1.89.0 运行 `cargo test --locked --manifest-path node-rs/Cargo.toml --all-features --all-targets`。常规目标通过 162 项，`cognition_world` 示例另通过 13 项，合计 175 项通过、0 失败。两个专用测试分别需要已安装的两台节点和独立签名集群，本轮跳过。格式、Clippy、示例构建、工作区及认知页面回归通过。`bash scripts/check_local.sh` 返回 0，含本地回环和浏览器回归，未启用跨机专项。[服务发现](../experiments/self-project/discovery/check.py)使用临时 Git 副本和独立身份，结果与[原件](../experiments/self-project/discovery/observed.json)一致。未连接生产设备或部署。
 - **拆分前后复验。** 在临时克隆以相同本机模型、前台、题序及判据复验 `f37bbe76` 和 `2be4760f`。所有原先通过的任务继续通过。跨会话条件判断仍有错误读取，尚未达到交付门槛。首批缺治理依赖的记录与两组正式结果均见[独立仓库的同题复验](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/host-split/README.md)。复验使用默认前台，未评估主动启用关系核验的效果。
 - **下一步。** 在未参与调试的项目对照无观测、漏通知、同名和撤权。区分缺证与明确否定。执行前仍向当前来源和目标核实。长期自动治理、任意模型接手和跨机执行仍需独立验收。研究对照、成本、失败和逐次记录见[阶段记录](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/README.md)。
@@ -219,9 +229,9 @@
 
 用 `COGNITION_PILOT_ONLY=1 node tests/check_cognition.cjs` 可单独核对[资源任务入口](../frontend/resource-graph.md#本机资源任务入口)。隔离登记中副本 A、B 均位于设备 21，纯中继没有被标成副本所在设备。点机器名核对原始连线，在全景依次看完整球体、半球剖面和分层展开，返回项目后图版本不变。选中副本 A 回到任务面板，任务数仍为 3，没有新读取。此处使用临时 Git 引用，真实副本读取另见[本机资源任务结果](#本机资源任务与新助手接手)。
 
-在[实体网局部](../frontend/figures/cognition-studio-devices-2026-12-22.jpg)从四台设备向上核对。12 个对象、18 条关系，渲染服务只出现一次，标签分别打开 A、B 的登记依据。悬停 A 时突出渲染服务，悬停 B 时还突出镜头索引。关闭再开启设备对齐，隐藏再恢复服务层，关系数和图版本不变。[320 像素宽](../frontend/figures/cognition-studio-320-2026-12-22.jpg)和 390 像素宽的 Chrome 视口都能看到两个完整机器名。四机共用和不相邻设备的分配规则另用合成数据做了程序检查。
+在[实体网局部](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-studio-devices-2026-12-22.jpg)从四台设备向上核对。12 个对象、18 条关系，渲染服务只出现一次，标签分别打开 A、B 的登记依据。悬停 A 时突出渲染服务，悬停 B 时还突出镜头索引。关闭再开启设备对齐，隐藏再恢复服务层，关系数和图版本不变。[320 像素宽](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-studio-320-2026-12-22.jpg)和 390 像素宽的 Chrome 视口都能看到两个完整机器名。四机共用和不相邻设备的分配规则另用合成数据做了程序检查。
 
-| [完整球体](../frontend/figures/cognition-atlas-sphere-2026-12-22.jpg) | [半球剖面](../frontend/figures/cognition-atlas-cutaway-2026-12-22.jpg) | [分层展开](../frontend/figures/cognition-atlas-spatial-2026-12-22.jpg) |
+| [完整球体](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-sphere-2026-12-22.jpg) | [半球剖面](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-cutaway-2026-12-22.jpg) | [分层展开](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-spatial-2026-12-22.jpg) |
 | --- | --- | --- |
 | 设备在实体最外层，抽象网悬在球外 | 从同一球面开口，40% 时能读出四个实体高度和抽象网 | 设备落在底层，抽象网位于顶层。额外放置保留同一编号 |
 
@@ -240,17 +250,17 @@
 
 | 操作 | 实际画面与结果 |
 | --- | --- |
-| [打开全景](../frontend/figures/cognition-atlas-2026-12-20.jpg) | 视口 1440 × 940，全景一次绘制 966 个对象和 1,817 条连接，初始显示 14 个名称。点群在 Worker 中排列。放大到约 219% 后仅绘制视野内的点和可能穿过视口的线。[手机宽度](../frontend/figures/cognition-atlas-mobile-2026-12-20.jpg)切回全景仍可见原选中对象 |
-| [立体全景](../frontend/figures/cognition-atlas-spatial-2026-12-20.jpg) → [直连](../frontend/figures/cognition-atlas-spatial-focus-2026-12-20.jpg) | 实体占四种登记高度，抽象网单列。素材库直连六项，含两个项目、两项服务、一个副本和一台主机。切换相机和缩放未改图版本 |
-| [素材库局部](../frontend/figures/cognition-studio-2026-12-20.jpg) → [拖到另一面](../frontend/figures/cognition-studio-orbit-2026-12-20.jpg) | 两跳范围 12 个模型、18 条关系。同层模型在 X、Z 方向分开，纵向按登记层展开。按钮和拖动都改变相机，转动后仍选中素材库。初始绘制调用 128 次、74,796 个三角形、101 个几何体和 14 张纹理。切到直连再恢复，资源计数相同。禁用 WebGL 时点图仍有 12 点、18 条线 |
-| [密集项目](../frontend/figures/cognition-fanout-projection-2026-12-20.jpg) | 一个项目直连 140 台设备。[局部模型](../frontend/figures/cognition-fanout-slice-2026-12-20.jpg)每组保留项目，最多另放 11 个位置。关系和查询对象侧栏每页最多 20 行。首批 128 条关系，能突出单一路径。续查后的清单包含 141 个不同对象、140 条关系 |
-| [超过单页](../frontend/figures/cognition-atlas-limit-2026-12-20.jpg) | 登记 4,097 个对象、16,386 条连接。首页绘制 4,096 点和 16,384 条线，标明部分连接和跨页关系。[只看直连](../frontend/figures/cognition-atlas-direct-2026-12-20.jpg)时页内突出 8 条，侧栏另有 1 条跨页关系。[末页](../frontend/figures/cognition-atlas-boundary-2026-12-20.jpg)有 1 点、0 条页内线，仍能看到跨页邻居。[320 像素宽](../frontend/figures/cognition-atlas-limit-mobile-2026-12-20.jpg)无水平溢出 |
+| [打开全景](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-2026-12-20.jpg) | 视口 1440 × 940，全景一次绘制 966 个对象和 1,817 条连接，初始显示 14 个名称。点群在 Worker 中排列。放大到约 219% 后仅绘制视野内的点和可能穿过视口的线。[手机宽度](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-mobile-2026-12-20.jpg)切回全景仍可见原选中对象 |
+| [立体全景](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-spatial-2026-12-20.jpg) → [直连](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-spatial-focus-2026-12-20.jpg) | 实体占四种登记高度，抽象网单列。素材库直连六项，含两个项目、两项服务、一个副本和一台主机。切换相机和缩放未改图版本 |
+| [素材库局部](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-studio-2026-12-20.jpg) → [拖到另一面](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-studio-orbit-2026-12-20.jpg) | 两跳范围 12 个模型、18 条关系。同层模型在 X、Z 方向分开，纵向按登记层展开。按钮和拖动都改变相机，转动后仍选中素材库。初始绘制调用 128 次、74,796 个三角形、101 个几何体和 14 张纹理。切到直连再恢复，资源计数相同。禁用 WebGL 时点图仍有 12 点、18 条线 |
+| [密集项目](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-fanout-projection-2026-12-20.jpg) | 一个项目直连 140 台设备。[局部模型](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-fanout-slice-2026-12-20.jpg)每组保留项目，最多另放 11 个位置。关系和查询对象侧栏每页最多 20 行。首批 128 条关系，能突出单一路径。续查后的清单包含 141 个不同对象、140 条关系 |
+| [超过单页](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-limit-2026-12-20.jpg) | 登记 4,097 个对象、16,386 条连接。首页绘制 4,096 点和 16,384 条线，标明部分连接和跨页关系。[只看直连](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-direct-2026-12-20.jpg)时页内突出 8 条，侧栏另有 1 条跨页关系。[末页](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-boundary-2026-12-20.jpg)有 1 点、0 条页内线，仍能看到跨页邻居。[320 像素宽](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-limit-mobile-2026-12-20.jpg)无水平溢出 |
 
 **此次采样。** 规模边界用例在 1380 × 912 视口从点击全景到画布首绘记录约 232 毫秒，含本机请求、浏览器操作和等待。页面有 377 个 DOM 元素，画布 957 × 704，23 个名称。18 次按键平移到画布更新耗时 15.2 至 17.6 毫秒，静止观察 8 个显示帧没有额外重画。在 3950 × 2250 视口，画布位图 2673 × 1571。每次强制回收后读取 Chrome 主线程 V8 堆，首次及往返翻页六次依次为 4.20、4.67、4.72、4.77、4.83、4.85、4.85 MiB。该数值不含独立 Worker 的峰值、原生画布、浏览器总内存、显存和 Rust 宿主。不能从短期采样断言无泄漏或所有设备均可达到同一帧率。
 
 **复验范围。** [浏览器脚本](../../tests/check_cognition.cjs)以及每组 4,096 点的孤点、星形、链、环、断开和密集布局检查通过。Rust 格式和 Clippy 全目标检查通过，认知内核 42 项通过，全部目标 117 项通过、0 项失败、2 项跳过。文档 3 项示例和本机治理 3 项离线协议检查通过。真实手机、长期反复开关、同时多用户以及大于单页的整网同屏显示仍未验证。下一步用获准的脱敏数据复查复杂交叉关系、真实设备显存占用和人能否从同一对象独立读出上下游。
 
-**交接前独立复建。** 2026-12-20 北京时间 22:12 至 22:14，开发 Agent 在同一台 Mac 上从 `df22017` 和本次交接文件导出独立目录，按锁文件离线安装依赖。未带入其他窗口对微缩工作室、登录页或共用组件的修改。两个演示重开后分别读到版本 5 和 6。Rust 全部目标 117 项通过、2 项跳过，其中认知内核 42 项通过。本机治理协议 3 项和完整浏览器回归通过，包括双网映射、查询投影、独立工作区重开、无 WebGL 回退、140 台设备及 4,097 个对象的分页样本。[三维局部动图](../frontend/figures/cognition-studio-motion-2026-12-20.gif)取自这次浏览器回放的 36 帧相机画面。此次只用合成登记和模拟治理响应，未向模型或真实设备发送资料。下一步按[交接页](cognition-handoff.md#建议的下一次验证)单独核对助手选中的副本与目标端回执。
+**交接前独立复建。** 2026-12-20 北京时间 22:12 至 22:14，开发 Agent 在同一台 Mac 上从 `df22017` 和本次交接文件导出独立目录，按锁文件离线安装依赖。未带入其他窗口对微缩工作室、登录页或共用组件的修改。两个演示重开后分别读到版本 5 和 6。Rust 全部目标 117 项通过、2 项跳过，其中认知内核 42 项通过。本机治理协议 3 项和完整浏览器回归通过，包括双网映射、查询投影、独立工作区重开、无 WebGL 回退、140 台设备及 4,097 个对象的分页样本。[三维局部动图](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-studio-motion-2026-12-20.gif)取自这次浏览器回放的 36 帧相机画面。此次只用合成登记和模拟治理响应，未向模型或真实设备发送资料。下一步按[交接页](cognition-handoff.md#建议的下一次验证)单独核对助手选中的副本与目标端回执。
 
 ### 双网映射与查询投影
 
@@ -258,11 +268,11 @@
 
 | 核对项 | 观察到的结果 |
 | --- | --- |
-| [实体网与概念映射](../frontend/figures/cognition-mapping-2026-12-20.jpg) | 东京机 21 物理内存 64 GiB，月费待核对。两条虚线分别指向「服务器」和「月租资源」。[抽象网](../frontend/figures/cognition-abstract-2026-12-20.jpg)有 2 个概念、5 台设备和 10 条归属，另有一条概念间的联系。可查归属依据并返回实例 |
-| [停机影响](../frontend/figures/cognition-projection-2026-12-20.jpg) | 反查得到 5 个关联对象和起点。官网沿页面服务到东京机 21 有两条[可见路径](../frontend/figures/cognition-paths-2026-12-20.jpg)，其中一条还经过内容库。切换路径高亮 3 条或 2 条关系。保留「登记范围尚未核全」。点内容库时查询起点仍为东京机 21 |
-| [财务对账](../frontend/figures/cognition-finance-2026-12-20.jpg)与[共用资源](../frontend/figures/cognition-shared-2026-12-20.jpg) | 对账关联东京数据库主机和香港业务主机。改为按部署设备分组，点东京数据库主机反查影响，得到订单库及财务对账、商城下单两个项目。返回后保留财务对账起点、选中的主机和设备分组。按相距跳数或登记分层时版本不变。单独查共用时订单库只计一次 |
-| [条件筛选](../frontend/figures/cognition-filter-2026-12-20.jpg)与路径 | 内存至少 64 GiB 命中 4 台。月费至多 1800 JPY 时 3 台符合、1 台明确不符、1 台待核对。官网到东京机 21 的最短路径 2 跳，正向查香港中继无路径。先查副本再查部署得到 2 份副本、1 台设备、4 条关系 |
-| [浏览器回归](../../tests/check_cognition.cjs) | 1440 × 940、[390 × 844](../frontend/figures/cognition-responsive-2026-12-20.jpg)、320 × 650、1024 × 461 与 810 × 461 已回放。无 WebGL 时能用路径图和清单。另导入更名官网，查询只见 1 台设备，重开后层级修改仍在。单项目的 140 台设备按 128 和 12 两批取回，清单有 141 个不同对象及 140 条关系，图版本未变 |
+| [实体网与概念映射](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-mapping-2026-12-20.jpg) | 东京机 21 物理内存 64 GiB，月费待核对。两条虚线分别指向「服务器」和「月租资源」。[抽象网](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-abstract-2026-12-20.jpg)有 2 个概念、5 台设备和 10 条归属，另有一条概念间的联系。可查归属依据并返回实例 |
+| [停机影响](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-projection-2026-12-20.jpg) | 反查得到 5 个关联对象和起点。官网沿页面服务到东京机 21 有两条[可见路径](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-paths-2026-12-20.jpg)，其中一条还经过内容库。切换路径高亮 3 条或 2 条关系。保留「登记范围尚未核全」。点内容库时查询起点仍为东京机 21 |
+| [财务对账](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-finance-2026-12-20.jpg)与[共用资源](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-shared-2026-12-20.jpg) | 对账关联东京数据库主机和香港业务主机。改为按部署设备分组，点东京数据库主机反查影响，得到订单库及财务对账、商城下单两个项目。返回后保留财务对账起点、选中的主机和设备分组。按相距跳数或登记分层时版本不变。单独查共用时订单库只计一次 |
+| [条件筛选](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-filter-2026-12-20.jpg)与路径 | 内存至少 64 GiB 命中 4 台。月费至多 1800 JPY 时 3 台符合、1 台明确不符、1 台待核对。官网到东京机 21 的最短路径 2 跳，正向查香港中继无路径。先查副本再查部署得到 2 份副本、1 台设备、4 条关系 |
+| [浏览器回归](../../tests/check_cognition.cjs) | 1440 × 940、[390 × 844](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-responsive-2026-12-20.jpg)、320 × 650、1024 × 461 与 810 × 461 已回放。无 WebGL 时能用路径图和清单。另导入更名官网，查询只见 1 台设备，重开后层级修改仍在。单项目的 140 台设备按 128 和 12 两批取回，清单有 141 个不同对象及 140 条关系，图版本未变 |
 | 构建与内核 | Rust 1.89.0 格式检查、全功能全部目标 Clippy 通过。41 项认知内核测试通过，全功能全部目标共 116 项通过、0 失败，原有 2 项跳过。macOS [预览脚本](../../ui/cognition/预览.command)以 `--no-open` 启动，回环地址返回页面，Ctrl+C 后停止监听 |
 
 **范围。** [结构化查询](../frontend/resource-graph.md#按问题生成画面)使用有界遍历。画面能解释已返回的登记和未知项。140 台样本仅验证分批、降级和去重，未测并发或生产性能。窄屏为浏览器模拟。后续用获准的脱敏登记核对跨项目依赖，并按[真实接手判据](acceptance.md#新助手接手与查询验证)另测实际授权和目标回执。

@@ -1,7 +1,7 @@
 import {$,el,icon,button,actions,datum,title,note,row,pageRows,type,levelName,verb,show,close,control,evidence,describe} from "./view.js";
-import {definitions,filterForm} from "./filters.js";
-import {results} from "./projection.js";
-import {ownerName} from "./dialogs.js";
+import {definitions,filterForm} from "ontobraid/filters.js";
+import {results} from "ontobraid/projection.js";
+import {ownerName} from "ontobraid/dialogs.js";
 
 function factsOf(sample){
   return [...sample.changes,...sample.history.operations].sort((a,b)=>b.revision-a.revision);

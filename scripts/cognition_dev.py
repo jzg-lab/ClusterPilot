@@ -9,12 +9,18 @@ import tempfile
 import webbrowser
 
 
-def lab_launcher(root):
-    base = Path(root) / "docs/experiments/clusterpilot"
-    launcher = base / "scripts/cognition_dev.py"
-    if not base.is_absolute() or not launcher.is_file() or not (base / "docs/experiments/benchmark/admin.py").is_file():
+def lab_command(root, atlas, no_open):
+    root = Path(root)
+    launcher = root / "bench/lab.py"
+    archive = root / "docs/experiments/clusterpilot"
+    if not root.is_absolute() or not launcher.is_file() or not (archive / "scripts/cognition_dev.py").is_file() \
+            or not (archive / "docs/experiments/benchmark/admin.py").is_file() \
+            or not (root / "docs/experiments/host-split/runs").is_dir():
         raise SystemExit("CLUSTERPILOT_BRAIN_ROOT 必须指向可信的 OntoBraid 仓库绝对路径。取消此变量可只开工作区。")
-    return launcher
+    command = [sys.executable, "-B", str(launcher), "--studio" if atlas else "--workspace"]
+    if no_open:
+        command.append("--no-open")
+    return command
 
 
 def workspace(line, atlas):
@@ -58,8 +64,7 @@ if __name__ == "__main__":
     root = os.environ.get("CLUSTERPILOT_BRAIN_ROOT")
     if root:
         # Only run a second checkout when the developer explicitly selected it.
-        launcher = lab_launcher(root)
-        os.execv(sys.executable, [sys.executable, "-B", str(launcher), *sys.argv[1:]])
+        os.execv(sys.executable, lab_command(root, args.atlas, args.no_open))
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
     try:

@@ -1,9 +1,9 @@
 import {$,el,button,actions,notify,problem,show,close,rpc,sameVersion,evidence,describe,verbs} from "./view.js";
-import {browse,organize,transfer} from "./dialogs.js";
+import {browse,organize,transfer} from "ontobraid/dialogs.js";
 import {inspector} from "./inspector.js";
 import {stage} from "./canvas.js";
-import {discover,discoveryPanel,patternEvidence} from "./patterns.js";
-import {ask,initial,route,projection,queryScene,trace,examples} from "./projection.js";
+import {discover,discoveryPanel,patternEvidence} from "ontobraid/patterns.js";
+import {ask,initial,route,projection,queryScene,trace,examples} from "ontobraid/projection.js";
 import {taskBoard} from "./pilot.js";
 import {workspace} from "./world/index.js";
 

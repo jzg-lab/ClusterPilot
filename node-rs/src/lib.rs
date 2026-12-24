@@ -60,12 +60,12 @@ pub async fn device_command(args: &[String]) -> Result<Value> {
         )),
     }
 }
-pub mod access;
+// The node and web hosts share one pinned engine and its resource rules.
+pub use ontobraid::{access, cognition};
 pub mod controller;
 pub mod service_inventory;
 pub mod support;
 pub use network::interface;
 pub mod answers;
-pub mod cognition;
 pub mod maintenance;
 pub mod operator;

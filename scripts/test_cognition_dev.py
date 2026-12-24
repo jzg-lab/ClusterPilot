@@ -58,16 +58,23 @@ class DevelopmentLauncher(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             lab = root / "docs/experiments/clusterpilot"
-            entry = lab / "scripts/cognition_dev.py"
+            entry = root / "bench/lab.py"
             entry.parent.mkdir(parents=True)
             entry.touch()
             for bad in (root, "relative"):
                 with self.assertRaises(SystemExit):
-                    dev.lab_launcher(bad)
+                    dev.lab_command(bad, False, False)
             admin = lab / "docs/experiments/benchmark/admin.py"
             admin.parent.mkdir(parents=True)
             admin.touch()
-            self.assertEqual(dev.lab_launcher(root), entry)
+            viewer = lab / "scripts/cognition_dev.py"
+            viewer.parent.mkdir()
+            viewer.touch()
+            with self.assertRaises(SystemExit):
+                dev.lab_command(root, False, False)
+            (root / "docs/experiments/host-split/runs").mkdir(parents=True)
+            self.assertEqual(dev.lab_command(root, False, True)[2:], [str(entry), "--workspace", "--no-open"])
+            self.assertEqual(dev.lab_command(root, True, False)[2:], [str(entry), "--studio"])
 
 
 if __name__ == "__main__":

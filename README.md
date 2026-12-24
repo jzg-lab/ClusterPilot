@@ -27,9 +27,9 @@
 
 已准备本机模型时，打开[资源任务与本机助手.command](ui/cognition/资源任务与本机助手.command)。在用户展示与交互页点「问本机助手」，选「还可读取当前发布版本」，再点「交给本机助手」。[接入与授权](docs/delivery/cognition-handoff.md#本机资源任务)。模型文件需在本机另备。发布角色来自隔离登记，实际读取本机 Git 引用。
 
-**引擎与研究。** 本仓库包含可直接构建的认知内核。通用库、模型对照和实验轨迹见 [OntoBraid 阶段记录](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/README.md)。本机默认只启动工作区。开发者可[另接只读实验室](docs/frontend/resource-graph.md#开发版测试实验室入口)。
+**引擎与研究。** ClusterPilot 通过 [Cargo 清单](node-rs/Cargo.toml)锁定 OntoBraid 源码，构建时自动获取。成品在本地运行，无需另起引擎服务。[仓库分工与复验](docs/experiments/README.md)。通用库、模型对照和实验轨迹见 [OntoBraid 阶段记录](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/README.md)。本机默认只启动工作区。开发者可[另接只读实验室](docs/frontend/resource-graph.md#开发版测试实验室入口)。
 
-**查看双网工作区** · [平面全景](docs/frontend/figures/cognition-atlas-2026-12-20.jpg) → [完整球体](docs/frontend/figures/cognition-atlas-sphere-2026-12-22.jpg) → [半球剖面](docs/frontend/figures/cognition-atlas-cutaway-2026-12-22.jpg) → [分层展开](docs/frontend/figures/cognition-atlas-spatial-2026-12-22.jpg) → [按设备对齐](docs/frontend/figures/cognition-studio-devices-2026-12-22.jpg) → [二维抽象网](docs/frontend/figures/cognition-abstract-2026-12-20.jpg) → [发现共性](docs/frontend/figures/cognition-patterns-2026-12-21.jpg) · [操作说明](docs/frontend/resource-graph.md#从全景进入局部)
+**查看双网工作区** · [平面全景](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-2026-12-20.jpg) → [完整球体](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-sphere-2026-12-22.jpg) → [半球剖面](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-cutaway-2026-12-22.jpg) → [分层展开](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-spatial-2026-12-22.jpg) → [按设备对齐](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-studio-devices-2026-12-22.jpg) → [二维抽象网](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-abstract-2026-12-20.jpg) → [发现共性](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-patterns-2026-12-21.jpg) · [操作说明](docs/frontend/resource-graph.md#从全景进入局部)
 
 ## 我们想做成什么样
 
@@ -91,7 +91,7 @@
 
 每个关键判断都应该能说明依据。构建记录能说明当时用了哪个版本，要确认你刚改的那一行有没有进去，还要核对当时的实际输入。
 
-普通特征可以写成属性或一句说明。需要独立管理或沿关系查找时，再决定要不要建对象、连线。你看到的是整理好的资源和联系，可以随时查看依据或主动纠正。后台自行核实日常问题，只有关键决定仍需要你判断时才会[提问](docs/architecture/resource-model.md#对外求助)。
+普通特征可以写成属性或一句说明。需要独立管理或沿关系查找时，再决定要不要建对象、连线。你看到的是整理好的资源和联系，可以随时查看依据或主动纠正。后台自行核实日常问题，只有关键决定仍需要你判断时才会[提问](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#对外求助)。
 
 ## 组织信息的三条原则
 
@@ -99,7 +99,7 @@
 2. **让理解成本比资源规模增长得慢。** 同类构建机从 10 台增到 100 台，概览仍可只列一组。如果只有一台能构建指定版本，就单独标出它。
 3. **由当前问题决定重点。** 选机器时看能力与可用容量。准备关机时看在途任务、依赖和唯一副本。
 
-**同一张资源网，按问题组织。** 问「对账用哪些机器」，从业务往下查。问「东京停机会影响谁」，从设备往上找。[本机开发版](docs/delivery/cognition-handoff.md#启动双网工作区)可在三维图、路径图和清单之间切换，把[查询路径与关联概念](docs/frontend/figures/cognition-projection-2026-12-20.jpg)放在一起核对。正式接入人和 AI 时沿用[按问题投影](docs/architecture/resource-model.md#同一张网按问题投影)的身份与权限边界。
+**同一张资源网，按问题组织。** 问「对账用哪些机器」，从业务往下查。问「东京停机会影响谁」，从设备往上找。[本机开发版](docs/delivery/cognition-handoff.md#启动双网工作区)可在三维图、路径图和清单之间切换，把[查询路径与关联概念](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-projection-2026-12-20.jpg)放在一起核对。正式接入人和 AI 时沿用[按问题投影](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#同一张网按问题投影)的身份与权限边界。
 
 ## 七条工程原则
 
@@ -168,7 +168,7 @@
 先让新助手回答「我刚改的页面上线了吗」。按[首个真实项目记录](docs/delivery/results.md#首个真实项目-clusterpilot)排查 A 到 Mac 的版本读取，区分本机工作树、发布输入和当前服务。其余专项可独立推进。
 
 - **让 AI 自己组织认知。** 外接助手凭独立授权可[写入和读回知识](docs/delivery/cognition-handoff.md#自主组织工具)。用新会话复查[撤销、同名和例外](docs/delivery/acceptance.md#自主组织与新助手接手)，先核对误操作和交付，再看成本。新增研究按[两仓分工](docs/experiments/README.md)保存。
-- **抽象网。** 按[本机复验](docs/delivery/cognition-handoff.md#接手抽象网)打开 `?view=patterns`，从[订单库和素材库](docs/frontend/resource-graph.md#从抽象网发现共性)看程序怎样找到共性。对照[认知演化图](docs/architecture/resource-model.md#认知怎样生长和精简)，按[实际帮助](docs/product/roadmap.md#抽象网的下一步)决定哪些说明值得保留。
+- **抽象网。** 按[本机复验](docs/delivery/cognition-handoff.md#接手抽象网)打开 `?view=patterns`，从[订单库和素材库](docs/frontend/resource-graph.md#从抽象网发现共性)看程序怎样找到共性。对照[认知演化图](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#认知怎样生长和精简)，按[实际帮助](docs/product/roadmap.md#抽象网的下一步)决定哪些说明值得保留。
 - **资源调用。** 依照[下一项验证](docs/delivery/cognition-handoff.md#建议的下一次验证)，区分副本今天的 HEAD、历史构建输入和实际运行版本。按[验收标准](docs/delivery/acceptance.md#资源管理试点验收)核对。
 - **互联层。** 冷启动、撤权和跨机验证继续按[网络专项](docs/network/maintenance.md)跟踪。正式网未切换，现有试验不能代替[切换与回退验收](docs/delivery/acceptance.md#多管理机正式切换)。
 
@@ -186,7 +186,7 @@
 | 设计第二层内核或评估论文选题 | [OntoBraid 研究资料](https://github.com/jzg-lab/OntoBraid/blob/main/research/README.md) · [认知内核设计与创新研究](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md) → [七个工程问题](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#七个工程问题) · [第一组实验](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#第一组对照实验) |
 | 推导关系、实现检索或比较存储 | [认知内核的数学模型与计算机表示](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md) → [信息与资源组织的对照试验](docs/delivery/acceptance.md#信息与资源组织的对照试验) |
 | 接手前台改图与后台复核 | [写入权限](docs/architecture/system.md#前台助手如何直接修改认知) → [两份日志与局部复核](docs/architecture/resource-model.md#任务结束后如何对照两份日志) → [隔离验收](docs/delivery/acceptance.md#前台改图与后台复核) |
-| 设计资源投影与治理 | [按问题组织资源](docs/architecture/resource-model.md#同一张网按问题投影) → [治理 Pi 提示词草案](docs/architecture/resource-model.md#内置治理-pi-基础提示词草案) → [按问题生成画面](docs/frontend/resource-graph.md#按问题生成画面) |
+| 设计资源投影与治理 | [按问题组织资源](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#同一张网按问题投影) → [治理 Pi 提示词草案](docs/architecture/resource-model.md#内置治理-pi-基础提示词草案) → [按问题生成画面](docs/frontend/resource-graph.md#按问题生成画面) |
 | 开发和验收 | [MVP 方案](docs/delivery/mvp.md) → [验收标准](docs/delivery/acceptance.md) → [当前验证结果](docs/delivery/results.md) |
 | 新窗口改前端 | [资源关系与三维交互任务书](docs/frontend/resource-graph.md) → [资源动态分镜](docs/frontend/resource-activity.md) → [实施与回归](docs/frontend/implementation.md) |
 | 维护互联层 | [互联层总览](docs/network/network-layer.md) → [设备身份与部署](docs/network/deployment.md) → [维护与切换](docs/network/maintenance.md) |

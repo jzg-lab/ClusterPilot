@@ -34,7 +34,7 @@
 **采用范围。** 作者发帖时蜂巢协议仍在内测，未复验其跨语言实现、规模或性能。保留 EasyTier 和现有网络治理。
 
 - **监控方向已确认。** 借鉴用普通程序跟踪进度的思路。[资源监控](system.md#无需模型参与的资源监控)独立于模型。Agent 断线后的会话续读、记忆和协作由外部 Harness 负责，ClusterPilot 无需为此建立消息流。
-- **灵感，未定案。** 同类读数可以合并展示，但要保留[当天的资源变化](resource-model.md#当天的资源变化)。怎样压缩样本、是否[按问题只返回变化](resource-model.md#同一问题再次查询时)留待验证。
+- **灵感，未定案。** 同类读数可以合并展示，但要保留[当天的资源变化](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#当天的资源变化)。怎样压缩样本、是否[按问题只返回变化](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#同一问题再次查询时)留待验证。
 - **并发边界。** 来源报告「等待超时」，目标稍后报告「已完成」，可按原请求核对两份记录。两方同时申请最后一个构建名额时，执行端需要在接单时保证只分配一次。事后给记录排序无法防止重复占用。
 
 ## T3 Code：让人看清工作并接管

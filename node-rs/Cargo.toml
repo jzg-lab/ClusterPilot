@@ -11,6 +11,7 @@ lab-tasks = []
 preview-jobs = []
 
 [dependencies]
+ontobraid = { git = "https://github.com/jzg-lab/OntoBraid.git", rev = "71946670f571978e7c3b6fb146ada6dcd5c0e28c", features = ["resources"] }
 x25519-dalek = "2"
 flate2 = "1"
 tar = { version = "0.4", default-features = false }
@@ -33,3 +34,6 @@ subtle = "2"
 base64 = "0.22"
 rustix = { version = "1", features = ["fs","process","net"] }
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+ontobraid-studio = { git = "https://github.com/jzg-lab/OntoBraid.git", rev = "71946670f571978e7c3b6fb146ada6dcd5c0e28c" }

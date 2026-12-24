@@ -9,7 +9,11 @@ const {resolve,join}=require("node:path");
 const {createRequire}=require("node:module");
 const {chromium}=createRequire(require.resolve("../ui/package.json"))("playwright");
 
-const executable=resolve("node-rs/target/debug/examples/cognition_world");
+const executable=resolve(process.env.CARGO_TARGET_DIR||"node-rs/target","debug/examples/cognition_world");
+async function graphModule(name){
+  const {graphUI}=await import("../ui/cognition/ontobraid.mjs");
+  return import(new URL(name,graphUI));
+}
 const command=(args,input)=>execFileSync(executable,args,{input,encoding:"utf8",timeout:12000});
 const temporary=mkdtempSync(join(tmpdir(),"clusterpilot-world-test-"));
 const dir=join(temporary,"review");
@@ -291,7 +295,7 @@ const stats=p=>p.evaluate(()=>{
   return {...c?.dataset,width:c?.width,height:c?.height,dom:document.getElementsByTagName("*").length};
 });
 async function verifyLayout(){
-  const {arrangeNetwork}=await import("../ui/cognition/layout.js");
+  const {arrangeNetwork}=await graphModule("layout.js");
   const n=4096,ids=Uint32Array.from({length:n},(_,i)=>i+1),projects=new Uint8Array(n);
   const chain=Array.from({length:n-1},(_,i)=>[i,i+1]);
   for(const [name,pairs] of [
@@ -434,8 +438,8 @@ async function verifyScale(browser){
   });
 }
 async function verifyOrbit(){
-  const {registeredLevels}=await import("../ui/cognition/strata.js");
-  const {prepareOrbit,projectLayers}=await import("../ui/cognition/orbit.js");
+  const {registeredLevels}=await graphModule("strata.js");
+  const {prepareOrbit,projectLayers}=await graphModule("orbit.js");
   const nodes=["device","service","database","project","group","concept"].map((kind,id)=>({id,class:kind}));
   const positions=new Map(nodes.map(n=>[n.id,n.id]));
   const layers=[[0,4],[1],[2,0],[3]].map((objects,depth)=>({name:String(depth),depth,objects}));
@@ -463,7 +467,7 @@ async function verifyOrbit(){
   }
 }
 async function verifyDeployment(p){
-  const {deployments,deviceShelves}=await import("../ui/cognition/deployment.js");
+  const {deployments,deviceShelves}=await graphModule("deployment.js");
   const node=(id,entity)=>({id,class:{entity}});
   const hardware={nodes:[1,2,3,4].map(i=>node(i,"device"))};
   const services={nodes:[5,6,7].map(i=>node(i,"service"))};

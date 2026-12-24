@@ -33,21 +33,21 @@
 | 已确认的取舍 | 为什么保留 | 后续修改的依据 |
 | --- | --- | --- |
 | 用户换助手，资源关系仍在，权限重新核对 | 一人公司也能从一个项目起步，扩展为团队时各自授权 | [愿景与三问](vision.md#三个核心问题) · [OPC 与团队](company-operations.md) · [治理 Pi 与旧版管理 Pi](../architecture/system.md#pi-的职责迁移) |
-| 3W1H 贯穿认识和使用，每一问都能追问「我凭什么知道」 | Where 包括在网中的位置、周围联系和新证据该接在哪里 | [原话与预览实例](../architecture/resource-model.md#从-3w1h-设计第二层) |
+| 3W1H 贯穿认识和使用，每一问都能追问「我凭什么知道」 | Where 包括在网中的位置、周围联系和新证据该接在哪里 | [原话与预览实例](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#从-3w1h-设计第二层) |
 | 从具体实体出发，按需要细化，再做合并、简化与淘汰 | 每个组织可以有自己的理解。集合帮助折叠成员，抽象帮助共享定义 | [集合与概念](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#集合与概念的区别) · [属性与迷你 Wiki](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#对象怎样继承属性定义) · [多方联系](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#问题二如何划分一条关系) |
-| 抽象概念随使用丰富，也按实际使用频率精简 | 基础属性之外，先用 Wiki 留下认识。多次任务依赖同一项判断时再提炼共用定义。长期很少起作用的概念要复查去留 | [概念演化](../architecture/resource-model.md#概念怎样逐渐丰富) · [精简范围和计数建议](../architecture/resource-model.md#怎样按使用频率精简抽象网) |
+| 抽象概念随使用丰富，也按实际使用频率精简 | 基础属性之外，先用 Wiki 留下认识。多次任务依赖同一项判断时再提炼共用定义。长期很少起作用的概念要复查去留 | [概念演化](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#概念怎样逐渐丰富) · [精简范围和计数建议](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#怎样按使用频率精简抽象网) |
 | 首次接入主动给最上层，之后按问题返回恰当层次 | 已有引用直接查，线索不足时可用搜索。保留关键例外和独立对象 | [助手如何探索](../architecture/resource-model.md#外部-ai-探索资源的三个尺度) · [前端映射](../frontend/resource-graph.md#一份关系如何映射到画面) |
 | 持续联系进图，执行过程留日志，当前状态回来源核对 | 既不把每次调用变成知识节点，也不让过期记录替今天作决定 | [日志与资源](../architecture/resource-model.md#资源知识与执行日志的边界) · [无模型监控](../architecture/system.md#无需模型参与的资源监控) |
 | 前台在授权内直接改，后台在任务结束后局部复核 | 程序先对照认知网络操作日志、前台 Agent 执行轨迹和当前事实，重要歧义再交 Pi | [前台权限](../architecture/system.md#前台助手如何直接修改认知) · [两份日志](../architecture/resource-model.md#任务结束后如何对照两份日志) · [试点验收](../delivery/acceptance.md#前台改图与后台复核) |
-| 用户表达意图、看结果，必要时澄清或纠正 | 当前指令有歧义，前台直接问。后台自己整理日常缺项，不让人维护审核清单 | [分级治理](../architecture/resource-model.md#自动发现与分级治理) · [对外求助](../architecture/resource-model.md#对外求助) |
+| 用户表达意图、看结果，必要时澄清或纠正 | 当前指令有歧义，前台直接问。后台自己整理日常缺项，不让人维护审核清单 | [分级治理](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#自动发现与分级治理) · [对外求助](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#对外求助) |
 | 同一任务检验认识、行动和成本 | 回答的版本号碰巧相同，也可能读错副本。以实际目标和两端回执核对 | [对照实验](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#第一组对照实验) · [治理近期表现](../frontend/resource-graph.md#治理近期表现) |
 
 **当前取舍。** 不强制给每个特征找对象或补连线，不因低频清除底层实体，不要求每次纠错都生成测试。先看新助手能否用对资源、交付结果，再看成本。可视化、真实任务日志与[固定题组](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/README.md)互相补充。集合和其他上层实体是否采用频率机制仍待决定。
 
 **不要提前定死的部分**
 
-- **试行。** [至少五个不同实体才考虑主动抽象](../architecture/resource-model.md#何时提炼新概念)、[最近一个月的治理变化摘要](../architecture/resource-model.md#近期变化与主动核验)、5W1H 核对日志及重复争议的停止时机都要靠实战调整。当日高频指标与独立审计记录沿各自规则处理。
-- **灵感。** [订阅一个问题、按动作解释状态、信息压缩分工](../architecture/resource-model.md#设计灵感与待验证问题)、自然语言圈选改图与[跨组织只开放服务](#远期展望)保留为探索方向。没有新增发布条件。
+- **试行。** [至少五个不同实体才考虑主动抽象](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#何时提炼新概念)、[最近一个月的治理变化摘要](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#近期变化与主动核验)、5W1H 核对日志及重复争议的停止时机都要靠实战调整。当日高频指标与独立审计记录沿各自规则处理。
+- **灵感。** [订阅一个问题、按动作解释状态、信息压缩分工](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#设计灵感与待验证问题)、自然语言圈选改图与[跨组织只开放服务](#远期展望)保留为探索方向。没有新增发布条件。
 - **工程研究。** [形式概念分析（FCA）暂缓](https://github.com/jzg-lab/OntoBraid/blob/main/research/references.md#形式概念分析和图模式的取舍)。[数学表示](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md)是候选模型。[文档示例](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#认知框架的文档示例复核)只验证了局部规则。副本迁移身份、索引、持久化、代价预算、治理模型与中枢备份都留有选择空间。[论文选题](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#值得研究的三个问题)需要独立实验支持。
 
 ## 认知引擎实施顺序
@@ -68,7 +68,7 @@
 
 | 工作 | 下一步 | 交付依据 |
 | --- | --- | --- |
-| 抽象网，验证实际帮助 | [三组只读对照](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/experiments/front-agent/README.md)已完成。用真实遗漏决定保留哪些线索，继续区分浏览与确有帮助的使用 | [认知演化图](../architecture/resource-model.md#认知怎样生长和精简)与[实施顺序](#抽象网的下一步) |
+| 抽象网，验证实际帮助 | [三组只读对照](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/experiments/front-agent/README.md)已完成。用真实遗漏决定保留哪些线索，继续区分浏览与确有帮助的使用 | [认知演化图](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#认知怎样生长和精简)与[实施顺序](#抽象网的下一步) |
 | 资源管理，当前主线 | 让前台在授权内自行组织新知识，后台按日志局部治理，后任从空会话验证效果 | [下阶段安排](#自主组织与检索实验)与[验收](../delivery/acceptance.md#自主组织与新助手接手) |
 | 用户展示与交互页，同步推进 | [从三维图选择副本并查看回执](../frontend/resource-graph.md#本机资源任务入口)已接本机工作区。继续验证用户能否区分当前提交、过去执行和实际运行 | [关系图任务书](../frontend/resource-graph.md)与[动态回执](../frontend/resource-activity.md) |
 | 互联层，持续维护 | 结合实际使用处理问题。原第 2、3 阶段的故障、撤权、跨机复验和正式切换单列 | [互联层维护](../network/maintenance.md)与[未通过的冷启动](../delivery/results.md#额外一次冷启动窗口) |
@@ -96,21 +96,21 @@
 
 | 步骤 | 本地进度 | 下一次核对什么 |
 | --- | --- | --- |
-| 1. 程序找共性 | Rust 复用双向邻接，从近期改动或指定中心[找一跳共性](../architecture/resource-model.md#怎样从几条关系中发现共性)。[页面](../frontend/resource-graph.md#从抽象网发现共性)已能对照原始关系与只读推演 | 先用[合成项目](../delivery/acceptance.md#局部图模式挖掘)区分直接项目与经副本间接依赖的项目。取得授权后再看真实数据中重复结构的用途和跨批遗漏 |
+| 1. 程序找共性 | Rust 复用双向邻接，从近期改动或指定中心[找一跳共性](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#怎样从几条关系中发现共性)。[页面](../frontend/resource-graph.md#从抽象网发现共性)已能对照原始关系与只读推演 | 先用[合成项目](https://github.com/jzg-lab/OntoBraid/blob/main/bench/graph.md#局部图模式挖掘)区分直接项目与经副本间接依赖的项目。取得授权后再看真实数据中重复结构的用途和跨批遗漏 |
 | 2. Pi 解释用途 | 受限调用已接通，建议与事实分开。单字段治理另查独立类别声明 | 能否提供程序尚未给出的核对方法，避免把共用关系当成故障。无改善时保留程序结果 |
-| 3. 按使用丰富和精简 | 按发起者和任务统计反查成员、继承定义筛选。已区分浏览和未知轨迹 | [使用与精简回放](../delivery/acceptance.md#抽象概念的使用与精简)仍需核对 Wiki 语义引用、可比任务与关键低频例外。未开始按低频归档 |
+| 3. 按使用丰富和精简 | 按发起者和任务统计反查成员、继承定义筛选。已区分浏览和未知轨迹 | [使用与精简回放](https://github.com/jzg-lab/OntoBraid/blob/main/bench/graph.md#抽象概念的使用与精简)仍需核对 Wiki 语义引用、可比任务与关键低频例外。未开始按低频归档 |
 
 ### 当前研究 · 第二层如何维护可信关系
 
-**下面六项记录框架的形成过程。** 第六项汇合前五项，内部分成[七个工程问题](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#七个工程问题)。 各项都从[3W1H 与「我凭什么知道」](../architecture/resource-model.md#从-3w1h-设计第二层)出发。右栏是建议用来检验方案的问题，工程选型仍待试点。
+**下面六项记录框架的形成过程。** 第六项汇合前五项，内部分成[七个工程问题](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#七个工程问题)。 各项都从[3W1H 与「我凭什么知道」](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#从-3w1h-设计第二层)出发。右栏是建议用来检验方案的问题，工程选型仍待试点。
 
 | 顺序 | 研究内容 | 用什么检验 |
 | --- | --- | --- |
 | ① 方向已定 | [资源知识与执行日志的边界](../architecture/resource-model.md#资源知识与执行日志的边界) | q2 等执行过程留在日志。用[治理 Pi 提示词草案](../architecture/resource-model.md#内置治理-pi-基础提示词草案)和程序校验分别验证提炼与隔离 |
-| ② 方向已定 | [克制建模](../architecture/resource-model.md#对象和关系都要克制建模)与[按问题投影](../architecture/resource-model.md#同一张网按问题投影) | 同一订单库如何从不同业务找到？换层次不改事实，换承载设备后原问题的答案随证据更新。用[投影对照](../delivery/acceptance.md#资源管理试点验收)验证 |
+| ② 方向已定 | [克制建模](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#对象和关系都要克制建模)与[按问题投影](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#同一张网按问题投影) | 同一订单库如何从不同业务找到？换层次不改事实，换承载设备后原问题的答案随证据更新。用[投影对照](../delivery/acceptance.md#资源管理试点验收)验证 |
 | ③ 分工已定 | [两份日志与局部复核](../architecture/resource-model.md#任务结束后如何对照两份日志) | 一次任务可能只改分工，也可能改变现实却漏改图。按需核对两边记录和当前事实。关联方式、任务结束信号、复核范围、留存与成本待试点 |
 | ④ 首版方向已定 | [外部 AI 的全局印象、局部关系和对象细节](../architecture/resource-model.md#外部-ai-探索资源的三个尺度) | 程序首次主动给可见顶层，助手按问题直接沿图查或选择搜索，验证能否[选对一次读取](#下一步建议--让新助手选对一次读取)。3W1H 检索效果待对照验证 |
-| ⑤ 首版方向已定 | [触发时机](../architecture/resource-model.md#什么时候唤起治理-pi)、[主动核验](../architecture/resource-model.md#近期变化与主动核验)、[发现偏差](../architecture/resource-model.md#主动发现认知偏差)、[分级治理](../architecture/resource-model.md#自动发现与分级治理)与[治理质量](../architecture/resource-model.md#怎样判断治理是否有用) | 先按任务看实际结果和日志，再决定[近期表现](../frontend/resource-graph.md#治理近期表现)需要哪些信息 |
+| ⑤ 首版方向已定 | [触发时机](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#什么时候唤起治理-pi)、[主动核验](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#近期变化与主动核验)、[发现偏差](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#主动发现认知偏差)、[分级治理](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#自动发现与分级治理)与[治理质量](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#怎样判断治理是否有用) | 先按任务看实际结果和日志，再决定[近期表现](../frontend/resource-graph.md#治理近期表现)需要哪些信息 |
 | ⑥ 框架已定 | [认知内核设计与创新研究](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md)，数学表示和存储方案待验证 | 用前五项产生的查询和修正样本，比较读取、反查、撤权、并发修改与恢复成本 |
 
 「方向已定」仅指设计原则。投影规则、绘制方式、Pi 的实际表现仍待验证。默认、自定义、临时三类视图及保存方式待真实使用后再定。研究顺序和交付顺序分开，现有只读试点可继续推进。
@@ -158,7 +158,7 @@
 
 **资源管理阶段的验证方向。** 先按[外部 Agent 的授权边界](../architecture/system.md#外部-agent-从哪里接入)检查未授权、限时只读和撤权三种情况。另验证[无需模型参与的资源监控](../architecture/system.md#无需模型参与的资源监控)。关闭模型和页面后，获准的查看者稍后仍能核对当天的资源变化，跨日清理指标历史不影响执行回执。两项均属于后续试点。
 
-**灵感，未定案。** [信息取舍的分工、资源状态的表达和按问题压缩变化](../architecture/resource-model.md#设计灵感与待验证问题)供试点时比较。当前没有指定实现方式或新增验收项。
+**灵感，未定案。** [信息取舍的分工、资源状态的表达和按问题压缩变化](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#设计灵感与待验证问题)供试点时比较。当前没有指定实现方式或新增验收项。
 
 ## 跨地域与项目协作试点
 

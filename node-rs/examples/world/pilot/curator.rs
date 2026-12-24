@@ -41,11 +41,7 @@ pub fn check_concept(
     }
     let at = report.review.at;
     let brief = k.concept_brief(&c, &at, concept)?;
-    let mut pi = Pi {
-        port,
-        model,
-        usage: vec![],
-    };
+    let mut pi = Pi::new(root(), port, model);
     let note = match pi.ask::<ConceptAdvice>(&brief)? {
         ConceptAdvice::Check { question } => format!("待核实 · {question}"),
         ConceptAdvice::Defer {} => "等待新的独立依据".into(),
@@ -128,11 +124,7 @@ pub fn explain(k: &mut Kernel, dir: &Path, id: &str, port: u16, model: &str) -> 
         return Ok(json!({"calls":0,"reason":"incomplete_history"}));
     }
     let brief = json!({"task_check":{"edit":"builds", "trace":"record_builder", "neighbor":"relay","status":finding.verdict}});
-    let mut pi = Pi {
-        port,
-        model,
-        usage: vec![],
-    };
+    let mut pi = Pi::new(root(), port, model);
     let observed = catalog(&db(dir)?)?.relay_builds;
     let advice: Suggestion = pi.ask(&brief)?;
     let note = advice.note();

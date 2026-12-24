@@ -304,6 +304,25 @@ mod tests {
         assert_eq!(v["discovery"]["asking"], json!([10000]));
         let choice = json!({"owner":{"service":{"op":"assign","at":v["at"],"request":v["discovery"]["request"],"device":32,
           "services":[10000],"projects":[],"new_project":"客户相册"}}});
+        // Fail the host write after graph staging. The same owner decision
+        // must remain valid after reopening the unchanged workspace.
+        w.checks
+            .execute_batch(
+                "CREATE TRIGGER reject_delta BEFORE INSERT ON service_delta
+            BEGIN SELECT RAISE(ABORT, 'simulated inventory failure'); END;",
+            )
+            .unwrap();
+        assert!(matches!(
+            w.dispatch_live(choice.clone()),
+            Err(Fault::Storage(_))
+        ));
+        assert_eq!(w.dispatch_live(view.clone()).unwrap()["at"], v["at"]);
+        w.checks.execute_batch("DROP TRIGGER reject_delta").unwrap();
+        drop(w);
+        let mut w = open("testC").unwrap();
+        let unchanged = w.dispatch_live(view.clone()).unwrap();
+        assert_eq!(unchanged["at"], v["at"]);
+        assert_eq!(unchanged["discovery"]["asking"], json!([10000]));
         assert_eq!(w.dispatch_live(choice.clone()).unwrap()["verified"], 8);
         assert!(w.dispatch_live(choice).is_err());
         drop(w);

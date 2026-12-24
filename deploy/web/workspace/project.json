@@ -21,7 +21,7 @@
   {"type": "link", "id": 4294967282, "source": 4294967293, "kind": {"related": "使用"}, "target": 4294967292, "until": null},
   {"type": "link", "id": 4294967281, "source": 4294967292, "kind": {"related": "持久化使用"}, "target": 4294967291, "until": null},
   {"type": "wiki", "object": 4294967293, "text": "此处只登记本机主工作树。独立工作区保留轨迹和认知操作记录。读取 HEAD 不会包含未提交的页面改动。"},
-  {"type": "wiki", "object": 4294967292, "text": "node-rs/src/cognition/ 维护实体网、抽象网和跨网联系。通过两份日志局部复核变化。"},
+  {"type": "wiki", "object": 4294967292, "text": "OntoBraid 维护实体网、抽象网和跨网联系。ClusterPilot 在 node-rs/Cargo.toml 固定引擎版本，按两份日志局部复核变化。"},
   {"type": "wiki", "object": 4294967290, "text": "开发版单独授权查看题库与历次结果。普通工作区地址不包含实验室权限。"},
   {"type": "wiki", "object": 1, "text": "这份项目快照结合了发布记录、设备目录和原网的部署登记。只列出与 ClusterPilot 相关的程序。资源容量以各设备的采样时间为准。"},
   {"type": "wiki", "object": 4294967294, "text": "首页按登记地点显示设备。认知网络由管理机 A 的 Rust 内核按需查询，展示这次发布时整理的项目资料。"},
