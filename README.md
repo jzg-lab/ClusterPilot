@@ -27,7 +27,7 @@
 
 已准备本机模型时，打开[资源任务与本机助手.command](ui/cognition/资源任务与本机助手.command)。在用户展示与交互页点「问本机助手」，选「还可读取当前发布版本」，再点「交给本机助手」。[接入与授权](docs/delivery/cognition-handoff.md#本机资源任务)。模型文件需在本机另备。发布角色来自隔离登记，实际读取本机 Git 引用。
 
-**引擎与研究。** 本仓库包含可直接构建的认知内核。通用库、模型对照和实验轨迹见 [oh-my-brain 阶段记录](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md)。本机默认只启动工作区。开发者可[另接只读实验室](docs/frontend/resource-graph.md#开发版测试实验室入口)。
+**引擎与研究。** 本仓库包含可直接构建的认知内核。通用库、模型对照和实验轨迹见 [OntoBraid 阶段记录](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/README.md)。本机默认只启动工作区。开发者可[另接只读实验室](docs/frontend/resource-graph.md#开发版测试实验室入口)。
 
 **查看双网工作区** · [平面全景](docs/frontend/figures/cognition-atlas-2026-12-20.jpg) → [完整球体](docs/frontend/figures/cognition-atlas-sphere-2026-12-22.jpg) → [半球剖面](docs/frontend/figures/cognition-atlas-cutaway-2026-12-22.jpg) → [分层展开](docs/frontend/figures/cognition-atlas-spatial-2026-12-22.jpg) → [按设备对齐](docs/frontend/figures/cognition-studio-devices-2026-12-22.jpg) → [二维抽象网](docs/frontend/figures/cognition-abstract-2026-12-20.jpg) → [发现共性](docs/frontend/figures/cognition-patterns-2026-12-21.jpg) · [操作说明](docs/frontend/resource-graph.md#从全景进入局部)
 
@@ -179,7 +179,7 @@
 | 要做的事 | 推荐阅读顺序 |
 | --- | --- |
 | 从其他窗口接手认知内核 | [内核交接](docs/delivery/cognition-handoff.md) → [本机资源任务](docs/delivery/cognition-handoff.md#本机资源任务) → [验收方法](docs/delivery/acceptance.md#资源管理试点验收) → [新窗口提示词](docs/delivery/cognition-handoff.md#新窗口提示词) |
-| 核对产品与独立引擎 | [版本和验收入口](docs/experiments/README.md) · [实际项目](docs/experiments/self-project/README.md) · [条件读取验收](docs/experiments/growth/comparison.md) · [引擎、实验和模型对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md) |
+| 核对产品与独立引擎 | [版本和验收入口](docs/experiments/README.md) · [实际项目](docs/experiments/self-project/README.md) · [条件读取验收](docs/experiments/growth/comparison.md) · [引擎、实验和模型对照](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/README.md) |
 | 理解产品与目标 | [项目愿景与工程原则](docs/product/vision.md) → [一人公司与团队](docs/product/company-operations.md) → [开发路线](docs/product/roadmap.md) |
 | 接入自己的 AI | [身份与授权](docs/architecture/system.md#外部-agent-从哪里接入) → [首次接入和按层展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度) → [影响判断对照](docs/delivery/acceptance.md#从上下文到影响判断) |
 | 接手资源层 | [总架构](docs/architecture/system.md) → [资源建模与治理](docs/architecture/resource-model.md) → [调用与授权实现](docs/architecture/access.md) |

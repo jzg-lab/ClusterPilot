@@ -4,7 +4,7 @@
 
 ## 跨会话记忆
 
-[Anthropic 的工作中记录与会后整理](https://www.anthropic.com/research/components-of-agent-memory)和 [OpenAI 的 ChatGPT 后台记忆更新](https://openai.com/index/chatgpt-memory-dreaming/)可用于对照交接、约束和时效。公开说明没有给出可直接复现的内部存储方案。映射到项目的依据、公开题集和复核方法见[跨会话记忆实验](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/continuity.md)。
+[Anthropic 的工作中记录与会后整理](https://www.anthropic.com/research/components-of-agent-memory)和 [OpenAI 的 ChatGPT 后台记忆更新](https://openai.com/index/chatgpt-memory-dreaming/)可用于对照交接、约束和时效。公开说明没有给出可直接复现的内部存储方案。映射到项目的依据、公开题集和复核方法见[跨会话记忆实验](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/continuity.md)。
 
 ## 本体设计与多方关系
 
@@ -53,7 +53,7 @@
 
 - 主机与备机互换，普通二值参与表完全相同。还原角色要额外编码。缺少记录也不等于已确认未参与。
 - 一万个对象同属一个大类，展开全部无序对象对会得到 49,995,000 对。共属不能证明业务联系，查一台机器也不必生成全体配对。
-- 连续压缩稀疏数组增删成员时可能需要重排。先比较直接查双向索引与按需批量计算，计入构建、维护和授权过滤成本。见[合成数组对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#集合归属的数组空间对照)。
+- 连续压缩稀疏数组增删成员时可能需要重排。先比较直接查双向索引与按需批量计算，计入构建、维护和授权过滤成本。见[合成数组对照](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#集合归属的数组空间对照)。
 
 ## 认知内核的存储取舍
 

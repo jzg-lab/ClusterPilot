@@ -180,16 +180,16 @@
 
 ## 认知内核本地原型
 
-2026-12-24 北京时间，开发 Agent 在 macOS arm64 的独立工作树将 [oh-my-brain `2b7e3ac`](https://github.com/jzg-lab/oh-my-brain/tree/2b7e3accfc6f0a919cdacf4e11229241d2ded8ec/src/cognition) 同步至[产品内核](../../node-rs/src/cognition/mod.rs)，见 `171f60ab`。28 份文件逐一核对，差异限于资源模块的三个条件编译标记。产品始终包含该模块。接入说明见[内核交接](cognition-handoff.md#改动认知网络前的对照)。
+2026-12-24 北京时间，开发 Agent 在 macOS arm64 的独立工作树将 [OntoBraid `2b7e3ac`](https://github.com/jzg-lab/OntoBraid/tree/2b7e3accfc6f0a919cdacf4e11229241d2ded8ec/src/cognition) 同步至[产品内核](../../node-rs/src/cognition/mod.rs)，见 `171f60ab`。28 份文件逐一核对，差异限于资源模块的三个条件编译标记。产品始终包含该模块。接入说明见[内核交接](cognition-handoff.md#改动认知网络前的对照)。
 
 - **已入库。** SQLite、双向 CSR 和可选映射快照支持多层实体、抽象概念、跨网归属和局部续查。[关系核验](../../node-rs/src/cognition/current.rs)可沿查询路径检查独立观测，后台可按该任务抽样的疑点去重复查，不能据此断言所有关系都已覆盖。无观测、冲突、失效、超出可见范围与未查完分别处理。已有页面与前台工具沿用原查询方式。
 - **本轮复验。** 从 GitHub 全新检出 `68ca46fc`，用 Rust 1.89.0 运行 `cargo test --locked --manifest-path node-rs/Cargo.toml --all-features --all-targets`。常规目标通过 162 项，`cognition_world` 示例另通过 13 项，合计 175 项通过、0 失败。两个专用测试分别需要已安装的两台节点和独立签名集群，本轮跳过。格式、Clippy、示例构建、工作区及认知页面回归通过。`bash scripts/check_local.sh` 返回 0，含本地回环和浏览器回归，未启用跨机专项。[服务发现](../experiments/self-project/discovery/check.py)使用临时 Git 副本和独立身份，结果与[原件](../experiments/self-project/discovery/observed.json)一致。未连接生产设备或部署。
-- **拆分前后复验。** 在临时克隆以相同本机模型、前台、题序及判据复验 `f37bbe76` 和 `2be4760f`。所有原先通过的任务继续通过。跨会话条件判断仍有错误读取，尚未达到交付门槛。首批缺治理依赖的记录与两组正式结果均见[独立仓库的同题复验](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/host-split/README.md)。复验使用默认前台，未评估主动启用关系核验的效果。
-- **下一步。** 在未参与调试的项目对照无观测、漏通知、同名和撤权。区分缺证与明确否定。执行前仍向当前来源和目标核实。长期自动治理、任意模型接手和跨机执行仍需独立验收。研究对照、成本、失败和逐次记录见[阶段记录](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md)。
+- **拆分前后复验。** 在临时克隆以相同本机模型、前台、题序及判据复验 `f37bbe76` 和 `2be4760f`。所有原先通过的任务继续通过。跨会话条件判断仍有错误读取，尚未达到交付门槛。首批缺治理依赖的记录与两组正式结果均见[独立仓库的同题复验](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/host-split/README.md)。复验使用默认前台，未评估主动启用关系核验的效果。
+- **下一步。** 在未参与调试的项目对照无观测、漏通知、同名和撤权。区分缺证与明确否定。执行前仍向当前来源和目标核实。长期自动治理、任意模型接手和跨机执行仍需独立验收。研究对照、成本、失败和逐次记录见[阶段记录](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/README.md)。
 
 ### 自主组织和条件读取
 
-获准的前台可以[直接写入知识](cognition-handoff.md#自主组织工具)。管理员依据操作日志、轨迹和独立登记局部复核。能写入、后任找得回、后任按当前条件正确执行分别验收。历史出现过撤销后误读及未交付，见[失败原件](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#自主组织和条件读取)。中断记失败，不自动补答。
+获准的前台可以[直接写入知识](cognition-handoff.md#自主组织工具)。管理员依据操作日志、轨迹和独立登记局部复核。能写入、后任找得回、后任按当前条件正确执行分别验收。历史出现过撤销后误读及未交付，见[失败原件](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#自主组织和条件读取)。中断记失败，不自动补答。
 
 ### 事实日志与局部核验
 
@@ -197,7 +197,7 @@
 
 ### 本机资源任务与新助手接手
 
-在本机隔离副本内，前台按角色或点名查图、实际读取 Git 引用，目标子进程独立验权。用同一任务核对目标回执、交付、改图和后台复核。新会话可凭自己的权限继续查证。[启动和授权](cognition-handoff.md#本机资源任务) · [原始任务和边界](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#本机资源任务与新助手接手)。真实构建输入和运行版本需另查。
+在本机隔离副本内，前台按角色或点名查图、实际读取 Git 引用，目标子进程独立验权。用同一任务核对目标回执、交付、改图和后台复核。新会话可凭自己的权限继续查证。[启动和授权](cognition-handoff.md#本机资源任务) · [原始任务和边界](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#本机资源任务与新助手接手)。真实构建输入和运行版本需另查。
 
 ### 资源管理试点的已有基线
 
@@ -209,7 +209,7 @@
 
 ### 局部图模式与使用统计回放
 
-2026-12-21 在隔离登记中，程序按关系变更重算受影响的共性。[用户展示与交互页](../frontend/resource-graph.md#从抽象网发现共性)可回查原关系并预览撤下一条关系的影响。没有独立声明时只留候选，浏览和实际使用分开计数。[原始增量和治理对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#局部图模式与使用统计回放)记录了耗时、提示偏差和未覆盖的场景。
+2026-12-21 在隔离登记中，程序按关系变更重算受影响的共性。[用户展示与交互页](../frontend/resource-graph.md#从抽象网发现共性)可回查原关系并预览撤下一条关系的影响。没有独立声明时只留候选，浏览和实际使用分开计数。[原始增量和治理对照](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#局部图模式与使用统计回放)记录了耗时、提示偏差和未覆盖的场景。
 
 ### 全景与分层三维回放
 
@@ -269,7 +269,7 @@
 
 ### 双网工作区与本机治理
 
-开发工作区可在实体与概念间切换、核对路径和未知项。程序从局部结构找出共性，按需让治理 Pi 解释，解释本身不授予执行权。工作区与正式站独立。继续按[双网工作区回放](acceptance.md#双网工作区回放)与[本机治理记录](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#双网工作区与本机治理)核对。
+开发工作区可在实体与概念间切换、核对路径和未知项。程序从局部结构找出共性，按需让治理 Pi 解释，解释本身不授予执行权。工作区与正式站独立。继续按[双网工作区回放](acceptance.md#双网工作区回放)与[本机治理记录](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#双网工作区与本机治理)核对。
 
 ## Rust 迁移当前进展
 

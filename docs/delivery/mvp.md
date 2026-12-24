@@ -36,11 +36,11 @@
 
 **抽象网的本机试点。** 用户想查迁移数据库还要核对谁。开发 Agent 用合成登记验证[一跳共性与原始依据](acceptance.md#局部图模式挖掘)，用户展示与交互页可以[忽略一条关系做只读推演](../frontend/resource-graph.md#从抽象网发现共性)。受信宿主另可调用本机治理 Pi 提出建议，或从任务轨迹汇总两种明确用途。共性不自动改图。旧的单字段整理按独立类别声明核对成员。[外接前台直接写入](../architecture/resource-model.md#ai-自行组织的知识)不要求预先登记类别。Wiki 自动提炼和按使用归档仍待验证。进度见[实测](results.md#局部图模式与使用统计回放)和[下一步](../product/roadmap.md#抽象网的下一步)。
 
-**第三层怎么参与。** [本机示例助手](../../scripts/resource_assistant.py)和外部 Harness 都可从 [MCP 入口](cognition-handoff.md#本机资源任务)按获准动作接入。程序提供局部证据、当场验权并核对回执。本机示例由模型决定查证、停止或交付，程序只呈现已取得的结果。实测见[四种接法](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md#同一组任务换四种接法)。页面助手默认只查图，每次可以另授一次版本读取。其他外部 Harness、开放式中文理解仍待验证。
+**第三层怎么参与。** [本机示例助手](../../scripts/resource_assistant.py)和外部 Harness 都可从 [MCP 入口](cognition-handoff.md#本机资源任务)按获准动作接入。程序提供局部证据、当场验权并核对回执。本机示例由模型决定查证、停止或交付，程序只呈现已取得的结果。实测见[四种接法](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md#同一组任务换四种接法)。页面助手默认只查图，每次可以另授一次版本读取。其他外部 Harness、开放式中文理解仍待验证。
 
 **写入单独授权。** 前台改本机维护分工后立即生效。页面手动修改先确认，给助手写权由终端另行授权。后台按任务取两份日志，对照独立登记，处理误写构建职责或漏登副本。明确变化由程序修正，缺证时保留未知。治理 Pi 仅在显式请求时提供补查建议。已验证的是本机宿主在任务结束后用独立身份复核，常驻治理进程仍待接入。
 
-**本轮取舍。** 先核对实际动作和交付，再减少模型开销。开发 Agent 在[独立实验区](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md)维护固定题组、留出题和失败原件。管理员通过单独的本机只读后台查题、查证据和比较批次。用户展示与交互页不加载这些资料，不产生用户审核队列。[概念用途](acceptance.md#抽象概念的使用与精简)已在隔离图中回放低频例外，自动归档与恢复仍待验证。
+**本轮取舍。** 先核对实际动作和交付，再减少模型开销。开发 Agent 在[独立实验区](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/README.md)维护固定题组、留出题和失败原件。管理员通过单独的本机只读后台查题、查证据和比较批次。用户展示与交互页不加载这些资料，不产生用户审核队列。[概念用途](acceptance.md#抽象概念的使用与精简)已在隔离图中回放低频例外，自动归档与恢复仍待验证。
 
 **接手第一步。** 运行 `python3 -B docs/experiments/self-project/audit.py` 复查产品回执，再按[交接](cognition-handoff.md#本机资源任务)运行本机任务。用未参与调试的新登记和另一种 Harness，核对当前提交、历史构建和运行状态能否分清。旧有的[五组样本和真实回环](../frontend/data-model.md#后端交给页面的三项产物)仍用 `bash scripts/check_answers.sh` 回归。
 

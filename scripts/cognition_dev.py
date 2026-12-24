@@ -13,7 +13,7 @@ def lab_launcher(root):
     base = Path(root) / "docs/experiments/clusterpilot"
     launcher = base / "scripts/cognition_dev.py"
     if not base.is_absolute() or not launcher.is_file() or not (base / "docs/experiments/benchmark/admin.py").is_file():
-        raise SystemExit("CLUSTERPILOT_BRAIN_ROOT 必须指向可信的 oh-my-brain 仓库绝对路径。取消此变量可只开工作区。")
+        raise SystemExit("CLUSTERPILOT_BRAIN_ROOT 必须指向可信的 OntoBraid 仓库绝对路径。取消此变量可只开工作区。")
     return launcher
 
 

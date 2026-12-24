@@ -240,7 +240,7 @@ assert_eq!(owner(21, Revoked, None, true), Unknown);
 | EvidenceRef | 记录标识、来源、有效时间、接收时间、修订版本 | 按需查日志，迟到观察不能直接覆盖新事实 |
 | Index | 词项或向量到获准原记录的引用、内容与权限版本 | 按变更增量重建，失效时回源核对 |
 
-**空间上界。** 对定宽记录和稀疏索引，令 $N$ 为所有顶点数，$b,m,h$ 为显式保存的成员、跨网归属和层次位置数，$r,p$ 为关系和参与位置数。结构部分为 $O(N+b+m+h+r+p)$。若把每个顶点都放到每一层，$h$ 可达 $N$ 乘层数。向量、字段内容、规则、日志与缓存按实际字节另计。参见[重叠集合的反例](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#重叠集合的遍历对照)。
+**空间上界。** 对定宽记录和稀疏索引，令 $N$ 为所有顶点数，$b,m,h$ 为显式保存的成员、跨网归属和层次位置数，$r,p$ 为关系和参与位置数。结构部分为 $O(N+b+m+h+r+p)$。若把每个顶点都放到每一层，$h$ 可达 $N$ 乘层数。向量、字段内容、规则、日志与缓存按实际字节另计。参见[重叠集合的反例](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#重叠集合的遍历对照)。
 
 **可独立验证的 Rust 片段。** 示例只演示如何保持两网内的端点类型、区分整体约定和历史汇总，以及哪些前提足够推出职责。输入已由上游验证，省略存储、身份核验、真实检索和网络。`Unknown` 和 `NotApplicable` 都不能当成已获授权。
 
