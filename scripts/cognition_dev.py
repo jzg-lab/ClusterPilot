@@ -1,4 +1,4 @@
-"""Open the local Rust workspace. A trusted, separate lab checkout is optional."""
+"""Open the local Rust workspace."""
 import argparse
 import os
 from pathlib import Path
@@ -7,20 +7,6 @@ import signal
 import sys
 import tempfile
 import webbrowser
-
-
-def lab_command(root, atlas, no_open):
-    root = Path(root)
-    launcher = root / "bench/lab.py"
-    archive = root / "docs/experiments/clusterpilot"
-    if not root.is_absolute() or not launcher.is_file() or not (archive / "scripts/cognition_dev.py").is_file() \
-            or not (archive / "docs/experiments/benchmark/admin.py").is_file() \
-            or not (root / "docs/experiments/host-split/runs").is_dir():
-        raise SystemExit("CLUSTERPILOT_BRAIN_ROOT 必须指向可信的 OntoBraid 仓库绝对路径。取消此变量可只开工作区。")
-    command = [sys.executable, "-B", str(launcher), "--studio" if atlas else "--workspace"]
-    if no_open:
-        command.append("--no-open")
-    return command
 
 
 def workspace(line, atlas):
@@ -47,7 +33,7 @@ def launch(atlas, auto_open):
                          f'<meta http-equiv="refresh" content="0;url={url}">', encoding="utf8")
         entry.chmod(0o600)
         if not auto_open or not webbrowser.open(entry.as_uri()):
-            print("仅查看工作区（不含实验室）", url, flush=True)
+            print("本机工作区", url, flush=True)
         for _ in sys.stdin:
             pass
 
@@ -61,10 +47,6 @@ if __name__ == "__main__":
     parser.add_argument("--no-open", action="store_true")
     args = parser.parse_args()
     os.umask(0o077)
-    root = os.environ.get("CLUSTERPILOT_BRAIN_ROOT")
-    if root:
-        # Only run a second checkout when the developer explicitly selected it.
-        os.execv(sys.executable, lab_command(root, args.atlas, args.no_open))
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
     try:

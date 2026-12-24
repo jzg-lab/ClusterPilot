@@ -1934,7 +1934,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 [[package]]
 name = "ontobraid"
 version = "0.1.0"
-source = "git+https://github.com/jzg-lab/OntoBraid.git?rev=71946670f571978e7c3b6fb146ada6dcd5c0e28c#71946670f571978e7c3b6fb146ada6dcd5c0e28c"
+source = "git+https://github.com/jzg-lab/OntoBraid.git?rev=0090095a4210c3e6af22c36f4016ad4aa1c08ece#0090095a4210c3e6af22c36f4016ad4aa1c08ece"
 dependencies = [
  "ring",
  "rusqlite",

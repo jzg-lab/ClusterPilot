@@ -1,8 +1,6 @@
 // Only the opt-in owner release emits protected external scripts and styles.
 // The loopback development page remains self-contained.
 import {build} from "esbuild";
-import {resolve} from "node:path";
-import {graphUI} from "./ontobraid.mjs";
 import {gzipSync,gunzipSync} from "node:zlib";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
@@ -12,7 +10,7 @@ const read=p=>readFile(p,"utf8");
 const lab=process.argv.includes("--service-lab");
 const published=process.argv.includes("--web")||lab;
 const [shell,css,pilot,credits]=await Promise.all([
-  read("cognition/index.html"),read(new URL("style.css",graphUI)),read("cognition/pilot.css"),
+  read("cognition/index.html"),read("cognition/style.css"),read("cognition/pilot.css"),
   Promise.all(["three","lucide"].map(name=>read("node_modules/"+name+"/LICENSE")))
 ]);
 // A quarter-size preview of the same land mask can be turned before the full map arrives.
@@ -27,15 +25,7 @@ function preview(){
 }
 const worker=published?await build({absWorkingDir:process.cwd(),entryPoints:["cognition/world/terrain-worker.js"],
   bundle:true,minify:true,write:false,target:"es2022",format:"iife"}):null;
-const shared=resolve(fileURLToPath(graphUI));
 const bundle=await build({absWorkingDir:process.cwd(),entryPoints:["cognition/app.js"],bundle:true,minify:true,write:false,
-  alias:{ontobraid:shared},nodePaths:[resolve("node_modules")],
-  plugins:[{name:"host-view",setup(build){
-    // Shared views must use ClusterPilot's authenticated RPC and session handling.
-    build.onResolve({filter:/^\.\/view\.js$/},({resolveDir})=>{
-      if(resolveDir===shared)return {path:resolve("cognition/view.js")};
-    });
-  }}],
   define:{__WORLD__:String(published),__SERVICE_LAB__:String(lab),__MAP_PREVIEW__:JSON.stringify(published&&!lab?preview():""),
     __TERRAIN_WORKER__:JSON.stringify(worker?.outputFiles[0].text??"")},
   target:"es2022",format:"iife",legalComments:"inline",banner:{js:"/*!\n"+credits.join("\n")+"\n*/"}});

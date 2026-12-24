@@ -15,5 +15,5 @@ if command -v rustup >/dev/null && ! rustup show active-toolchain >/dev/null 2>&
 fi
 node ui/cognition/build.mjs
 cargo build --locked --manifest-path node-rs/Cargo.toml --example cognition_world
-node-rs/target/debug/examples/cognition_world serve 0 |
+"${CARGO_TARGET_DIR:-$PWD/node-rs/target}/debug/examples/cognition_world" serve 0 |
   python3 -B scripts/cognition_dev.py --atlas "$@"

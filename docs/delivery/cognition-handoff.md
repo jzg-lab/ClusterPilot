@@ -14,17 +14,17 @@
 
 ## 改动认知网络前的对照
 
-**唯一的内核源码在 [OntoBraid](https://github.com/jzg-lab/OntoBraid)。** 先查[依赖清单](../../node-rs/Cargo.toml)的 `rev` 和 [两边如何协作](../experiments/README.md)。节点开启 `resources`，Web 经节点使用同一份内核。Studio 是开发依赖。通用图形取自同一提交，登录、资源执行和模型入口由产品提供。改内核时从上游开始，禁止在这里重新复制一套实现。
+**唯一的内核源码在 [OntoBraid](https://github.com/jzg-lab/OntoBraid)。** 先查[依赖清单](../../node-rs/Cargo.toml)的 `rev` 和 [两边如何协作](../experiments/README.md)。节点开启 `resources`，Web 经节点使用同一份内核。本机工作区、[可视化与交互](../../ui/cognition/app.js)、登录、资源执行和模型入口都在本仓库。改内核时从上游开始，禁止在这里重新复制一套实现。
 
 **区分源码和部署。** `171f60ab` 同步内核、`54ed6d87` 合入服务清单事务，是上次的历史记录。web26 从 `1a28c42b` 构建。本次本机接入没有更换线上二进制、数据库或授权。
 
-- 查登记用 `Kernel::query`。需要逐条核验时，可信宿主可显式调用 [`Kernel::query_current`](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/current.rs)。`WhenObserved` 允许从未取得观测的登记并单列计数，`RequireObserved` 只沿有相符有效观测的关系继续。证据冲突、撤回或过期会阻断路径。不足时保留未知，按当前身份和版本续查。产品默认入口仍查登记。
+- 查登记用 `Kernel::query`。需要逐条核验时，可信宿主可显式调用 [`Kernel::query_current`](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/current.rs)。`WhenObserved` 允许从未取得观测的登记并单列计数，`RequireObserved` 只沿有相符有效观测的关系继续。证据冲突、撤回或过期会阻断路径。不足时保留未知，按当前身份和版本续查。产品默认入口仍查登记。
 - 数据管理员按两份日志和独立事实复核。`review_link_gaps` 只复查本任务轨迹中抽样记录的关系疑点，复核意见不会自行改图。改图不授予操作权限，目标子进程仍须重新验权。新助手只复用[核实过的查法](../architecture/resource-model.md#新助手怎样复用查法)，每次都要取得新回执。角色 A → B → A 不能恢复旧决定。
 - 先用未参与调试的项目测同名、无通知换版、撤销和例外。已查到却未交付或中断均记失败，不自动补答。先看目标和交付，再看成本。涉及架构变动先向所有者说明方案和影响。
 
 ## 先确认拿到了什么
 
-**验收从本仓库开始。** 运行 `python3 -B docs/experiments/self-project/audit.py` 核对本机回执，再按[服务发现复验](../experiments/self-project/README.md#从设备发现服务)重建隔离样本。Cargo 按锁文件下载引擎源码。无需另克隆工作台或题库。
+**验收从本仓库开始。** 运行 `python3 -B docs/experiments/self-project/audit.py` 核对本机回执，再按[服务发现复验](../experiments/self-project/README.md#从设备发现服务)重建隔离样本。Cargo 按锁文件下载引擎源码。无需另克隆引擎或题库。
 
 **复查研究时另用独立仓库。** 从[实验与阶段记录](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/README.md)选对照。管理员按[历史实验室说明](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/README.md)进入批次对比，受测助手只取得用户问题及获准工具结果。知识工具回归可对照 `reference-v3` 与 `growth-reference-01`，另查[例外与条件误读](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/experiments/growth/comparison.md)。新增研究在独立仓库另建目录，不改历史原件。
 
@@ -34,7 +34,7 @@
 git status --short --branch
 git log -1 --oneline -- docs/delivery/cognition-handoff.md
 git ls-files --error-unmatch node-rs/Cargo.toml node-rs/Cargo.lock web-rs/Cargo.lock \
-  node-rs/examples/cognition_world.rs ui/cognition/ontobraid.mjs \
+  node-rs/examples/cognition_world.rs ui/cognition/network.js \
   ui/cognition/build.mjs tests/check_cognition.cjs pi/governance/curate.mjs
 cargo tree --locked --manifest-path node-rs/Cargo.toml -i ontobraid
 cargo tree --locked --manifest-path web-rs/Cargo.toml -i ontobraid
@@ -64,11 +64,30 @@ cargo run --locked --manifest-path node-rs/Cargo.toml --example cognition_world 
 
 用户问「按登记 ClusterPilot 是否依赖 SQLite，再只读当前发布副本的版本」。开发 Agent 在所有者批准的本机隔离范围里启动中枢。人从用户展示与交互页发起，或给前台助手单独授权。Rust 目标子进程只读本机副本的 Git 引用。双方按同一请求编号核对。后台复核者能改限定的认知记录，没有业务执行权限。整个过程不使用 A 上旧管理 Pi，也不借用持有引导凭据的执行服务。
 
+### 本机工作区成品
+
+用户想看自己选定的项目当前提交时，解压开发者提供的 macOS arm64 归档，双击 `打开本机项目.command`，选有独立 `.git` 目录的项目，点「读取本机版本」。登记时不读 HEAD。实际读取由获准的本机目标执行，按请求编号核对回执。只核对 Git 提交，未提交改动、远端分支和线上运行版本需另查。重开同一路径可核对历史记录，原目录或 `.git` 身份变更会拒绝沿用旧登记。数据默认保存在 `~/Library/Application Support/ClusterPilot/LocalProjects`。
+
+只看模拟资源时双击 `ClusterPilot.command`，默认打开一次性全景。两个入口都只监听回环地址，保留终端，按 Control+C 结束。成品内含页面、内核和本机读取服务，无需 Cargo、Node.js、Python 或额外模型。助手、正式站及多机组网各有单独的配置和授权。此试用包未做 Apple 公证，分发前按可信来源核对摘要。
+
+开发 Agent 从本仓库根目录在 Apple Silicon Mac 上构建，准备 Rust 1.89+、Node.js 和 npm，首次需要依赖源或已有缓存。输出目录必须是新目录。测试还用到 Python 3 和 Git。
+
+```sh
+npm ci --prefix ui
+mkdir -p artifacts/resource-pilot
+out=artifacts/resource-pilot/workspace-mac
+bash scripts/package_workspace.sh "$out"
+(cd "$out" && shasum -a 256 -c ClusterPilot-Workspace-darwin-arm64.tar.gz.sha256)
+python3 -B tests/check_workspace.py "$out/ClusterPilot-Workspace-darwin-arm64.tar.gz"
+```
+
+[构建脚本](../../scripts/package_workspace.sh)将本地页面嵌入程序。要复查实际成品的三维图、双网切换和任务流程，可用 `CLUSTERPILOT_PILOT_BINARY="/解压目录/ClusterPilot/bin/clusterpilot" node tests/check_cognition.cjs`。详见[验收条件](acceptance.md#双网工作区回放)。
+
 ### 在 Mac 上试用
 
 先按上节准备 Rust、Node 和页面依赖，另需 Git、Python 3.9 或更高版本。双击[资源任务.command](../../ui/cognition/资源任务.command)，或运行下面第一行。按 Control+C 关闭本次服务。重开可获得新会话。
 
-**开发版入口。** 本机启动器默认只开工作区。要同时查看[历史实验室](../frontend/resource-graph.md#开发版测试实验室入口)，在确认独立仓库可信后运行 `CLUSTERPILOT_BRAIN_ROOT="/absolute/trusted/OntoBraid" bash scripts/resource_pilot.sh`。这会执行该仓库的启动程序。设置后用 `--no-open` 时，在三分钟内打开终端提示的一次性 HTML 文件才能进入实验室。工作区地址和启动文件含临时凭据，不交给助手或写入日志。直接运行 `serve` 或 `pilot serve` 只开工作区。
+**实验复查。** 在 OntoBraid 仓库根目录按[独立实验室说明](https://github.com/jzg-lab/OntoBraid/blob/main/bench/README.md)运行 `python3 -B bench/lab.py`。两个入口各自启动，不共享浏览器会话或工作区权限。
 
 ```sh
 bash scripts/resource_pilot.sh
@@ -89,7 +108,7 @@ ui/cognition/资源任务与本机助手.command
 
 ```sh
 umask 077
-world="$PWD/node-rs/target/debug/examples/cognition_world"
+world="${CARGO_TARGET_DIR:-$PWD/node-rs/target}/debug/examples/cognition_world"
 home="$PWD/artifacts/resource-pilot/local"
 ws="$home/workspace"
 "$world" pilot list "$ws"
@@ -138,9 +157,9 @@ python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
 | `verify_fact` | 本机多副本试点。传本任务的 `project` 和 `device` 引用，`topic=owner` 查承载机维护人，`topic=builder` 查中继当前构建登记。返回来源、版本、观测秒、核验编号与值，`null` 保留未知。单份真实工作树和仅能登记构建的身份没有这个工具 |
 | `inspect_registry` | 用项目引用查目标端当前全部副本登记、发布角色和可读标记。能看到尚未入图的副本。检查 `usage.status`、目标和版本，至多三条用法仅供参考。核对编号不能充当读版本的回执 |
 
-**读多大。** [内核](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/query.rs)按对象编号遍历可见目录，名称检索可能查看许多行。前三个工具每页最多 64 个对象。`learn` 和三种 `recall` 授权可把返回的 `after` 传给原工具继续查，同名仍需核对。旧身份菜单不变。返回 `truncated: true` 时不能断定唯一或完整。关系遍历每次预算为扫描 2,048 项、输出 16 条关系，路径中段可以省略。16 是返回量，不限制为 16 跳。每个任务最多 128 次非结束调用。实读须另获 `read_copy` 或 `read_release` 授权。
+**读多大。** [内核](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/query.rs)按对象编号遍历可见目录，名称检索可能查看许多行。前三个工具每页最多 64 个对象。`learn` 和三种 `recall` 授权可把返回的 `after` 传给原工具继续查，同名仍需核对。旧身份菜单不变。返回 `truncated: true` 时不能断定唯一或完整。关系遍历每次预算为扫描 2,048 项、输出 16 条关系，路径中段可以省略。16 是返回量，不限制为 16 跳。每个任务最多 128 次非结束调用。实读须另获 `read_copy` 或 `read_release` 授权。
 
-**三个入口的差别。** [本机示例助手](../../scripts/resource_assistant.py)先取概览，程序按中文表达和已知名称挑选动作，必要时核对全名或登记，模型最多选九轮。模型不能随意调用上述全部工具。[开发页](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/studio/ui/cognition/dialogs.js)的「查找概念」空输入只列概念，输入文字后先取最多 80 项混合结果再筛概念，可能遗漏后面的命中。内核另有按网分层、候选筛选、影响分析和模式发现能力。MCP 仅在独立知识权限下开放 `details`，不提供正文搜索、原始证据或向量搜索。
+**三个入口的差别。** [本机示例助手](../../scripts/resource_assistant.py)先取概览，程序按中文表达和已知名称挑选动作，必要时核对全名或登记，模型最多选九轮。模型不能随意调用上述全部工具。[开发页](../../ui/cognition/dialogs.js)的「查找概念」空输入只列概念，输入文字后先取最多 80 项混合结果再筛概念，可能遗漏后面的命中。内核另有按网分层、候选筛选、影响分析和模式发现能力。MCP 仅在独立知识权限下开放 `details`，不提供正文搜索、原始证据或向量搜索。
 
 **哪些知识会留下。** 两份副本的隔离[资源任务](../../node-rs/examples/world/pilot/catalog.rs)初建时预置「设备」「版本库」等样本。网页助手只有查询和获准实读。外接助手分别取得 `maintain` 或 `builder` 后，能直接写对应的一条分工，单任务最多改一次。独立的 `learn` 可以多次组织知识。查到新副本时，[后台补录的内容](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#补录一个副本会同步增加抽象网成员吗)与[旧的双网整理试验](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#双网怎样按变化整理)分开看。
 
@@ -156,7 +175,7 @@ python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
 | 核对 | `finish` 后由独立复核身份检查本次改动。用 `pilot log DIR TASK` 读 `entry.review.knowledge`。`paired` 核对两份日志，`current` 和 `superseded` 区分当前与后来的改动，`concepts` 是归纳依据。`missing_evidence` 保留为缺独立证据。复查用 `pilot review DIR TASK` |
 | 可选 Pi | 对尚未核实的新概念，从管理员记录取得概念号。所有者执行 `pilot explain DIR TASK LOCAL_PORT MODEL CONCEPT_ID`，使用本机治理进程。只发名称、理由、样本总数及至多八个样本的名称、类型与当前归属状态。只可留下一条待查问题或等待。用 `pilot log` 看 `concept_notes`。不传任务全文，不执行资源操作，不自动连边。同版本已有结论可复用 |
 
-终端运行[可复现实验](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/experiments/README.md#自主组织和条件读取)。[授权入口](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/kernel.rs)保留普通策略只读，只有[专用事务](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/knowledge.rs)允许写入。不能用通用工具更改业务登记、责任、授权、观测和回执。AI 整理的内容不能覆盖人工登记或移除。写入有效不代表判断已核实。
+终端运行[可复现实验](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/experiments/README.md#自主组织和条件读取)。[授权入口](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/kernel.rs)保留普通策略只读，只有[专用事务](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/knowledge.rs)允许写入。不能用通用工具更改业务登记、责任、授权、观测和回执。AI 整理的内容不能覆盖人工登记或移除。写入有效不代表判断已核实。
 
 ### 查看和演化工作区
 
@@ -170,12 +189,12 @@ python3 -B scripts/resource_assistant.py "$ws" "$home/reader-01.grant" \
 
 单独复查图时运行[双网回放](acceptance.md#双网工作区回放)，核对[全景与分层三维回放](results.md#全景与分层三维回放)和[本机治理的实测与未完成项](results.md#双网工作区与本机治理)。[本机宿主](../../node-rs/examples/cognition_world.rs)与[用户展示与交互页的开发版](../../ui/cognition/app.js)独立于已发布页面和旧 Pi 扩展。开发 Agent 只在本机运行，不需要设备引导凭据。
 
-在已装好项目依赖及 Python 3.9 或更高版本的 macOS 上，可双击[预览.command](../../ui/cognition/预览.command)，先打开[全景](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-2026-12-20.jpg)。点「立体」看按登记分开的点群，再点「查看周围」，拖动核对两台渲染机的前后位置。详见[从全景进入局部](../frontend/resource-graph.md#从全景进入局部)。终端执行 `ui/cognition/预览.command --no-open` 时使用终端提示的工作区地址。图数据来自临时演示。[另接实验室](#在-mac-上试用)时才有一次性文件。也可按下列命令分别构建和运行。
+在已装好项目依赖及 Python 3.9 或更高版本的 macOS 上，可双击[预览.command](../../ui/cognition/预览.command)，先打开[全景](../frontend/figures/cognition-atlas-2026-12-20.jpg)。点「立体」看按登记分开的点群，再点「查看周围」，拖动核对两台渲染机的前后位置。详见[从全景进入局部](../frontend/resource-graph.md#从全景进入局部)。终端执行 `ui/cognition/预览.command --no-open` 时使用终端提示的工作区地址。图数据来自临时演示。也可按下列命令分别构建和运行。
 
 ```sh
 node ui/cognition/build.mjs
 cargo build --locked --manifest-path node-rs/Cargo.toml --example cognition_world
-world="$PWD/node-rs/target/debug/examples/cognition_world"
+world="${CARGO_TARGET_DIR:-$PWD/node-rs/target}/debug/examples/cognition_world"
 "$world" demo
 node tests/check_cognition.cjs
 "$world" serve 0
@@ -188,7 +207,7 @@ node tests/check_cognition.cjs
 | 临时样本入口 | 核对重点 |
 | --- | --- |
 | `?view=atlas`、`?view=atlas&layout=sphere`、`?view=atlas&layout=layers` | 分别打开平面、完整球体、分层展开。选中素材库，拖到 40% 看[半球剖面](../frontend/resource-graph.md#从全景进入局部)，点「只看直连」核对服务、项目和设备 |
-| `?view=studio` | 直接进入素材库的[局部透视模型](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-studio-devices-2026-12-22.jpg)，核对渲染服务所在的两台机器，隐藏某一层，再缩小返回全景 |
+| `?view=studio` | 直接进入素材库的[局部透视模型](../frontend/figures/cognition-studio-devices-2026-12-22.jpg)，核对渲染服务所在的两台机器，隐藏某一层，再缩小返回全景 |
 | `?view=mapping` 或 `?view=concept` | 立体物件与概念的映射，或抽象网上的反向定位 |
 | `?view=patterns` | [发现共性](../frontend/resource-graph.md#从抽象网发现共性)。点「客户审片」与「素材库」之间的连线，推演忽略 #1005，再恢复原图 |
 | `?example=impact&view=mapping` | 从东京机 21 回查官网，核对两条路径和未查全的范围 |
@@ -201,7 +220,7 @@ node tests/check_cognition.cjs
 ### 新建可保留的工作区
 
 ```sh
-world="$PWD/node-rs/target/debug/examples/cognition_world"
+world="${CARGO_TARGET_DIR:-$PWD/node-rs/target}/debug/examples/cognition_world"
 parent="$(mktemp -d)"
 workspace="$parent/world"
 "$world" create "$workspace"
@@ -223,7 +242,7 @@ npm test --prefix pi/governance
 
 [Pi 治理进程](../../pi/governance/curate.mjs)通过回环地址 `127.0.0.1` 上的 `/v1/chat/completions` 取流式结构化回复。使用兼容 JSON Schema 的本机服务和本机模型，先核实服务不会转发资料。仓库不携带模型权重，不读取外部 API 密钥。生产资料需要独立授权。两段治理提示直接从[资源模型](../architecture/resource-model.md#内置治理-pi-基础提示词草案)加载。
 
-新登记到达时可用 `"$world" cycle "$workspace" "$LOCAL_PORT" "$LOCAL_MODEL" < inventory.json` 顺序登记和整理。若后半段失败，前半段的有效登记已落库，修复模型服务后重跑 `govern`。一次输入为一个不超过 8 MiB 的 JSON 对象，字段与[样本生成器](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/studio/src/fixture.rs)一致。来源序号递增，`observed` 与 `until` 用 Unix 秒。单个资产本次提供的属性清单替换其分类线索，读数明确为空时传 `null`。省略一项资产不表示它已下线。如有独立类别声明，用 `categories` 传递。[省略、替换与撤回](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#双网怎样按变化整理)含义不同。普通 `sample` 只提供字段线索，不能仅凭五个设备都有月费就把它们归为月租资源。模型不参与普通查询。
+新登记到达时可用 `"$world" cycle "$workspace" "$LOCAL_PORT" "$LOCAL_MODEL" < inventory.json` 顺序登记和整理。若后半段失败，前半段的有效登记已落库，修复模型服务后重跑 `govern`。一次输入为一个不超过 8 MiB 的 JSON 对象，字段与[样本生成器](../../node-rs/examples/world/fixture.rs)一致。来源序号递增，`observed` 与 `until` 用 Unix 秒。单个资产本次提供的属性清单替换其分类线索，读数明确为空时传 `null`。省略一项资产不表示它已下线。如有独立类别声明，用 `categories` 传递。[省略、替换与撤回](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#双网怎样按变化整理)含义不同。普通 `sample` 只提供字段线索，不能仅凭五个设备都有月费就把它们归为月租资源。模型不参与普通查询。
 
 ## 已确认的设计
 
@@ -239,12 +258,12 @@ npm test --prefix pi/governance
 
 | 要核对的问题 | 从哪里看 | 容易误解的边界 |
 | --- | --- | --- |
-| 事实在哪里，改图后怎样重开 | [主库与增量](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/storage.rs) · [快照](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/snapshot.rs) · [存储测试](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/tests.rs) | 主库是恢复依据。快照可以重建。切勿把内存索引、演示库或快照当作完整备份 |
-| 一个对象如何跨层、跨网 | [类型与规则](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/model.rs) · [层级](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/levels.rs) · [局部投影](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/projection.rs) · [查询](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/query.rs) | `plane` 取本页投影，`explore` 逐步展开，`route` 查已知两端之间的最短路径。具体限制见[调用边界](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md#内核调用边界) |
-| 全景、三维局部和查询投影怎样切换 | [分页](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/atlas.rs) · [点图](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/studio/ui/cognition/network.js) · [布局](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/studio/ui/cognition/layout.js) · [分层](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/studio/ui/cognition/strata.js) · [局部模型](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/studio/ui/cognition/space.js) · [切换](../../ui/cognition/canvas.js) · [投影](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/studio/ui/cognition/projection.js) | `atlas` 给人按页看全景。助手从受限概览或指定对象起查。画面省略的关系仍需查证，位置变化不等于事实变化。见[回放](results.md#全景与分层三维回放) |
-| 新助手能读写什么 | [JSON 入口](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/tool.rs) · [授权与提交](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/kernel.rs) | 本地接口是 `stamp`、`levels`、`atlas`、`project`、`read`、`map`、`patterns`、`patterns_without`、`preview`、`simulate`、`apply`。宿主绑定身份、时钟和任务。演示身份可写。[资源任务助手](#本机资源任务)用独立授权和专用工具 |
-| 改错、漏改与重复回执 | [日志与复核](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/journal.rs) · [场景测试](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/scenarios.rs) | 已有按任务复核和有限规则的纠正。治理 Pi 的[提示词草案](../architecture/resource-model.md#内置治理-pi-基础提示词草案)与这里的开发交接提示词用途不同 |
-| 怎样交给目标执行 | [副本预检](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/cognition/handoff.rs) · [本机目标](../../node-rs/examples/world/pilot/target.rs) · [任务与复核](../../node-rs/examples/world/pilot/session.rs) | 本机私有管道已打通，跨机使用的[原有读取服务](../architecture/access.md#已登记项目的版本读取)仍需单独接入 |
+| 事实在哪里，改图后怎样重开 | [主库与增量](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/storage.rs) · [快照](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/snapshot.rs) · [存储测试](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/tests.rs) | 主库是恢复依据。快照可以重建。切勿把内存索引、演示库或快照当作完整备份 |
+| 一个对象如何跨层、跨网 | [类型与规则](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/model.rs) · [层级](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/levels.rs) · [局部投影](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/projection.rs) · [查询](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/query.rs) | `plane` 取本页投影，`explore` 逐步展开，`route` 查已知两端之间的最短路径。具体限制见[调用边界](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md#内核调用边界) |
+| 全景、三维局部和查询投影怎样切换 | [分页](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/atlas.rs) · [点图](../../ui/cognition/network.js) · [布局](../../ui/cognition/layout.js) · [分层](../../ui/cognition/strata.js) · [局部模型](../../ui/cognition/space.js) · [切换](../../ui/cognition/canvas.js) · [投影](../../ui/cognition/projection.js) | `atlas` 给人按页看全景。助手从受限概览或指定对象起查。画面省略的关系仍需查证，位置变化不等于事实变化。见[回放](results.md#全景与分层三维回放) |
+| 新助手能读写什么 | [JSON 入口](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/tool.rs) · [授权与提交](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/kernel.rs) | 本地接口是 `stamp`、`levels`、`atlas`、`project`、`read`、`map`、`patterns`、`patterns_without`、`preview`、`simulate`、`apply`。宿主绑定身份、时钟和任务。演示身份可写。[资源任务助手](#本机资源任务)用独立授权和专用工具 |
+| 改错、漏改与重复回执 | [日志与复核](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/journal.rs) · [场景测试](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/scenarios.rs) | 已有按任务复核和有限规则的纠正。治理 Pi 的[提示词草案](../architecture/resource-model.md#内置治理-pi-基础提示词草案)与这里的开发交接提示词用途不同 |
+| 怎样交给目标执行 | [副本预检](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/cognition/handoff.rs) · [本机目标](../../node-rs/examples/world/pilot/target.rs) · [任务与复核](../../node-rs/examples/world/pilot/session.rs) | 本机私有管道已打通，跨机使用的[原有读取服务](../architecture/access.md#已登记项目的版本读取)仍需单独接入 |
 
 ## 接手抽象网
 

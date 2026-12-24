@@ -1,5 +1,5 @@
 import {$,el,button,rpc,sameVersion} from "../view.js";
-import {browse} from "ontobraid/dialogs.js";
+import {browse} from "../dialogs.js";
 import {owner,inventory,catalog,allowed,sample,reading,localHost,attachObservations,serviceGroups} from "./catalog.js";
 import {globe,reduced} from "./globe.js";
 import {itinerary} from "./walk.js";

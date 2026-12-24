@@ -256,7 +256,6 @@ export function taskBoard(navigate){
     if(busy||!data)return;
     const s=++sequence;busy=true;
     root.setAttribute("aria-busy","true");
-    $("lab-button").disabled=true;
     root.querySelectorAll("button,select").forEach(x=>x.disabled=true);
     $("pt-live").textContent=action==="ask"?"本机助手正在查证…":"正在核对…";
     try{
@@ -274,7 +273,7 @@ export function taskBoard(navigate){
         if(window.matchMedia("(max-width: 880px)").matches)$("pt-detail").scrollIntoView({block:"start"});
       }
     }catch(e){if(live(s))error(e)}
-    finally{busy=false;root.removeAttribute("aria-busy");$("lab-button").disabled=false}
+    finally{busy=false;root.removeAttribute("aria-busy")}
   }
   function confirmOwner(){
     const target=data.personal?"运维团队":"本人";

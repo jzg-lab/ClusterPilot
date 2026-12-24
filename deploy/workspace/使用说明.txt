@@ -1,0 +1,17 @@
+ClusterPilot 本机工作区 · macOS Apple Silicon
+
+解压后请保留整个 ClusterPilot 文件夹。成品已包含页面和认知内核。
+
+双击 ClusterPilot.command 打开隔离样本。拖动、缩放或选中一个点查看关联。
+双击「打开本机项目.command」选择一个带独立 .git 目录的本机项目。
+先看项目关系，再点「读取本机版本」。按请求编号核对提交和回执。
+只读取 Git 提交。未提交的编辑、远端版本和线上状态请分别核对。
+
+工作区只监听本机。不要转发启动文件或页面地址。按 Control+C 退出。
+样本退出即清除。本机项目的登记和任务记录默认保存在
+~/Library/Application Support/ClusterPilot/LocalProjects
+重开相同项目可以核对历史。请勿用另一份项目替换已登记目录。
+
+此包未公证。请从可信来源核对归档及随附的 SHA-256。
+外接模型与多机服务另行配置。使用和验收说明见
+https://github.com/jzg-lab/ClusterPilot/blob/main/docs/delivery/cognition-handoff.md

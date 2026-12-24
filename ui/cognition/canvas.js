@@ -1,12 +1,12 @@
 import {$,el,icon,button,notify,options} from "./view.js";
-import {distances} from "ontobraid/paths.js";
-import {createSpace,groupsOf} from "ontobraid/space.js";
-import {deployments,devicePlan} from "ontobraid/deployment.js";
-import {diagram,showList} from "ontobraid/diagram.js";
-import {memberships} from "ontobraid/mapping.js";
-import {createNetwork,topology} from "ontobraid/network.js";
-import {questionBar} from "ontobraid/projection.js";
-import {patternDiagram} from "ontobraid/patterns.js";
+import {distances} from "./paths.js";
+import {createSpace,groupsOf} from "./space.js";
+import {deployments,devicePlan} from "./deployment.js";
+import {diagram,showList} from "./diagram.js";
+import {memberships} from "./mapping.js";
+import {createNetwork,topology} from "./network.js";
+import {questionBar} from "./projection.js";
+import {patternDiagram} from "./patterns.js";
 
 // Temporary grouping never modifies node.layers. In a host projection
 // only a registered hosted_on link can put a resource beside a device.

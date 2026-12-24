@@ -1,9 +1,9 @@
 import {$,el,button,actions,notify,problem,show,close,rpc,sameVersion,evidence,describe,verbs} from "./view.js";
-import {browse,organize,transfer} from "ontobraid/dialogs.js";
+import {browse,organize,transfer} from "./dialogs.js";
 import {inspector} from "./inspector.js";
 import {stage} from "./canvas.js";
-import {discover,discoveryPanel,patternEvidence} from "ontobraid/patterns.js";
-import {ask,initial,route,projection,queryScene,trace,examples} from "ontobraid/projection.js";
+import {discover,discoveryPanel,patternEvidence} from "./patterns.js";
+import {ask,initial,route,projection,queryScene,trace,examples} from "./projection.js";
 import {taskBoard} from "./pilot.js";
 import {workspace} from "./world/index.js";
 
@@ -375,7 +375,7 @@ function refresh(){if(board.active())board.open();else return load(snapshot(),{r
 async function submit(message){
   if(saving)return;
   saving=true;serial++;
-  $("modal").inert=$("lab-button").disabled=true;
+  $("modal").inert=true;
   try{
     const result=await rpc(message);
     close();saving=false;
@@ -385,7 +385,7 @@ async function submit(message){
     if(err.code==="denied")fail(err);
     else problem(err);
   }
-  finally{saving=false;$("modal").inert=$("lab-button").disabled=false}
+  finally{saving=false;$("modal").inert=false}
 }
 
 function modeChange(mode){
@@ -415,22 +415,6 @@ function modeChange(mode){
   }
   if(state.mode!==mode)load({id:state.selected.id,mode,tab:state.tab==="results"||state.discovery?"links":state.tab},{push:true});
 }
-// Retain only the viewer's local port for this browser history entry. The
-// grant stays at its own origin. Restore the usual workspace fragment before RPC.
-function developmentLab(){
-  if(location.hostname!=="127.0.0.1"||location.protocol!=="http:")return;
-  const entry=/^#dev:([1-9]\d{0,4}):([a-f0-9]{32})?$/.exec(location.hash);
-  if(entry){
-    const url=location.pathname+location.search+(entry[2]?"#"+entry[2]:"");
-    history.replaceState({labPort:entry[1]},"",url);
-  }
-  const port=history.state?.labPort;
-  if(!/^[1-9]\d{0,4}$/.test(port)||Number(port)>65535||port===location.port)return;
-  const lab=$("lab-button");
-  lab.hidden=false;
-  lab.onclick=()=>location.assign("http://127.0.0.1:"+port+"/from-workspace");
-}
-developmentLab();
 ready(false);
 $("by-machine").onclick=()=>{
   if(state&&!state.plan)load({mode:"space",id:state.selected.class.entity==="device"?state.selected.id:state.sample.focus,

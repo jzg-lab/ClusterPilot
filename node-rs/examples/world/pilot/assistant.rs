@@ -27,7 +27,7 @@ impl Local {
     }
     fn run(&self, dir: &Path, grant: &Path, question: &str) -> Outcome<Report> {
         let failed = |_: io::Error| Fault::Invalid("assistant_unavailable");
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/resource_assistant.py");
+        let script = development_file("scripts/resource_assistant.py")?;
         let mut child = Command::new("python3")
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())

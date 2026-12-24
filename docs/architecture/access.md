@@ -4,7 +4,7 @@
 
 ## 设备自检与服务归属
 
-用户选中东京 C，问「还有哪些程序，分别给谁用？」正式站从[设备目录](../frontend/frontend-architecture.md#域名首页和设备管理)定位，按下方[原网限期采集](#原网限期采集)取得获准的服务摘要。生产节点原有的[容量采样](../../node-rs/src/resources.rs)和[节点调用](https://github.com/jzg-lab/OntoBraid/blob/c49132e5669d92feaa1f15e6406a635617abd5dd/src/access.rs)权限未改变。
+用户选中东京 C，问「还有哪些程序，分别给谁用？」正式站从[设备目录](../frontend/frontend-architecture.md#域名首页和设备管理)定位，按下方[原网限期采集](#原网限期采集)取得获准的服务摘要。生产节点原有的[容量采样](../../node-rs/src/resources.rs)和[节点调用](https://github.com/jzg-lab/OntoBraid/blob/0090095a4210c3e6af22c36f4016ad4aa1c08ece/src/access.rs)权限未改变。
 
 1. **先限定机器和来源。** 所有者指定目标、可见来源、调用主体和期限，单独授权读取服务清单。一次性导入和持续自检分开授权。用户可点「立即自检」，A 也能按获准的计划调度。现有容量巡查、模型对话和设备入网均不隐含这项权限。
 2. **让设备报告能核实的事实。** 先考虑 [systemd 管理的服务状态](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html) 与 [Compose 管理的部署分组](https://docs.docker.com/compose/intro/compose-application-model/)。只给中枢获准的标识、显示名、状态、实例数与来源。区分安装、正在运行和最近观察到。未覆盖的用户服务、脚本、定时任务和无权读取的来源明确标出。原始环境变量、命令行、配置内容与运行时控制接口留在设备侧。

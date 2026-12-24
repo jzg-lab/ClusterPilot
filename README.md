@@ -21,15 +21,19 @@
 
 **正式站 web26 的数字空间。** 打开[香港 B](https://cluster.aglearn.ai/?device=B)，点「查看服务关系」。先看设备、应用分组和关联项目，再点应用看用途与程序。普通程序保留在可查的清单中。[看新版界面](docs/frontend/current-page.md#按应用查看服务关系) · [查清单与认知网络的边界](docs/architecture/resource-model.md#从描述到独立对象) · [复现实验](docs/experiments/self-project/README.md#服务清单与认知网络分离) · [核对离线副本](docs/operations/runbook.md#服务清单离线副本)。
 
+### 本机工作区成品
+
+拿到 `ClusterPilot-Workspace-darwin-arm64.tar.gz` 后，在 Apple Silicon Mac 上解压并双击 `ClusterPilot.command` 查看隔离样本。要核对自己的 Git 项目，双击 `打开本机项目.command`，选择有独立 `.git` 目录的文件夹，点「读取本机版本」。[使用和构建](docs/delivery/cognition-handoff.md#本机工作区成品) · [独立运行验收](docs/delivery/results.md#接入独立引擎)。当前为本地构建，未公证，和下方公开下载的组网节点包分开发放。
+
 ### 用两份隔离副本试资源任务
 
 在安装项目依赖的 Mac 上，打开[资源任务.command](ui/cognition/资源任务.command)，或在仓库根目录运行 `bash scripts/resource_pilot.sh`。第一次启动会从当前仓库已提交的版本创建两份独立副本。选「只读 副本 B」再点「核对依赖并读版本」。点「在图中查看」可以从三维图选另一份副本。点选本身不会读取版本。
 
 已准备本机模型时，打开[资源任务与本机助手.command](ui/cognition/资源任务与本机助手.command)。在用户展示与交互页点「问本机助手」，选「还可读取当前发布版本」，再点「交给本机助手」。[接入与授权](docs/delivery/cognition-handoff.md#本机资源任务)。模型文件需在本机另备。发布角色来自隔离登记，实际读取本机 Git 引用。
 
-**引擎与研究。** ClusterPilot 通过 [Cargo 清单](node-rs/Cargo.toml)锁定 OntoBraid 源码，构建时自动获取。成品在本地运行，无需另起引擎服务。[仓库分工与复验](docs/experiments/README.md)。通用库、模型对照和实验轨迹见 [OntoBraid 阶段记录](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/README.md)。本机默认只启动工作区。开发者可[另接只读实验室](docs/frontend/resource-graph.md#开发版测试实验室入口)。
+**产品和引擎。** 设备互联、双网可视化、用户展示与交互页、资源执行和回执都由 ClusterPilot 提供。构建时按[清单](node-rs/Cargo.toml)将固定版本的 [OntoBraid 内核](https://github.com/jzg-lab/OntoBraid)编入程序。用户无需安装第二个项目。查看[两仓分工和复验](docs/experiments/README.md)，或独立进入 [OntoBraid 实验室](https://github.com/jzg-lab/OntoBraid/blob/main/bench/README.md)。
 
-**查看双网工作区** · [平面全景](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-2026-12-20.jpg) → [完整球体](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-sphere-2026-12-22.jpg) → [半球剖面](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-cutaway-2026-12-22.jpg) → [分层展开](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-atlas-spatial-2026-12-22.jpg) → [按设备对齐](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-studio-devices-2026-12-22.jpg) → [二维抽象网](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-abstract-2026-12-20.jpg) → [发现共性](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-patterns-2026-12-21.jpg) · [操作说明](docs/frontend/resource-graph.md#从全景进入局部)
+**查看双网工作区** · [平面全景](docs/frontend/figures/cognition-atlas-2026-12-20.jpg) → [完整球体](docs/frontend/figures/cognition-atlas-sphere-2026-12-22.jpg) → [半球剖面](docs/frontend/figures/cognition-atlas-cutaway-2026-12-22.jpg) → [分层展开](docs/frontend/figures/cognition-atlas-spatial-2026-12-22.jpg) → [按设备对齐](docs/frontend/figures/cognition-studio-devices-2026-12-22.jpg) → [二维抽象网](docs/frontend/figures/cognition-abstract-2026-12-20.jpg) → [发现共性](docs/frontend/figures/cognition-patterns-2026-12-21.jpg) · [操作说明](docs/frontend/resource-graph.md#从全景进入局部)
 
 ## 我们想做成什么样
 
@@ -99,7 +103,7 @@
 2. **让理解成本比资源规模增长得慢。** 同类构建机从 10 台增到 100 台，概览仍可只列一组。如果只有一台能构建指定版本，就单独标出它。
 3. **由当前问题决定重点。** 选机器时看能力与可用容量。准备关机时看在途任务、依赖和唯一副本。
 
-**同一张资源网，按问题组织。** 问「对账用哪些机器」，从业务往下查。问「东京停机会影响谁」，从设备往上找。[本机开发版](docs/delivery/cognition-handoff.md#启动双网工作区)可在三维图、路径图和清单之间切换，把[查询路径与关联概念](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/frontend/figures/cognition-projection-2026-12-20.jpg)放在一起核对。正式接入人和 AI 时沿用[按问题投影](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#同一张网按问题投影)的身份与权限边界。
+**同一张资源网，按问题组织。** 问「对账用哪些机器」，从业务往下查。问「东京停机会影响谁」，从设备往上找。[本机开发版](docs/delivery/cognition-handoff.md#启动双网工作区)可在三维图、路径图和清单之间切换，把[查询路径与关联概念](docs/frontend/figures/cognition-projection-2026-12-20.jpg)放在一起核对。正式接入人和 AI 时沿用[按问题投影](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#同一张网按问题投影)的身份与权限边界。
 
 ## 七条工程原则
 

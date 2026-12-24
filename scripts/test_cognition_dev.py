@@ -1,8 +1,9 @@
-"""Local development launcher. The separate lab tests live with its viewer."""
+"""Local development launcher."""
 import contextlib
 import io
 from pathlib import Path
-import tempfile
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
@@ -54,27 +55,13 @@ class DevelopmentLauncher(unittest.TestCase):
         self.assertNotIn(key, browser.call_args.args[0])
         self.assertNotIn(key, out.getvalue())
 
-    def test_explicit_lab_requires_complete_absolute_checkout(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            lab = root / "docs/experiments/clusterpilot"
-            entry = root / "bench/lab.py"
-            entry.parent.mkdir(parents=True)
-            entry.touch()
-            for bad in (root, "relative"):
-                with self.assertRaises(SystemExit):
-                    dev.lab_command(bad, False, False)
-            admin = lab / "docs/experiments/benchmark/admin.py"
-            admin.parent.mkdir(parents=True)
-            admin.touch()
-            viewer = lab / "scripts/cognition_dev.py"
-            viewer.parent.mkdir()
-            viewer.touch()
-            with self.assertRaises(SystemExit):
-                dev.lab_command(root, False, False)
-            (root / "docs/experiments/host-split/runs").mkdir(parents=True)
-            self.assertEqual(dev.lab_command(root, False, True)[2:], [str(entry), "--workspace", "--no-open"])
-            self.assertEqual(dev.lab_command(root, True, False)[2:], [str(entry), "--studio"])
+    def test_old_environment_cannot_launch_a_second_checkout(self):
+        output = subprocess.check_output(
+            [sys.executable, "-B", dev.__file__, "--atlas", "--no-open"],
+            input="http://127.0.0.1:43210/\n", text=True,
+            env={"CLUSTERPILOT_BRAIN_ROOT": "untrusted"},
+        )
+        self.assertIn("http://127.0.0.1:43210/?view=atlas", output)
 
 
 if __name__ == "__main__":

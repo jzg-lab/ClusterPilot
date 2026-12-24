@@ -1,7 +1,7 @@
 import {
   createElement,ArrowLeft,Boxes,Network,List,Search,RefreshCw,Layers3,Plus,Minus,Scan,X,
   Database,Server,Users,UserRound,Folder,Monitor,Package,ChevronRight,ArrowRight,Undo2,GitBranch,
-  Waypoints,MoveRight,Check,BookOpen,Pencil,Trash2,FlaskConical,
+  Waypoints,MoveRight,Check,BookOpen,Pencil,Trash2,
   Box,ChevronDown,ChevronLeft,Maximize2,Minimize2,Eye,EyeOff,Compass,Route,ArrowDown,ArrowUp,
   ArrowUpRight,ChevronUp,SlidersHorizontal,GitMerge,TriangleAlert,LocateFixed,
   Globe,MessageCircle,Play,PanelLeft,Cpu,MapPin,FolderOpen
@@ -9,7 +9,7 @@ import {
 
 const icons={ArrowLeft,Boxes,Network,List,Search,RefreshCw,Layers3,Plus,Minus,Scan,X,Database,Server,Users,
   UserRound,Folder,Monitor,Package,ChevronRight,ArrowRight,Undo2,GitBranch,Waypoints,MoveRight,Check,
-  BookOpen,Pencil,Trash2,FlaskConical,
+  BookOpen,Pencil,Trash2,
   Box,ChevronDown,ChevronLeft,Maximize2,Minimize2,Eye,EyeOff,Compass,Route,ArrowDown,ArrowUp,
   ArrowUpRight,ChevronUp,SlidersHorizontal,GitMerge,TriangleAlert,LocateFixed,
   Globe,MessageCircle,Play,PanelLeft,Cpu,MapPin,FolderOpen};
