@@ -223,6 +223,9 @@ type scheduleUpdate struct {
 func (s *serviceInventory) change(u scheduleUpdate, now int64) (scheduleView, int) {
 	s.state.Lock()
 	defer s.state.Unlock()
+	if !s.fleet.ready() {
+		return scheduleView{}, 503
+	}
 	if now >= s.until || u.Version != s.viewLocked().Version {
 		return scheduleView{}, 409
 	}
@@ -364,6 +367,9 @@ func (s *serviceInventory) claimDue(now int64) (string, error) {
 	}
 	if reason == "" {
 		return "", nil
+	}
+	if !s.fleet.ready() {
+		return "", errors.New("inventory upgrade awaiting confirmation")
 	}
 	d.Last = &serviceAttempt{At: now, Source: reason, Outcome: "started"}
 	return reason, s.saveLocked(s.book, d)

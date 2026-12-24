@@ -71,6 +71,7 @@ class GatewayProtectionTest(unittest.TestCase):
             ("20261224-r23-groups2", "web23-groups2", ["35m", "12m"]),
             ("20261224-r24-navigation", "web24-navigation", ["12m"]),
             ("20261224-r25-preview", "web25-preview", ["12m"]),
+            ("20261224-r26-catalog", "web26-catalog", ["12m"]),
         ]:
             g = self.load(folder)
             self.assertEqual(g.TIMER, "clusterpilot-protect-" + version)
@@ -81,10 +82,11 @@ class GatewayProtectionTest(unittest.TestCase):
                 previous = "20261223-web21-inventory"
                 self.assertTrue(g.ORGANIZED)
                 self.assertFalse(g.INVENTORY)
-            if version in ("web24-navigation", "web25-preview"):
-                previous = "20261224-web24-navigation" if version == "web25-preview" else "20261224-web22-groups"
+            if version in ("web24-navigation", "web25-preview", "web26-catalog"):
+                previous = "20261224-web22-groups" if version == "web24-navigation" else "20261224-web24-navigation"
                 self.assertTrue(g.NAVIGATION and g.ORGANIZED)
                 self.assertFalse(g.INVENTORY or g.GROUP_RETRY)
+            self.assertEqual(g.SPLIT, version == "web26-catalog")
             self.assertEqual(g.PREVIOUS.name, previous)
             self.assertEqual(g.WEB.name, folder[:9] + version)
             self.assertEqual(g.GRAPH.name, "cognition-20261223-v4")
@@ -103,7 +105,7 @@ class GatewayProtectionTest(unittest.TestCase):
                         g.await_reports()
 
     def test_groups_reuse_the_existing_inventory_and_enrollment(self):
-        for folder in ("20261224-r22-groups", "20261224-r24-navigation", "20261224-r25-preview"):
+        for folder in ("20261224-r22-groups", "20261224-r24-navigation", "20261224-r25-preview", "20261224-r26-catalog"):
             with self.subTest(folder):
                 self.check_reuse(self.load(folder))
 
@@ -141,7 +143,7 @@ class GatewayProtectionTest(unittest.TestCase):
                 g.prepare()
                 guard.assert_called_once()
                 prior = "20261224-r22-groups" if g.NAVIGATION else "20261223-r21-inventory"
-                if g.PREVIEW:
+                if g.PREVIEW or g.SPLIT:
                     prior = "20261224-r24-navigation"
                 self.assertEqual(run.call_args_list[0].kwargs["cwd"], root / prior)
             self.assertEqual((g.WEB / "public/static/terrain.bin").exists(), g.NAVIGATION)
@@ -150,6 +152,29 @@ class GatewayProtectionTest(unittest.TestCase):
             self.assertEqual((g.WEB / g.SERVICE).read_text(), "web21 unit")
             for file in original:
                 self.assertEqual(file.read_text(), file.name)
+
+    def test_catalog_rollback_restarts_stopped_gateway_and_respects_new_writes(self):
+        g = self.load("20261224-r26-catalog")
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root).resolve()
+            g.WEB, g.PREVIOUS, g.CURRENT = base/"site", base/"old", base/"current"
+            g.WEB.mkdir()
+            g.PREVIOUS.mkdir()
+            g.CURRENT.symlink_to(g.PREVIOUS)
+            with patch.object(g.os, "geteuid", return_value=0), patch.object(g, "run") as run, \
+                    patch.object(g, "switch") as switch, patch.object(g, "STAGE") as stage:
+                stage.stat.return_value.st_uid, stage.stat.return_value.st_mode = 0, 0o700
+                stage.__eq__.return_value = True
+                g.main("rollback")
+                run.assert_called_once_with("systemctl", "start", g.SERVICE)
+                g.CURRENT.unlink()
+                g.CURRENT.symlink_to(g.WEB)
+                g.main("rollback")
+                switch.assert_called_once_with(g.PREVIOUS)
+                (g.WEB / "inventory.ready").touch()
+                with self.assertRaisesRegex(RuntimeError, "reconcile"):
+                    g.main("rollback")
+                switch.assert_called_once()
 
     def test_gateway_must_read_the_site_as_the_service_user(self):
         g = self.load("20261224-r24-navigation")

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import secrets
 import sqlite3
+import subprocess
 import tempfile
 import time
 
@@ -207,6 +208,76 @@ def migrate(source, target):
         # No overwrite even if another operator created the destination meanwhile.
         os.link(temp, target)
     return result
+
+
+def compare_readers(previous, web, graph, old, new, identity):
+    """Run the real readers on disposable copies. Return counts, never service names."""
+    def read(site, folder, payload):
+        result = subprocess.run([site / "clusterpilot-services", "--fleet", site / "enrollment.json", folder],
+                                input="".join(encode({"owner": body})+"\n" for body in payload).encode(),
+                                user=identity.st_uid, group=identity.st_gid, extra_groups=[], umask=0o077,
+                                cwd=graph, env={}, timeout=45, capture_output=True, check=True)
+        rows = [json.loads(line) for line in result.stdout.splitlines()]
+        require(len(rows) == len(payload) and all("error" not in r for r in rows), "reader failed")
+        return rows
+
+    before, = read(previous, old, ["workspace"])
+    after, = read(web, new, ["workspace"])
+    require(before["at"]["workspace"] != after["at"]["workspace"]
+            and before["at"]["revision"]+1 == after["at"]["revision"])
+    scans = after["inventories"]
+    require(len(scans) == len(before["inventories"]) == 4 and {r["node"] for r in scans} == set("ABCD"))
+    details = read(web, new, [{"inventory": {"id": s["device"], "at": after["at"]}} for s in scans])
+    counts = {}
+    for prior, summary, detail in zip(before["inventories"], scans, details):
+        require(summary["device"] == detail["device"] and detail["at"] == after["at"]
+                and summary["request"] == detail["request"])
+        for row in detail["items"]:
+            require(row.pop("object") in (None, row["id"]))
+            row.pop("awaiting_source", None)
+        require(prior["fixture"] is False and summary["live"] is True)
+        current = {"fixture": False, **summary, **detail}
+        require(all(prior.get(k) == current.get(k) for k in prior), "inventory or grant mismatch")
+        require(summary["current"] == sum(r["current"] for r in prior["items"])
+                and summary["history"] == len(prior["items"])-summary["current"])
+        counts[summary["node"]] = [summary["current"], summary["history"],
+                                   sum(bool(r["projects"]) for r in prior["items"])]
+    return counts
+
+
+def stage_release(previous, web, graph, policy, install):
+    """Rehearse on a consistent backup, then repeat after the gateway has stopped."""
+    from contextlib import closing
+    identity = policy.stat()
+    source, target = policy.parent / "inventory-21", policy.parent / "inventory-26"
+    require(identity.st_uid == identity.st_gid != 0 and not os.path.lexists(target)
+            and source.stat().st_dev == web.parent.stat().st_dev)
+    plan = (source / "schedule.json").read_bytes()
+    require(not any((d.get("last") or {}).get("outcome") == "started"
+                    for d in json.loads(plan)["devices"].values()), "wait for current inventory task")
+    with tempfile.TemporaryDirectory(dir=web.parent) as temp:
+        root = Path(temp)
+        old, new = root / "old", root / "new"
+        old.mkdir(mode=0o700)
+        new.mkdir(mode=0o700)
+        original = source / "services.sqlite"
+        with closing(sqlite3.connect(original.as_uri()+"?mode=ro", uri=True)) as src, \
+                closing(sqlite3.connect(old / "services.sqlite")) as dst:
+            src.backup(dst)
+        stats = migrate(old / "services.sqlite", new / "services.sqlite")
+        (new / "schedule.json").write_bytes(plan)
+        for path in (old / "services.sqlite", new / "services.sqlite", new / "schedule.json", old, new):
+            path.chmod(0o700 if path.is_dir() else 0o600)
+            os.chown(path, identity.st_uid, identity.st_gid)
+        # The parent stays root-owned. Only the two isolated readers need traversal.
+        root.chmod(0o711)
+        counts = compare_readers(previous, web, graph, old, new, identity)
+        require(sum(cur+hist for cur, hist, _ in counts.values()) == stats["records"])
+        require((source / "schedule.json").read_bytes() == plan, "schedule changed")
+        if install:
+            require(not os.path.lexists(target))
+            new.rename(target)
+        print("inventory copy" if install else "inventory rehearsal", stats, counts)
 
 
 if __name__ == "__main__":

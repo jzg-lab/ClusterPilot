@@ -95,6 +95,9 @@ func testFleetUntil(t *testing.T, g *gateway, until int64) (map[string]string, m
 		t.Fatalf("seed failed %v %s", e, out)
 	}
 	g.cognition.directory = "workspace"
+	if err = os.WriteFile(filepath.Join(site, "inventory.ready"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err = g.enableFleet(site, dir); err != nil {
 		t.Fatal(err)
 	}
@@ -170,6 +173,22 @@ func TestFleetGraph(t *testing.T) {
 	}
 	v := c.view()
 	plan := v.Defaults
+	if err = os.Remove(f.readyFile); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(f.exchangeOwner([]byte(`"workspace"`)), []byte("inventories")) ||
+		string(f.exchangeOwner([]byte(`{"service":{}}`))) != `{"error":"denied"}` {
+		t.Fatal("unconfirmed upgrade must only allow reads")
+	}
+	if _, code := c.change(scheduleUpdate{v.Version, "device", &plan}, now.Unix()); code != 503 {
+		t.Fatal("changed schedule before confirmation")
+	}
+	if reason, err := c.claimDue(v.Next); reason != "" || err == nil || c.view().Next != v.Next {
+		t.Fatal("advanced schedule before confirmation")
+	}
+	if err = os.WriteFile(f.readyFile, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
 	plan.Minutes = 720
 	if _, code := c.change(scheduleUpdate{v.Version, "device", &plan}, now.Unix()); code != 403 {
 		t.Fatal("over-grant")

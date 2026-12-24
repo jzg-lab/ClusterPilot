@@ -19,9 +19,10 @@ import (
 )
 
 type serviceFleet struct {
-	reader  cognitionReader
-	members []*serviceInventory
-	byNode  map[string]*serviceInventory
+	reader    cognitionReader
+	readyFile string
+	members   []*serviceInventory
+	byNode    map[string]*serviceInventory
 }
 
 type servicePeer struct {
@@ -55,6 +56,7 @@ func (g *gateway) enableFleet(site, dir string) error {
 		return fail
 	}
 	f := &serviceFleet{reader: cognitionReader{binary: filepath.Join(site, "clusterpilot-services"), directory: g.cognition.directory, args: []string{"--fleet", config, dir}}, byNode: map[string]*serviceInventory{}}
+	f.readyFile = filepath.Join(site, "inventory.ready")
 	shared := &scheduleState{}
 	now := time.Now().Unix()
 	seen := map[string]bool{}
@@ -158,7 +160,23 @@ func (v scheduleView) shouldAsk() bool {
 	return v.Defaults.Ask
 }
 
+// The release owner enables writes only after the old database is no longer
+// an automatic rollback target. Reads and existing collector connections stay up.
+func (f *serviceFleet) ready() bool {
+	if f == nil {
+		return true
+	}
+	info, err := os.Lstat(f.readyFile)
+	return err == nil && info.Mode().IsRegular()
+}
+
 func (f *serviceFleet) exchangeOwner(body []byte) []byte {
+	if !f.ready() {
+		var request map[string]json.RawMessage
+		if json.Unmarshal(body, &request) == nil && request["service"] != nil {
+			return []byte(`{"error":"denied"}`)
+		}
+	}
 	// Past receipts and owner changes outlive collection grants.
 	line, err := json.Marshal(map[string]json.RawMessage{"owner": body})
 	if err != nil {

@@ -8,6 +8,7 @@ Its reviewed projection stays in a versioned private state directory.
 """
 import argparse
 import base64
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -94,6 +95,7 @@ SPACE_BUILDS = {
     "20261224-r23-groups2": "20261224-web23-groups2",
     "20261224-r24-navigation": "20261224-web24-navigation",
     "20261224-r25-preview": "20261224-web25-preview",
+    "20261224-r26-catalog": "20261224-web26-catalog",
 }
 HERE = Path(__file__).resolve().parent
 SPACES = HERE.parent == RELEASES and HERE.name in SPACE_BUILDS
@@ -103,7 +105,8 @@ REPORT_WAIT = HERE == RELEASES / "20261223-r19-spaces3" or GROUP_RETRY
 SERVICES = HERE == RELEASES / "20261223-r20-services"
 INVENTORY = HERE == RELEASES / "20261223-r21-inventory"
 PREVIEW = HERE == RELEASES / "20261224-r25-preview"
-NAVIGATION = HERE == RELEASES / "20261224-r24-navigation" or PREVIEW
+SPLIT = HERE == RELEASES / "20261224-r26-catalog"
+NAVIGATION = HERE == RELEASES / "20261224-r24-navigation" or PREVIEW or SPLIT
 ORGANIZED = HERE == RELEASES / "20261224-r22-groups" or GROUP_RETRY or NAVIGATION
 if SPACES:
     UPGRADE = GLOBE = COGNITION = True
@@ -112,7 +115,7 @@ if SPACES:
         PREVIOUS = RELEASES / "20261223-web20-services"
     if ORGANIZED:
         PREVIOUS = RELEASES / ("20261224-web22-groups" if NAVIGATION else "20261223-web21-inventory")
-    if PREVIEW:
+    if PREVIEW or SPLIT:
         PREVIOUS = RELEASES / "20261224-web24-navigation"
     STAGE = HERE
     WEB = RELEASES / SPACE_BUILDS[HERE.name]
@@ -288,8 +291,7 @@ def change_catalog(reverse=False):
 
 
 def check_inventory_upgrade():
-    # The original workspace stays in place for activation and rollback.
-    # No bootstrap input or credential transfer is part of this release.
+    # The original workspace is always retained for rollback.
     if GROUP_RETRY:
         original = RELEASES / "20261224-r22-groups"
         run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=original)
@@ -309,6 +311,8 @@ def check_inventory_upgrade():
     if PREVIEW:
         unchanged += ("clusterpilot-web", "clusterpilot-services", "public/static/terrain.bin",
                       "public/static/cognition.css")
+    if SPLIT:
+        unchanged = ("public/index.html", "public/style.css", "public/static/app.js", "public/static/terrain.bin")
     for name in unchanged:
         run("cmp", STAGE / name, PREVIOUS / name)
     run("cmp", STAGE / "project.json", GRAPH / "project.json")
@@ -338,7 +342,7 @@ def prepare():
             prior_tool = "20261223-r20-services"
         if ORGANIZED:
             prior_tool = "20261224-r22-groups" if NAVIGATION else "20261223-r21-inventory"
-        if PREVIEW:
+        if PREVIEW or SPLIT:
             prior_tool = "20261224-r24-navigation"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
@@ -487,20 +491,35 @@ def unprotect():
     run("systemctl", "stop", TIMER + ".timer")
 
 
+def split_inventory(install):
+    sys.path.insert(0, str(STAGE))
+    import migrate_service_inventory as migration
+    migration.SCHEMA = STAGE / "records.sql"
+    migration.stage_release(PREVIOUS, WEB, GRAPH, POLICY, install)
+
+
 def main(action):
     check(os.geteuid() == 0 and Path(__file__).resolve().parent == STAGE
           and STAGE.stat().st_uid == 0 and not STAGE.stat().st_mode & 0o022, "wrong stage")
     check(CURRENT.is_symlink(), "check deployment")
+    ready = WEB / "inventory.ready"
+    if action == "rehearse":
+        check(SPLIT, "not a catalog upgrade")
     if action == "await-reports":
         return await_reports()
     if action == "rollback":
         check(CURRENT.resolve() in (PREVIOUS, WEB), "unrelated release")
+        if SPLIT:
+            check(not os.path.lexists(ready), "reconcile post-confirmation inventory first")
         if REVIEW:
             run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=STAGE)
             change_catalog(reverse=True)
         if CURRENT.resolve() == WEB:
             run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=PREVIOUS)
             switch(PREVIOUS)
+        elif SPLIT:
+            # Conversion might have stopped the old gateway before switching.
+            run("systemctl", "start", SERVICE)
         if PUBLICATION:
             remove_projection()
         if DELIVERY:
@@ -532,14 +551,22 @@ def main(action):
         run("cmp", PREVIOUS / "enrollment.json", WEB / "enrollment.json")
     if INVENTORY or ORGANIZED:
         run("cmp", STAGE / "clusterpilot-services", WEB / "clusterpilot-services")
-        folder = POLICY.parent / "inventory-21"
+        folder = POLICY.parent / ("inventory-26" if SPLIT and action in ("confirm", "verify") else "inventory-21")
         db = folder / "services.sqlite"
         check(folder.is_dir() and not folder.is_symlink() and db.is_file() and not db.is_symlink()
               and db.stat().st_nlink == 1 and folder.stat().st_uid == db.stat().st_uid == POLICY.stat().st_uid
               and not (folder.stat().st_mode | db.stat().st_mode) & 0o077, "private inventory")
+    if action == "rehearse":
+        split_inventory(False)
     if action == "activate":
+        if SPLIT:
+            check(not os.path.lexists(ready) and not os.path.lexists(POLICY.parent / "inventory-26"),
+                  "review existing inventory before retry")
         protect()
         try:
+            if SPLIT:
+                run("systemctl", "stop", SERVICE)
+                split_inventory(True)
             if DELIVERY:
                 install_status()
             if PUBLICATION:
@@ -563,13 +590,23 @@ def main(action):
         ).strip() + "/exe").resolve() == WEB / "clusterpilot-web", "unexpected running version")
     if action == "confirm":
         unprotect()
+        if SPLIT:
+            try:
+                ready.touch(mode=0o644, exist_ok=False)
+            except OSError:
+                main("rollback")
+                raise
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=("prepare", "activate", "await-reports", "confirm", "rollback", "verify"))
+    p.add_argument("action", choices=("prepare", "rehearse", "activate", "await-reports", "confirm", "rollback", "verify"))
     args = p.parse_args()
     try:
+        if SPLIT and args.action in ("activate", "confirm", "rollback"):
+            # Queue a simultaneous timeout behind the active switch or confirmation.
+            lock = os.open(STAGE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            fcntl.flock(lock, fcntl.LOCK_EX)
         main(args.action)
         print("gateway", args.action, "OK")
     except (OSError, ValueError, TypeError, subprocess.SubprocessError) as exc:

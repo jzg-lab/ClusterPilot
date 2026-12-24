@@ -9,11 +9,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from bundles import ROOT, WORK, READER, role
 
 sys.path.insert(0, str(ROOT / "scripts"))
-from migrate_service_inventory import migrate, encode
+from migrate_service_inventory import migrate, encode, stage_release
 from review_service_inventory import review
 
 MEMBERS = json.loads((ROOT / "deploy/peer/inventory/members.json").read_text())
@@ -264,7 +266,35 @@ def interrupted_source(root, reader):
         return checked
 
 
+def release_copy(root, reader):
+    old, new = root/"inventory-21", root/"inventory-26"
+    seed(old, reader)
+    (old/"schedule.json").write_text('{"devices":{"A":{"last":{"outcome":"unchanged"}}}}')
+    prior, site = root/"web24", root/"web26"
+    for package, binary in [(prior, reader), (site, READER)]:
+        package.mkdir()
+        (package/"clusterpilot-services").symlink_to(binary)
+        (package/"enrollment.json").write_bytes((old/CONFIG).read_bytes())
+    policy = SimpleNamespace(parent=root, stat=lambda: SimpleNamespace(st_uid=1, st_gid=1))
+    run = subprocess.run
+    def local(*args, **opts):
+        assert opts.pop("user") == opts.pop("group") == 1 and opts.pop("extra_groups") == []
+        return run(*args, **opts)
+    # No privileged operation in this replay. Exercise both readers as the test user.
+    with patch("subprocess.run", local), patch("os.chown"), patch("builtins.print"):
+        stage_release(prior, site, WORK, policy, False)
+        assert not new.exists()
+        stage_release(prior, site, WORK, policy, True)
+        assert (old/"schedule.json").read_bytes() == (new/"schedule.json").read_bytes()
+        try:
+            stage_release(prior, site, WORK, policy, True)
+            raise AssertionError("repeat must not replace an installed copy")
+        except ValueError:
+            pass
+
+
 def replay(root, reader):
+    release_copy(root, reader)
     old, migrated, fresh = root/"old", root/"migrated", root/"fresh"
     seed(old, reader)
     before, legacy, baseline = measure(old, reader)

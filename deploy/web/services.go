@@ -38,7 +38,7 @@ type serviceInventory struct {
 func (g *gateway) enableServices() error {
 	node := os.Getenv("CP_SERVICE_NODE")
 	if node == "" {
-		return g.enableFleet("/opt/clusterpilot-web", "/var/lib/clusterpilot-web/inventory-21")
+		return g.enableFleet("/opt/clusterpilot-web", "/var/lib/clusterpilot-web/inventory-26")
 	}
 	profile := os.Getenv("CP_SERVICE_PROFILE")
 	until, err := strconv.ParseInt(os.Getenv("CP_SERVICE_UNTIL"), 10, 64)

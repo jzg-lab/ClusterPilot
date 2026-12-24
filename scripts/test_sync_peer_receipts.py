@@ -25,6 +25,7 @@ class SyncTest(unittest.TestCase):
                 return json.dumps(dict(state="source_missing", request_id=rid)).encode() + b"\n"
             else:
                 self.assertIn("current_receipts.py publish", cmd)
+                self.assertIn("20261224-web26-catalog) cd /opt/clusterpilot-releases/20261224-r26-catalog", cmd)
                 published.append(True)
             return b""
 
