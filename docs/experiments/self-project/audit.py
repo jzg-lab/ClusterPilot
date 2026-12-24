@@ -138,6 +138,24 @@ def verify_inventory(previous):
     check([sum(int(r[k]) for r in counts) for k in ("system", "deployments", "unrecognized", "linked")]
           == [329, 6, 1, 5], "web22 grouping counts")
     print("OK · web22 four original observations, six deployments, five previously linked records")
+    with (folder / "web22-reports.tsv").open(encoding="utf-8", newline="") as stream:
+        reports = list(csv.DictReader(stream, delimiter="\t"))
+    check(len(reports) == 22, "web22 observation count")
+    prior, observed = -1, {}
+    for report in reports:
+        at = int(report["check_s"])
+        check(prior < at < 720 and report["delivery"] == "confirmed", "web22 report window")
+        prior = at
+        for node in ("A", "B", "C", "Mac"):
+            if report[node] == "-":
+                check(node not in observed, "lost an observed node")
+                continue
+            stamp = int(report[node])
+            check(observed.get(node, 0) <= stamp <= at < stamp + 75, "unexpected report age or order")
+            observed[node] = stamp
+        check((len(observed) == 4) == (at == 249), "wrong first complete observation")
+    check(prior == 249, "missing complete observation")
+    print("OK · web22 four fresh reports and confirmed delivery at +249s")
 
 
 def main():
