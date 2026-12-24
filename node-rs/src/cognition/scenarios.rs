@@ -2629,3 +2629,6 @@ fn atlas_preserves_isolates_scope_and_version_across_pages() {
 mod dependency_pages;
 #[path = "pattern_scenarios.rs"]
 mod pattern_scenarios;
+
+#[path = "current_tests.rs"]
+mod current_tests;
