@@ -1,6 +1,6 @@
 import {$,el,button,icon,rpc,show,close} from "../view.js";
-import {owner} from "./catalog.js";
-import {organizedGroups,purpose,projectLead} from "./organization.js";
+import {owner,serviceGroups} from "./catalog.js";
+import {purpose,projectLead} from "./organization.js";
 import {checkDate,checkDetails,scheduleDialog} from "./schedule.js";
 import {artwork,person} from "./art.js";
 import {reduced} from "./globe.js";
@@ -122,7 +122,7 @@ export function serviceDiscovery({fail,refresh,choose}) {
     const visible=lists.some(g=>g.items.some(n=>active.includes(n)));
     bubble.hidden=!visible;
   }
-  function view(node,device,advanced,previous) {
+  function view(node,device,advanced) {
     hide();
     const entered=seenDevice!==device?.id;
     seenDevice=device?.id;
@@ -135,26 +135,11 @@ export function serviceDiscovery({fail,refresh,choose}) {
       banner.hidden=false;
     }
     if(!active?.length||(!node.programs&&!active.includes(node)))return;
-    // Keep fleet questions with the inventory so switching devices never resizes the globe.
-    const parent=scan.node||document.body.dataset.space==="host"?$("overview").firstElementChild:$("earth");
-    const before=parent===$("earth")?null:(parent.querySelector(".organized-list")??parent.firstElementChild).nextSibling;
-    if(bubble.parentElement!==parent) {
-      parent.insertBefore(bubble,before);
-      bubble.hidden=false;
-      if(previous?.width&&innerWidth>780) {
-        const dest=bubble.getBoundingClientRect();
-        const entering=parent!==$("earth");
-        bubble.animate([{transform:"translate("+(previous.x-dest.x)*.04+"px,0) scale(.98)",opacity:0},
-          {transform:"none",opacity:1}],{duration:250,delay:entering?160:0,fill:"backwards",easing:"cubic-bezier(.27,.75,.32,1)"});
-        const list=$("overview").querySelector(".programs-on-host");
-        if(list&&previous.list){
-          const dy=previous.list.top-list.getBoundingClientRect().top;
-          for(let part=list;part;part=part.nextElementSibling) {
-            if(part.offsetHeight)part.animate([{translate:"0 "+dy+"px"},{translate:"0 0"}],
-              {duration:210,easing:"cubic-bezier(.2,.75,.32,1)"});
-          }
-        }
-      }
+    // The question belongs to the inventory. It must never resize the map.
+    const parent=$("overview").firstElementChild;
+    if(bubble.parentElement!==parent){
+      const anchor=parent.querySelector(".organized-list")??parent.firstElementChild;
+      parent.insertBefore(bubble,anchor.nextSibling);
     }
     bubble.hidden=false;
   }
@@ -266,7 +251,7 @@ export function serviceDiscovery({fail,refresh,choose}) {
     const first=nodes[0],scope=first.observation.scope;
     const multiple=scan.node&&nodes.length>1;
     const lead=scan.node&&projectLead(first.observation,scan,catalog.projects);
-    const folder=scan.node&&organizedGroups(catalog.objects.get(scan.device)).find(g=>g.items.includes(first));
+    const folder=scan.node&&serviceGroups(catalog.objects.get(scan.device),"overview").find(g=>g.items.includes(first));
     const part=folder?.children?.find(g=>g.items.includes(first));
     const target=!lead&&folder?.kind==="folder"?folder.group+(part?" · "+part.label:""):first.name;
     const title=scan.node?"哪个项目在用「"+target+"」？":nameList(nodes)+" 给哪个项目用？";
@@ -293,10 +278,5 @@ export function serviceDiscovery({fail,refresh,choose}) {
     bubble.scrollIntoView({block:"nearest",behavior:reduced.matches?"instant":"smooth"});
     bubble.querySelector("button")?.focus({preventScroll:true});
   }
-  function position(){
-    if(reduced.matches||bubble.hidden)return null;
-    const {x,width}=bubble.getBoundingClientRect();
-    return {x,width,list:$("overview").querySelector(".programs-on-host")?.getBoundingClientRect()};
-  }
-  return {bind,activate,view,clear,hide,edit,editor,receipt,ask,position,controls,focusServices};
+  return {bind,activate,view,clear,hide,edit,editor,receipt,ask,controls,focusServices};
 }

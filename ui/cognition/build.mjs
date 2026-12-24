@@ -3,6 +3,7 @@
 import {build} from "esbuild";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
+import terrain from "../prototype/assets/relief.js";
 process.chdir(fileURLToPath(new URL("..",import.meta.url)));
 const read=p=>readFile(p,"utf8");
 const lab=process.argv.includes("--service-lab");
@@ -11,13 +12,16 @@ const [shell,css,pilot,credits]=await Promise.all([
   read("cognition/index.html"),read("cognition/style.css"),read("cognition/pilot.css"),
   Promise.all(["three","lucide"].map(name=>read("node_modules/"+name+"/LICENSE")))
 ]);
+const worker=published?await build({absWorkingDir:process.cwd(),entryPoints:["cognition/world/terrain-worker.js"],
+  bundle:true,minify:true,write:false,target:"es2022",format:"iife"}):null;
 const bundle=await build({absWorkingDir:process.cwd(),entryPoints:["cognition/app.js"],bundle:true,minify:true,write:false,
-  define:{__WORLD__:String(published)},
+  define:{__WORLD__:String(published),__SERVICE_LAB__:String(lab),__TERRAIN_WORKER__:JSON.stringify(worker?.outputFiles[0].text??"")},
   target:"es2022",format:"iife",legalComments:"inline",banner:{js:"/*!\n"+credits.join("\n")+"\n*/"}});
 const js=bundle.outputFiles[0].text.replace(/<\/script/gi,"<\\/script");
 if(published){
   const output=lab?"concept-dist/services":"web-dist";
   await mkdir(output+"/static",{recursive:true});
+  if(!lab)await writeFile(output+"/static/terrain.bin",Buffer.from(terrain,"base64"));
   const [world,technician,art,styles,connections,shelf]=await Promise.all(
     ["index.html","technician.html","art.html","style.css","connections.css","shelf.css"].map(file=>read("cognition/world/"+file)));
   const modes=shell.match(/<nav id="modes"[\s\S]*?<\/nav>/)[0];

@@ -1,5 +1,5 @@
 import {$,el,button,icon,type,show as dialog,close} from "../view.js";
-import {purpose,serviceSections} from "./organization.js";
+import {purpose,serviceSections,serviceTitle} from "./organization.js";
 import {serviceGroups} from "./catalog.js";
 import {artwork,ns,observationText,person} from "./art.js";
 import {reduced} from "./globe.js";
@@ -120,7 +120,7 @@ export function connections({choose,ask,inspect}) {
         const obs=item.observation;
         const sub=el("small",obs?.current&&obs.running&&!obs.status_at?"online":"",obs?observationText(obs):type(item)[1]);
         const info=obs&&host.discovery?.node&&purpose(obs);
-        const title=info&&info.kind!=="unknown"?info.title:item.name;
+        const title=serviceTitle(item,info,group);
         const card=node(item,"service-card",artwork(item),el("b","",title),sub);
         if(obs?.scope)card.title=obs.scope+" / "+obs.role;
         if(info)card.setAttribute("aria-label",title+" · "+card.title+" · "+sub.textContent);

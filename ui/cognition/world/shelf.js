@@ -1,5 +1,6 @@
 import {el,button,icon,pageRows} from "../view.js";
-import {containsGroup,matchesService,purpose,organizedGroups} from "./organization.js";
+import {containsGroup,matchesService,purpose,serviceTitle} from "./organization.js";
+import {serviceGroups} from "./catalog.js";
 import {observationText} from "./art.js";
 
 const icons={folder:"Folder",project:"FolderOpen",compose:"Boxes",system:"Cpu",component:"Network",
@@ -14,10 +15,10 @@ export function explanation(obs,info) {
     el("code","",original(obs)));
 }
 
-function serviceRow(node,choose,projects,titles) {
+function serviceRow(node,choose,projects,titles,group) {
   const obs=node.observation;
   const info=obs&&purpose(obs);
-  const title=info&&info.kind!=="unknown"?info.title:node.name;
+  const title=serviceTitle(node,info,group);
   const label=el("span","program-name",el("b","",title));
   const row=button(label,null,()=>choose(node.id),"object-link app-link service-row");
   row.dataset.ref=node.id;
@@ -70,7 +71,6 @@ function basis(g) {
 export function shelf(device,{group,service,choose,filter,expanded,change}) {
   const scan=device.discovery;
   const projects=new Map(device.projects.map(({project})=>[project.id,project.name]));
-  const groups=organizedGroups(device);
   const filters=el("div","filter-services organized-filters");
   const holder=el("div","programs-on-host organized-list");
   const extra=el("select","service-options");
@@ -84,7 +84,7 @@ export function shelf(device,{group,service,choose,filter,expanded,change}) {
     }
     change(filter,expanded);
   }
-  function section(g,parent) {
+  function contents(g,parent) {
     const parts=[];
     const note=parent?null:basis(g);
     if(note)parts.push(plain(note));
@@ -100,11 +100,14 @@ export function shelf(device,{group,service,choose,filter,expanded,change}) {
         }
       }
       // Keep the original name when two different programs have the same plain-language title.
-      const titles=filter==="overview"&&g.items.map(n=>n.observation&&purpose(n.observation).title);
-      parts.push(pageRows(g.items,n=>serviceRow(n,choose,projects,titles),"服务"));
+      const titles=filter==="overview"&&g.items.map(n=>serviceTitle(n,n.observation&&purpose(n.observation),g));
+      parts.push(pageRows(g.items,n=>serviceRow(n,choose,projects,titles,g),"服务"));
     }
+    return parts;
+  }
+  function section(g,parent) {
     const opened=filter!=="overview"||containsGroup(g,expanded);
-    const box=group(heading(g,scan,parent),parts,null,"program-list organized "+g.kind,opened);
+    const box=group(heading(g,scan,parent),()=>contents(g,parent),null,"program-list organized "+g.kind,opened);
     const toggle=box.firstElementChild;
     if(filter==="overview"){
       sections.set(g,toggle);
@@ -117,7 +120,7 @@ export function shelf(device,{group,service,choose,filter,expanded,change}) {
   }
   function render() {
     sections.clear();
-    const lists=filter==="overview"?groups:organizedGroups(device,filter);
+    const lists=serviceGroups(device,filter);
     holder.replaceChildren(...lists.map(g=>section(g)));
     if(!lists.length)holder.append(plain("没有匹配的服务。"));
     for(const [key,b] of buttons)b.setAttribute("aria-pressed",key===filter);

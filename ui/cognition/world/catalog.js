@@ -104,8 +104,15 @@ export function catalog(scene, details, live) {
   return {objects,devices,projects,links,hosts,live,home:devices.find(d=>d.home),truncated:scene.view.truncated,partial:scene.view.partial};
 }
 
+// A sync creates new device records. Share only the current record's
+// overview between the tooltip, service list, prompt and digital space.
+const overviews=new WeakMap();
 export function serviceGroups(device,filter="current") {
-  if(device.discovery?.node)return organizedGroups(device,filter);
+  if(device.discovery?.node){
+    if(filter!=="overview")return organizedGroups(device,filter);
+    if(!overviews.has(device))overviews.set(device,organizedGroups(device));
+    return overviews.get(device);
+  }
   const groups=new Map();
   for(const node of device.programs) {
     const observation=node.observation;
@@ -146,6 +153,7 @@ export function attachObservations(data,sample) {
   if(!sample.live)data.discovery=sample;
   else if(!sample.node)data.serviceInventory=sample;
   device.discovery=sample;
+  overviews.delete(device);
   const items=new Map(sample.items.map(item=>[item.id,item]));
   for(const node of device.programs)if(items.has(node.id)) {
     const item=items.get(node.id);

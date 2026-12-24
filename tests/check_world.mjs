@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {allowed,catalog,inventory,reading,sample,localHost,serviceGroups,attachObservations} from "../ui/cognition/world/catalog.js";
-import {organizedGroups,matchesService,purpose,projectLead,serviceSections,containsGroup} from "../ui/cognition/world/organization.js";
+import {organizedGroups,matchesService,purpose,projectLead,serviceSections,containsGroup,serviceTitle} from "../ui/cognition/world/organization.js";
 import {directoryScene} from "../ui/cognition/world/directory.js";
 
 const registry=JSON.parse(await readFile(new URL("../deploy/web/workspace/project.json",import.meta.url),"utf8"));
@@ -134,6 +134,38 @@ test("an interrupted local continuation is marked as partial, not an empty host"
   assert.equal(output.view.partial,true);
   assert.equal(output.view.truncated,true);
   assert.equal(output.view.until,60);
+});
+
+test("only complete inner rings avoid re-reading edges, page cursors and expiry survive batching",async()=>{
+  const device=id=>({id,class:{entity:"device"}});
+  const edge=(source,target)=>({fact:{id:target,type:"link",source,target}});
+  const view={at:{},nodes:[{id:1,class:{entity:"project"}},device(2),device(3)],
+    facts:[edge(1,2),edge(2,3)],until:90,truncated:false};
+  for(const [folded,truncated] of [[[],false],[[2],false],[[],true]]){
+    const roots=[],continued=[];
+    const page={nodes:[],facts:[],until:85,truncated:false};
+    async function batch(queries){
+      assert.ok(queries.length<=8);
+      return queries.map(req=>{
+        if(req.plane?.layer==="hosts")return {...page,truncated:true,after:{id:3}};
+        if(req.op==="explore"){
+          roots.push(req.walk.root.id);
+          if(req.walk.root.id===3)return {...page,truncated:true,cursor:"continue"};
+        }
+        return page;
+      });
+    }
+    async function read(req){
+      continued.push(req.after?.id??req.cursor);
+      return {...page,nodes:[device(req.after?4:5)],until:req.after?80:50};
+    }
+    const result=await directoryScene({focus:1,folded,view:{...view,truncated}},read,{batch,depth:2});
+    assert.deepEqual(roots,truncated||folded.length?[1,2,3,4]:[3,4]);
+    assert.deepEqual(continued,[3,"continue"]);
+    assert.deepEqual([...result.details.keys()],[2,3,4,5]);
+    assert.equal(result.view.until,50);
+    assert.equal(result.view.partial,false);
+  }
 });
 
 test("the live directory reader includes an independent machine and continues through 1001 programs",async t=>{
@@ -271,6 +303,16 @@ test("one application folder keeps the different scopes, raw IDs and selection b
   assert.equal(organizedGroups(device,"containers").filter(g=>g.source==="compose").length,5);
   assert.deepEqual(serviceSections(groups).flatMap(g=>g.items.map(n=>n.id)).sort((a,b)=>a-b),programs.map(n=>n.id));
   assert.deepEqual(device,original);
+  add("docker","remnanode",{source:"docker"});
+  const combined=organizedGroups(device).find(g=>g.group==="Remnawave");
+  assert.equal(combined.items.length,12);
+  assert.equal(combined.children.length,4);
+  const connections=combined.children.find(g=>g.label==="网络连接");
+  assert.deepEqual(connections.items.map(n=>n.observation.source).sort(),["compose","docker"]);
+  assert.deepEqual(connections.items.map(n=>serviceTitle(n,purpose(n.observation),connections)).sort(),
+    ["网络连接 · 应用内","网络连接 · 独立"].sort());
+  assert.deepEqual(serviceSections([combined]).flatMap(g=>g.items.map(n=>n.id)).sort((a,b)=>a-b),
+    [1,2,3,4,5,6,7,8,9,10,11,programs.length]);
 });
 
 test("standalone network programs, conflicting owners and cross-deployment projects stay distinct",()=>{
@@ -298,4 +340,48 @@ test("standalone network programs, conflicting owners and cross-deployment proje
   const conflict=organizedGroups({...device,programs:[programs[5],programs[6],entry]});
   assert.equal(conflict.length,3);
   assert.deepEqual(entry.observation.projects,[]);
+});
+
+test("a custom application uses the same folders on every machine, across service sources",()=>{
+  for(const key of ["A","B","C","D","future-host"]){
+    const programs=[];
+    const add=(source,role,scope=source,projects=[],current=true)=>{
+      const id=programs.length+1;
+      programs.push({id,name:role,observation:{id,source,scope,role,projects,current,state:"running",running:1}});
+    };
+    add("compose","api","oak-lab",[55]);
+    add("compose","postgres","oak-lab");
+    add("compose","web","oak-lab-edge");
+    add("systemd","oak-lab-worker.service");
+    add("docker","oak-lab-redis");
+    add("systemd","oak-lab-next.service");
+    add("docker","oak-laboratory-redis");
+    add("systemd","systemd-networkd.service");
+    add("systemd","oak-lab-api.service","system",[],false);
+    add("docker","oak-lab-backup","docker",[56]);
+    add("systemd","northwind.service");
+    add("systemd","northwind-web.service");
+    add("systemd","prod.service");
+    add("systemd","prod-worker.service");
+    add("docker","nginx-web");
+    add("systemd","nginx.service");
+    const projects=[{project:{id:55,name:"茶社"}},{project:{id:56,name:"单独备份"}}];
+    const device={key,discovery:{node:key},projects,programs},before=structuredClone(device);
+    const groups=serviceGroups(device,"overview");
+    const folder=name=>groups.find(g=>g.group===name);
+    const ids=g=>g.items.map(n=>n.id).sort((a,b)=>a-b);
+    const app=folder("茶社");
+    assert.deepEqual(ids(app),[1,2,3,4,5],key);
+    assert.deepEqual(app.children.map(g=>g.label).sort(),["主应用","访问入口","后台任务","缓存"].sort());
+    assert.equal(app.assigned,1);
+    assert.deepEqual(ids(folder("系统服务")),[8]);
+    assert.deepEqual(ids(folder("单独备份")),[10]);
+    assert.deepEqual(ids(folder("northwind")),[11,12]);
+    assert.equal(folder("northwind").summary,"网页界面");
+    assert.deepEqual(ids(folder("其他程序")),[6,7,13,14,15,16]);
+    assert.deepEqual(serviceGroups(device,"history").flatMap(g=>g.items.map(n=>n.id)),[9]);
+    assert.deepEqual(serviceSections(groups).flatMap(g=>ids(g)).sort((a,b)=>a-b),programs.filter(n=>n.observation.current).map(n=>n.id));
+    assert.deepEqual(device,before);
+    assert.equal(serviceGroups(device,"overview"),groups);
+  }
 });

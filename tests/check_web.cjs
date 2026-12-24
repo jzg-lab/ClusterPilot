@@ -271,6 +271,8 @@ async function checkGlobe(page, label) {
   if(process.env.CP_COGNITION_BROWSER==="1"){
     await page.locator(".graph-link").click();
     await page.locator("#identity h1").filter({hasText:"ClusterPilot"}).waitFor();
+    assert.equal(await page.evaluate(()=>performance.getEntriesByType("resource")
+      .some(e=>new URL(e.name).pathname==="/static/terrain.bin")),false);
     assert.equal(await page.locator("#range").innerText(),"全部关系 · 17 个对象");
     assert.equal(await page.locator("#organize:visible,#tasks-button:visible,#lab-button:visible,[data-tab=history]:visible").count(),0);
     await page.locator(".tag.machine").first().waitFor();
@@ -389,7 +391,7 @@ async function checkSample(browser){
     await page.setViewportSize({width:1200,height:915});
     await page.emulateMedia({reducedMotion:"reduce"});
     await page.goto(line);
-    await page.locator("#earth #intent:visible").waitFor();
+    await page.locator("#overview #intent:visible").waitFor();
     await page.locator("#viewport canvas[data-ready=true]").waitFor();
     assert.equal(new URL(page.url()).hash,"");
     assert.match(await page.locator("#overview").innerText(),/4 项服务，5 个实例/);
@@ -579,11 +581,92 @@ async function checkSchedule(owner,phone){
   console.log("Schedule settings passed across management, desktop and 320px phone, including concurrent saves");
 }
 
+async function checkRotation(page){
+  const result=await page.evaluate(async()=>{
+    const canvas=document.querySelector("#viewport canvas"),ctx=canvas.getContext("2d");
+    const ellipse=ctx.ellipse,drawImage=ctx.drawImage;
+    let center,offset,sharp=false;
+    const frame=()=>new Promise(requestAnimationFrame);
+    // Compare the selected rack's actual locating ring with the earth's centre.
+    ctx.ellipse=function(x,y,r,h,...args){
+      if(r===525)center=this.getTransform();
+      if(r===74&&x===0&&y===0){
+        const m=this.getTransform();
+        offset=Math.hypot(m.e-center.e,m.f-center.f);
+      }
+      return ellipse.call(this,x,y,r,h,...args);
+    };
+    ctx.drawImage=function(source,...args){
+      if(args[0]===-500&&args[1]===-500)sharp=source instanceof ImageBitmap&&source.width>=960;
+      return drawImage.call(this,source,...args);
+    };
+    const rows=[];
+    try{
+      for(const name of ["北京","东京","土耳其","香港"]){
+        if(name==="香港"){
+          // Interrupt an in-flight turn twice. Only the last target should win.
+          for(const id of [32,4294967295]){
+            document.querySelector('#directory [data-id="'+id+'"]').click();
+            await frame();
+          }
+        }
+        const chosen=[...document.querySelectorAll("#directory .asset")].find(b=>b.textContent.includes(name));
+        const start=performance.now(),positions=new Set();
+        sharp=false;offset=Infinity;
+        chosen.click();
+        let error=0,frames=0;
+        do{
+          await frame();
+          const {width,height}=canvas.getBoundingClientRect();
+          error=Math.max(error,Math.abs(width*canvas.height/(height*canvas.width)-1),Math.abs(center.a/center.d-1));
+          positions.add(Math.round(offset));
+          frames++;
+        }while((offset>.01||!sharp)&&performance.now()-start<3500);
+        rows.push({name,positions:positions.size,offset:Math.round(offset*100)/100,error,frames,sharp,
+          selected:document.querySelector("#sites [aria-pressed=true]:not([hidden])")?.dataset.id===chosen.dataset.id,
+          folders:[...document.querySelectorAll("#overview .organized-list > .folder > button .group-label b")].map(b=>b.textContent)});
+      }
+    }finally{ctx.ellipse=ellipse;ctx.drawImage=drawImage}
+    return rows;
+  });
+  for(const r of result){
+    assert.ok(r.error<.005&&r.positions>=3&&r.offset===0&&r.selected&&r.sharp,JSON.stringify(r));
+    assert.equal(r.folders.filter(name=>name==="ClusterPilot").length,1,r.name);
+  }
+  console.log("Four selected racks rotated to center, round throughout, high resolution restored",JSON.stringify(result));
+}
+
 async function checkFleet(owner,phone){
-  await owner.goto(site+"/?device=B");
+  if(process.env.CP_NAV_PROFILE==="1")await require("../docs/experiments/self-project/discovery/navigation.cjs")(owner,site+"/?device=B");
   const check=page=>page.locator("#overview .live-check");
-  await check(owner).filter({hasText:"每天一次"}).waitFor();
+  let release,reads=0,batches=0;
+  const held=new Promise(resolve=>{release=resolve});
+  await owner.route("**/static/terrain.bin",async route=>{await held;return route.continue()});
+  await owner.route("**/api/cognition",route=>{
+    reads++;
+    if(route.request().postDataJSON()?.directory&&++batches===1)return route.abort();
+    return route.continue();
+  });
+  try{
+    await owner.goto(site+"/?device=B");
+    await check(owner).filter({hasText:"每天一次"}).waitFor();
+    assert.equal(await owner.locator("#viewport canvas[data-ready]").count(),0);
+    assert.ok(batches>=3);
+    const before=reads;
+    await owner.locator("#digital").click();
+    await owner.locator("#stack .base-card").filter({hasText:"香港"}).waitFor();
+    await owner.locator('#directory [data-id="32"]').click();
+    await owner.locator("#stack .base-card").filter({hasText:"东京"}).waitFor();
+    await owner.locator("#real").click();
+    await owner.locator("#overview h1").getByText("东京 C").waitFor();
+    assert.equal(reads,before);
+  }finally{release()}
   await owner.waitForSelector("#viewport canvas[data-ready]");
+  await owner.waitForSelector('#sites [aria-pressed=true][data-id="32"]');
+  await owner.unroute("**/static/terrain.bin");
+  await owner.unroute("**/api/cognition");
+  console.log("Recovered a dropped batch. Directory and both spaces usable before terrain, without repeated graph reads");
+  await checkRotation(owner);
   const layout=await owner.evaluate(async()=>{
     const canvas=document.querySelector("#viewport canvas"),samples=[];
     function sample(){
@@ -609,6 +692,7 @@ async function checkFleet(owner,phone){
   const root=album.locator(":scope > .fold-button");
   assert.match(await root.innerText(),/8 项/);
   assert.equal(await groups.locator(".fold-button[aria-expanded=true]").count(),0);
+  assert.equal(await groups.locator(".service-row").count(),0);
   assert.ok(await groups.locator(".fold").evaluateAll(folds=>folds.every(f=>f.inert&&f.offsetHeight===0)));
   assert.equal(await groups.locator(".group-label b").getByText("ClusterPilot",{exact:true}).count(),1);
   assert.doesNotMatch(await groups.innerText(),/按部署|独立容器|独立服务|ClusterPilot 相关/);
@@ -622,7 +706,7 @@ async function checkFleet(owner,phone){
   await root.click();
   await album.getByText("工作室",{exact:true}).waitFor();
   assert.equal(await album.locator(".subfolders .fold-button").count(),2);
-  assert.ok(await album.locator(".bundle").evaluateAll(rows=>rows.every(b=>b.closest(".fold[inert]"))));
+  assert.equal(await album.locator(".bundle").count(),0);
   await capture(owner,"inventory-folders");
   await gallery.locator(".fold-button").click();
   await gallery.getByText("网页界面",{exact:true}).waitFor();
@@ -683,6 +767,7 @@ async function checkFleet(owner,phone){
   await renamed.locator(":scope > .fold-button").click();
   await renamed.getByText("4 项已确认，其余 4 项按名称归类。").waitFor();
   await renamed.getByText("工作室",{exact:true}).waitFor();
+  await renamed.getByText("相册",{exact:true}).click();
   assert.equal(await renamed.locator(".service-row .assignment").count(),4);
   await owner.locator('#directory [data-id="32"]').click();
   await owner.locator("#overview h1").getByText("东京 C").waitFor();
@@ -712,6 +797,30 @@ async function checkFleet(owner,phone){
   await check(owner).filter({hasText:"仅手动"}).waitFor();
   await groups.locator(".group-label").getByText("共享相册",{exact:true}).waitFor();
   console.log("Four devices, failed units, dated snapshot, shared projects and independent schedules passed");
+  let denied=0;
+  await owner.route("**/api/cognition",route=>{
+    if(!route.request().postDataJSON()?.directory)return route.continue();
+    denied++;
+    return route.fulfill({json:{error:"denied"}});
+  });
+  await owner.locator("#refresh").click();
+  await owner.locator("#map-status").getByText(/重新同步/).waitFor();
+  assert.equal(denied,1);
+  assert.equal(await owner.locator("#sites button,#directory .asset,#overview .organized-list").count(),0);
+  await owner.unroute("**/api/cognition");
+  await owner.locator("#refresh").click();
+  await check(owner).waitFor();
+  console.log("Directory denial clears the prior inventory without replay and sync restores it");
+  // The first download can fail before the directory arrives and retries on bind.
+  await owner.route("**/static/terrain.bin",route=>route.fulfill({status:503,body:""}));
+  await owner.goto(site+"/?device=C");
+  await owner.locator("#map-status").getByText(/地形加载失败/).waitFor();
+  await check(owner).waitFor();
+  await owner.unroute("**/static/terrain.bin");
+  await owner.locator("#refresh").click();
+  await owner.waitForSelector('#viewport canvas[data-ready]');
+  await owner.waitForSelector('#sites [aria-pressed=true][data-id="32"]');
+  console.log("Failed terrain leaves inventory usable and sync restores the selected site");
 }
 
 async function main() {

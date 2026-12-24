@@ -1,6 +1,7 @@
 package main
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"golang.org/x/crypto/acme/autocert"
@@ -70,6 +71,35 @@ func TestLimit(t *testing.T) {
 		t.Fatal("limit persisted")
 	}
 }
+func TestCognitionFileEncoding(t *testing.T) {
+	const content = "const contents = 'test';"
+	const name = "static/cognition.js"
+	assets := fstest.MapFS{name: {Data: []byte(content)}}
+	for _, accept := range []string{"br, gzip, deflate", "", "gzip;q=0, br"} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/"+name, nil)
+		r.Header.Set("Accept-Encoding", accept)
+		file(w, r, assets, name)
+		if w.Header().Get("Vary") != "Accept-Encoding" {
+			t.Fatal("missing representation header")
+		}
+		if accept != "br, gzip, deflate" {
+			if w.Header().Get("Content-Encoding") != "" || w.Body.String() != content {
+				t.Fatal("unexpected encoding")
+			}
+			continue
+		}
+		reader, err := gzip.NewReader(w.Body)
+		if err != nil || w.Header().Get("Content-Encoding") != "gzip" {
+			t.Fatal("missing gzip encoding")
+		}
+		got, err := io.ReadAll(reader)
+		if err != nil || reader.Close() != nil || string(got) != content {
+			t.Fatal("asset changed after decompression")
+		}
+	}
+}
+
 func TestOwner(t *testing.T) {
 	var count atomic.Int32
 	var backend *httptest.Server
@@ -86,7 +116,8 @@ func TestOwner(t *testing.T) {
 	}))
 	defer backend.Close()
 	g := newGateway(backend.URL, "local-only")
-	g.assets = fstest.MapFS{"index.html": {Data: []byte("private app")}, "cognition.html": {Data: []byte("private graph")}}
+	g.assets = fstest.MapFS{"index.html": {Data: []byte("private app")}, "cognition.html": {Data: []byte("private graph")},
+		"static/terrain.bin": {Data: []byte("packed terrain")}}
 	call := func(method, path, body, cookie, source string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, origin+path, strings.NewReader(body))
@@ -110,6 +141,7 @@ func TestOwner(t *testing.T) {
 	}
 	call("GET", "/static/app.js", "", "", origin, 404)
 	call("GET", "/static/cognition.js", "", "", origin, 404)
+	call("GET", "/static/terrain.bin", "", "", origin, 404)
 	call("POST", "/api/cognition", `"workspace"`, "", origin, 401)
 	if strings.Contains(call("GET", "/?view=cognition", "", "", origin, 200).Body.String(), "private graph") {
 		t.Fatal("public graph")
@@ -131,6 +163,9 @@ func TestOwner(t *testing.T) {
 		t.Fatal("cookie protections")
 	}
 	id := cookies[0].Value
+	if call("GET", "/static/terrain.bin", "", id, origin, 200).Body.String() != "packed terrain" {
+		t.Fatal("missing protected terrain")
+	}
 	call("POST", "/login", string(data), "", origin, 401)
 	if call("GET", "/?view=devices", "", id, origin, 200).Body.String() != "private app" {
 		t.Fatal("missing protected page")

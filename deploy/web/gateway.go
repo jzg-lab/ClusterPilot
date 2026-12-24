@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"embed"
 	"encoding/json"
 	"io"
@@ -43,6 +44,7 @@ func newGateway(backend, secret string) *gateway {
 }
 
 var appFiles = map[string]string{
+	"/static/terrain.bin":  "static/terrain.bin",
 	"/static/cognition.js": "static/cognition.js", "/static/cognition.css": "static/cognition.css",
 	"/": "index.html", "/style.css": "style.css", "/static/app.js": "static/app.js", "/static/scene.js": "static/scene.js",
 }
@@ -64,7 +66,7 @@ func reply(w http.ResponseWriter, status int, message string) {
 	}
 }
 
-func file(w http.ResponseWriter, fsys fs.FS, name string) {
+func file(w http.ResponseWriter, r *http.Request, fsys fs.FS, name string) {
 	blob, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		reply(w, 503, "网页资源暂时不可用。")
@@ -77,9 +79,25 @@ func file(w http.ResponseWriter, fsys fs.FS, name string) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	case strings.HasSuffix(name, ".js"):
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	case name == "static/terrain.bin":
+		w.Header().Set("Content-Type", "application/octet-stream")
 	default:
 		reply(w, http.StatusNotFound, "资源不存在。")
 		return
+	}
+	// Only compress fixed, protected assets. Never mix session or API data
+	// into the compressed response. The terrain is already gzip-packed.
+	if strings.HasPrefix(name, "static/cognition.") {
+		w.Header().Set("Vary", "Accept-Encoding")
+		for _, coding := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
+			if strings.EqualFold(strings.TrimSpace(coding), "gzip") {
+				w.Header().Set("Content-Encoding", "gzip")
+				writer, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+				_, _ = writer.Write(blob)
+				_ = writer.Close()
+				return
+			}
+		}
 	}
 	_, _ = w.Write(blob)
 }
@@ -112,12 +130,12 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case "GET", "HEAD":
 		if path == "/login.js" || path == "/login.css" {
-			file(w, loginFiles, "login"+path)
+			file(w, r, loginFiles, "login"+path)
 			return
 		}
 		if path == "/access" || !g.sessions.valid(login, time.Now()) {
 			if path == "/" || path == "/access" {
-				file(w, loginFiles, "login/index.html")
+				file(w, r, loginFiles, "login/index.html")
 				return
 			}
 			http.NotFound(w, r)
@@ -130,7 +148,7 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if view == "cognition" || view == "" {
 				if _, err := fs.Stat(g.assets, "cognition.html"); err == nil || view == "cognition" {
 					h.Set("Content-Security-Policy", h.Get("Content-Security-Policy")+"; worker-src blob:")
-					file(w, g.assets, "cognition.html")
+					file(w, r, g.assets, "cognition.html")
 					return
 				}
 			}
@@ -140,7 +158,7 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		file(w, g.assets, name)
+		file(w, r, g.assets, name)
 		return
 	case "POST":
 		if len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != origin || r.URL.RawQuery != "" {

@@ -59,8 +59,11 @@ def handoff():
 
 def check_cognition(request):
     assets = ROOT / "ui/web-dist"
-    for path, name in [("/?view=cognition", "cognition.html"), ("/static/cognition.js", "static/cognition.js"),
-                       ("/static/cognition.css", "static/cognition.css")]:
+    files = [("/?view=cognition", "cognition.html"), ("/static/cognition.js", "static/cognition.js"),
+             ("/static/cognition.css", "static/cognition.css")]
+    if (assets / "static/terrain.bin").is_file():
+        files.append(("/static/terrain.bin", "static/terrain.bin"))
+    for path, name in files:
         check(request(path, 200) == (assets / name).read_bytes(), "protected asset mismatch " + name)
 
     def rpc(body):
@@ -210,6 +213,7 @@ def main():
         if args.cognition:
             check(request("/?view=cognition", 200) == login, "expected login before project access")
             request("/static/cognition.js", 404)
+            request("/static/terrain.bin", 404)
             request("/api/cognition", 401, "workspace")
         if args.project:
             request("/api/projects", 401, {})

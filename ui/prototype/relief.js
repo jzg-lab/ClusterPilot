@@ -9,12 +9,24 @@ export function geographic(lon, lat) {
   const r = Math.cos(lat * rad);
   return [r * Math.sin(lon * rad), Math.sin(lat * rad), r * Math.cos(lon * rad)];
 }
+export function projection(lon, lat) {
+  const ca = Math.cos(lon * rad), sa = Math.sin(lon * rad);
+  const ct = Math.cos(lat * rad), st = Math.sin(lat * rad);
+  return ([a, b, c], r = 500) => {
+    const h = a * sa + c * ca;
+    return [(a * ca - c * sa) * r, (st * h - ct * b) * r, h * ct + st * b];
+  };
+}
 
 async function decode() {
   const data = atob(terrain);
   const packed = new Uint8Array(data.length);
   for (let i = 0; i < data.length; i++) packed[i] = data.charCodeAt(i);
-  const raw = new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return decodeTerrain(new Blob([packed]).stream());
+}
+
+export async function decodeTerrain(stream) {
+  const raw = stream.pipeThrough(new DecompressionStream("gzip"));
   const map = new Uint8Array(await new Response(raw).arrayBuffer());
   if (map.length !== width * height) throw Error("地形数据不完整");
 
@@ -65,8 +77,7 @@ function palette() {
 }
 const colors = palette();
 
-export function makeRelief({ map, dots }, size) {
-  const surface = document.createElement("canvas");
+export function makeRelief({ map, dots }, size, surface = document.createElement("canvas")) {
   surface.width = surface.height = size;
   const ctx = surface.getContext("2d");
   const image = ctx.createImageData(size, size);
@@ -121,7 +132,11 @@ export function makeRelief({ map, dots }, size) {
   }
 
   return function render({ lon, lat }, project) {
-    if (lat === lastLat && lon === lastLon) return surface;
+    if (lat === lastLat && lon === lastLon) {
+      // A worker transfers the bitmap after each paint, clearing the surface.
+      if (surface.transferToImageBitmap) ctx.putImageData(image, 0, 0);
+      return surface;
+    }
     if (lat !== lastLat) projectRows(lat);
     lastLat = lat;
     lastLon = lon;

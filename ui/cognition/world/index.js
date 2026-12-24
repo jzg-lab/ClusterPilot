@@ -14,26 +14,10 @@ import {bytes} from "../../capacity.js";
 const query=()=>new URLSearchParams(location.search);
 const digital=()=>query().get("view")==="cognition";
 
-async function deviceDetails(scene,at,selected,detail) {
-  const result=new Map();
-  const todo=scene.view.nodes.filter(node=>node.class.entity==="device");
-  async function collect() {
-    while (todo.length) {
-      const {id}=todo.shift();
-      const answer=selected.id===id && detail ? detail :
-        (await rpc({read:{op:"details",object:{id,at},wiki:false}})).answer;
-      sameVersion(at,answer.at);
-      result.set(id,answer);
-    }
-  }
-  await Promise.all(Array.from({length:Math.min(todo.length,4)},collect));
-  return result;
-}
-
 // This module is bundled only for the owner website. Changing space does
 // not reload the page or copy any grants into the URL.
 export function workspace({openGraph,leaveGraph,fail,refresh}) {
-  let data,at,expiry,task,graph=digital(),lastGraph,local=false,device,priorPin,lastSite,previousQuestion;
+  let data,at,expiry,task,graph=digital(),lastGraph,local=false,device,priorPin,lastSite;
   const talk=conversation();
   const map=globe({choose,moved:talk.position,interrupt:()=>{walk.skip();talk.close()}});
   const walk=itinerary(map),motion=passage();
@@ -84,14 +68,13 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     service.activate(device);
     if (graph&&!local)ui.graph(node);
     else ui.show(node,device);
-    service.view(node,device,graph&&!local,previousQuestion);
+    service.view(node,device,graph&&!local);
     focusQuestion();
     if(local)stack.show(device,node,data.focus,ui.filter(),ui.expanded());
     else if(!graph){
-      map.select(device?.id,focus&&device?.id!==lastSite);
+      map.select(device?.id,focus&&(node===device||device?.id!==lastSite));
       lastSite=device?.id;
     }
-    previousQuestion=null;
     talk.select(node);
     remember(node);
     if(priorPin&&device)motion.arrive(priorPin,local?stack.base():map.label(device.id),device.name);
@@ -121,7 +104,6 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     const restore=lastGraph?.id===node?.id;
     const useHost=!!machine&&(preferLocal??(!restore||lastGraph.local));
     priorPin=motion.begin(graph?(local?stack.base():null):map.label(machine?.id));
-    previousQuestion=service.position();
     walk.skip();
     if (graph) {
       lastGraph={id:ui.selected()?.id,local};
@@ -286,12 +268,20 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     if (!equipment) scene=(await rpc({project:{focus:{id:sample.focus,at:sample.at},
       depth:4,budget:sample.inventories?{scans:4096,output:512}:{scans:2048,output:256},folded:[]}})).scene;
     sameVersion(sample.at,scene.view.at);
-    scene=await directoryScene(scene,async read=>{
+    async function readPage(read){
       const {answer}=await rpc({read});
       sameVersion(sample.at,answer.at);
       return answer;
-    });
-    const details=await deviceDetails(scene,sample.at,selected,detail);
+    }
+    async function batch(directory){
+      const {pages,separate}=await rpc({directory});
+      if(separate)return Promise.all(directory.map(readPage));
+      if(pages?.length!==directory.length)throw Error("设备目录返回不完整");
+      for(const page of pages)sameVersion(sample.at,page.at);
+      return pages;
+    }
+    scene=await directoryScene(scene,readPage,{batch:sample.inventories?batch:null,depth:4,selected,detail});
+    const {details}=scene;
     const next=catalog(scene,details,await live);
     next.focus=sample.focus;
     if(sample.inventories){
@@ -315,14 +305,13 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
       $("digital").disabled=$("real").disabled=$("find-object").disabled=false;
       $("ask-pi").hidden=!!data.discovery||!graph&&!!data.home?.location;
       $("dashboard-link").hidden=$("trip").hidden=$("speech").inert=$("person").inert=!!data.discovery;
-      $("map-status").textContent="正在加载地球…";
       controls();
-      if (!graph) select(requested||data.objects.get(prior?.id)||data.home||data.projects[0]||data.devices[0],true);
+      if (!graph) select(requested||data.objects.get(prior?.id)||data.home||data.projects[0]||data.devices[0],!!requested);
     }};
   }
   function clear(message="请重新同步项目与设备目录。") {
     end();talk.clear();
-    expiry=at=data=lastGraph=device=priorPin=lastSite=previousQuestion=null;
+    expiry=at=data=lastGraph=device=priorPin=lastSite=null;
     motion.cancel();stack.clear();service.clear();
     local=false;layout();
     map.bind(null);
@@ -353,5 +342,6 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     const ref=history.state;
     if(ref&&["workspace","revision","policy"].every(key=>ref[key]===version[key]))return ref;
   }
-  return {prepare,clear,beforeRender,onGraph,toHost,savedSelection,until:()=>expiry??Infinity,graph:()=>graph};
+  return {prepare,clear,beforeRender,onGraph,toHost,savedSelection,until:()=>expiry??Infinity,graph:()=>graph,
+    contains:(node,version)=>data?.objects.get(node.id)===node&&["subject","workspace","revision","policy"].every(k=>at[k]===version[k])};
 }

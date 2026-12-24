@@ -1,6 +1,6 @@
 import {$,button} from "../view.js";
-import {makeAtlas} from "../../prototype/atlas.js";
-import {loadTerrain} from "../../prototype/relief.js";
+import {makeAtlas,reliefSize} from "../../prototype/atlas.js";
+import {decodeTerrain,loadTerrain} from "../../prototype/relief.js";
 
 export const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -13,21 +13,59 @@ export function globe({choose, moved, interrupt}) {
     layers:{clouds:true,waves:true,grid:false,link:false},emphasis:{}};
   const labels=new Map();
   let draw,sites=[],hits=[],home,selected,drag,frame,turn,terrain,active=false,bound=false;
+  let worker,pending,high,loading;
+  async function loadMap(){
+    if(__SERVICE_LAB__)return loadTerrain();
+    const res=await fetch("/static/terrain.bin",{redirect:"error",signal:AbortSignal.timeout(30000)});
+    if(!res.ok)throw Error("地形暂不可用");
+    return decodeTerrain(res.body);
+  }
+  function sharpen(){
+    if(typeof Worker==="undefined"||typeof OffscreenCanvas==="undefined")return;
+    const url=URL.createObjectURL(new Blob([__TERRAIN_WORKER__],{type:"text/javascript"}));
+    function fallback(){
+      worker?.terminate();
+      worker=null;
+      render(!!turn||!!drag);
+    }
+    try{
+      worker=new Worker(url);
+      worker.onerror=e=>{e.preventDefault();fallback()};
+      worker.onmessage=({data})=>{
+        const request=pending;
+        pending=false;
+        if(data.preview){
+          if(turn&&request===turn){
+            const {lon,lat,zoom}=data;
+            Object.assign(view,{lon,lat,zoom});
+            render(true,data.bitmap);
+          }
+          data.bitmap.close();
+        }else{
+          high?.bitmap.close();
+          high=data;
+        }
+        if(!turn&&!drag)render();
+      };
+      worker.postMessage(terrain);
+    }catch{fallback()}
+    finally{URL.revokeObjectURL(url)}
+  }
   const point=id=>{
     const hit=hits.find(m=>m.id===id);
     return hit && {x:hit.x-hit.r*.56,y:hit.y+hit.r*.18,size:hit.r*.77};
   };
-  function park() {
+  function park(width) {
     const a=point(home), desk=$("technician"), balloon=$("speech");
     desk.hidden=!a;
     $("relocate").hidden=!!a || home==null || !draw;
     if (!a) return;
-    const x=clamp(a.x,9,stage.clientWidth-9);
+    const x=clamp(a.x,9,width-9);
     desk.style.setProperty("--size",a.size+"px");
     desk.style.left=x+"px";
     desk.style.top=a.y+"px";
     balloon.hidden=a.y<a.size*1.5+45;
-    balloon.style.left=(clamp(x,50,stage.clientWidth-50)-x)+"px";
+    balloon.style.left=(clamp(x,50,width-50)-x)+"px";
     moved();
   }
   function placeLabels(width,height) {
@@ -35,11 +73,13 @@ export function globe({choose, moved, interrupt}) {
     const a=point(home);
     if (a) boxes.push([a.x-50,a.y-1.5*a.size-49,100,44]);
     for (const [id,label] of labels) {
-      const hit=hits.find(m=>m.id===id);
-      label.hidden=!hit;
-      if (!hit) continue;
+      label.hidden=!hits.some(h=>h.id===id);
       label.setAttribute("aria-pressed",id===view.focus);
-      const {x,y,r}=hit,w=label.offsetWidth,h=label.offsetHeight;
+    }
+    const ordered=hits.slice().sort((a,b)=>Number(b.id===view.focus)-Number(a.id===view.focus));
+    const sizes=ordered.map(({id})=>[labels.get(id).offsetWidth,labels.get(id).offsetHeight]);
+    for (const [i,{id,x,y,r}] of ordered.entries()) {
+      const label=labels.get(id),[w,h]=sizes[i];
       const top=[x-w/2,y-r-h-8],bottom=[x-w/2,y+r*.43+4];
       const left=[x-r-w-6,y-h/2],right=[x+r*.76+5,y-h/2];
       const order=id===home?[left,right,top,bottom]:y>height*.48?[bottom,left,right,top]:
@@ -52,7 +92,7 @@ export function globe({choose, moved, interrupt}) {
       label.style.top=spot[1]+"px";
     }
   }
-  function render(fast=false) {
+  function render(fast=false,relief) {
     if (!active || !draw) return;
     const width=canvas.clientWidth,height=canvas.clientHeight;
     if (width<10 || height<10) return;
@@ -61,14 +101,23 @@ export function globe({choose, moved, interrupt}) {
     if (canvas.height!==Math.round(height*ratio)) canvas.height=Math.round(height*ratio);
     view.focus=selected;
     for (const m of sites) view.emphasis[m.id]=view.focus===m.id ? .6 : 0;
-    hits=draw(view,{ratio,dx:width/2,dy:height*.475,base,scale:base/1000,fast})
+    // Only the last settled pose needs high resolution. A late reply must
+    // never replace a newer projection or move a label back to an old site.
+    if(worker&&!relief){
+      const {lon,lat}=view,size=reliefSize(base,ratio),key=[lon,lat,size].join();
+      if(high?.key===key)relief=high.bitmap;
+      else if(!fast&&!pending){pending=true;worker.postMessage({lon,lat,size,key})}
+    }
+    hits=draw(view,{ratio,dx:width/2,dy:height*.475,base,scale:base/1000,fast:fast||!!worker,relief})
       .filter(m=>m.x>4 && m.x<width-4 && m.y>8 && m.y<height-6);
-    park();
+    park(width);
     placeLabels(width,height);
     const near=view.zoom>1.01;
-    $("viewport").dataset.near=near;
-    $("enlarge").setAttribute("aria-pressed",near);
-    $("enlarge").textContent=near?"完整地球":"放大查看";
+    if($("viewport").dataset.near!==String(near)){
+      $("viewport").dataset.near=near;
+      $("enlarge").setAttribute("aria-pressed",near);
+      $("enlarge").textContent=near?"完整地球":"放大查看";
+    }
   }
   function stop() {
     cancelAnimationFrame(frame);
@@ -81,16 +130,28 @@ export function globe({choose, moved, interrupt}) {
   }
   function orient(to) {
     stop();
-    if (!active || !to || !draw) return Promise.resolve();
+    if (!active || !to) return Promise.resolve();
     const start=performance.now(),{lon,lat,zoom}=view;
     const dx=wrap(to.lon-lon),dy=to.lat-lat,dz=(to.zoom??zoom)-zoom;
+    if (!draw || reduced.matches || document.hidden || (!dx && !dy && !dz)) {
+      Object.assign(view,{lon:to.lon,lat:to.lat,zoom:to.zoom??zoom});
+      render();
+      return Promise.resolve();
+    }
     return new Promise(resolve=>{
       turn={resolve};
       function tick(time) {
         const t=reduced.matches || document.hidden ? 1 : clamp((time-start)/490,0,1);
         const s=t*t*(3-2*t);
-        Object.assign(view,{lon:wrap(lon+dx*s),lat:lat+dy*s,zoom:zoom+dz*s});
-        render(t<1);
+        const pose={lon:wrap(lon+dx*s),lat:lat+dy*s,zoom:zoom+dz*s};
+        // Keep at most one frame in flight. Project the racks only when
+        // the matching terrain arrives, skipping frames on slower devices.
+        if(worker&&t>0&&t<1){
+          if(!pending){pending=turn;worker.postMessage({...pose,size:336,preview:true})}
+        }else{
+          Object.assign(view,pose);
+          render(t<1);
+        }
         if(t<1) turn.frame=requestAnimationFrame(tick);
         else {turn=null;resolve()}
       }
@@ -138,7 +199,6 @@ export function globe({choose, moved, interrupt}) {
     draw=makeAtlas(canvas,terrain,sites);
     $("map-status").hidden=true;
     canvas.dataset.ready="true";
-    render();
   }
   function bind(directory) {
     stop();
@@ -150,6 +210,10 @@ export function globe({choose, moved, interrupt}) {
     bound=!!directory;
     home=directory?.home?.location && directory.home.id;
     if (!directory) {draw=null;canvas.width=1;delete canvas.dataset.ready;return}
+    if(!terrain){
+      if(active&&!loading)show(true);
+      $("map-status").textContent="正在加载地球…";
+    }
     for (const device of directory.devices) {
       if (!device.location) continue;
       const {id,key,location,home}=device;
@@ -169,19 +233,26 @@ export function globe({choose, moved, interrupt}) {
   function show(visible) {
     active=visible;
     if (!active) {stop();return}
-    if (terrain) {render();return}
-    loadTerrain().then(data=>{terrain=data;mount()}).catch(()=>{
+    if (terrain||loading) return;
+    if(bound)$("map-status").textContent="正在加载地球…";
+    loading=loadMap().then(data=>{
+      terrain=data;sharpen();mount();render();
+      $("home-camera").disabled=$("enlarge").disabled=false;
+    }).catch(()=>{
+      loading=null;
+      if(!bound)return;
       $("map-status").textContent="地形加载失败，仍可使用资源目录。";
       $("home-camera").disabled=$("enlarge").disabled=true;
     });
   }
   function select(id,focus=false) {
+    const changed=selected!==id;
     selected=id;
     const site=sites.find(m=>m.id===id);
-    if (focus && site && (!point(id) || view.zoom>1.01)) orient(site);
-    else render();
+    if (focus && site) orient(site);
+    else if(changed || !turn) {stop();render()}
   }
-  new ResizeObserver(()=>render()).observe(stage);
+  new ResizeObserver(()=>render(!!turn||!!drag)).observe(stage);
   return {bind,show,point,orient,select,stop,redraw:()=>render(),home:()=>home,
     pose:()=>({lon:view.lon,lat:view.lat,zoom:view.zoom}),label:id=>labels.get(id),
     restore:pose=>{stop();Object.assign(view,pose);render()}};

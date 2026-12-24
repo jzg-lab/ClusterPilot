@@ -15,9 +15,14 @@ const note=text=>el("p","fine",text);
 const short=node=>node.role || (node.inventoryOnly?"仅目录":type(node)[1]);
 
 function group(title,items,count,className="",open=true) {
-  const panel=el("div","fold",el("div","",...items));
+  const body=el("div",""),panel=el("div","fold",body);
+  function fill(){
+    if(!body.hasChildNodes())body.append(...(typeof items==="function"?items():items));
+  }
+  if(open)fill();
   const toggle=button(title,"ChevronDown",()=>{
     panel.inert=!panel.inert;
+    if(!panel.inert)fill();
     panel.classList.toggle("arrive",!panel.inert);
     toggle.setAttribute("aria-expanded",!panel.inert);
   },"fold-button");

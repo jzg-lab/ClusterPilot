@@ -126,7 +126,7 @@ export async function rpc(message){
   if(!published&&/^#[a-f0-9]{32}$/.test(location.hash))headers["X-Workspace-Key"]=location.hash.slice(1);
   // Only the published graph's navigation reads are safe to replay. Keep
   // the same object/revision and deadline. An HTTP error is a final answer.
-  const navigation=published&&(message==="workspace"||!!message?.project||
+  const navigation=published&&(message==="workspace"||!!message?.project||!!message?.directory||
     ["details","owner","plane"].includes(message?.read?.op));
   const signal=AbortSignal.timeout(message?.assistant?105000:message?.service?20000:10000);
   const options={method:"POST",headers,redirect:"error",referrerPolicy:"no-referrer",body:JSON.stringify(message),signal};

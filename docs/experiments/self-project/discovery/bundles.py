@@ -61,6 +61,29 @@ def run(folder, previous=None):
         return call({"owner": {"service": request}})
 
     at, scan = view()
+    ref = dict(id=scan["device"], at=at)
+    plane = dict(op="plane", plane={"layer": "hosts"}, after=None, limit=256)
+    details = dict(op="details", object=ref, wiki=False)
+    hop = dict(op="explore", walk=dict(root=ref, steps=[dict(direction="incoming", kind="hosted_on")],
+                                      repeat=False), budget=dict(scans=2048, output=128))
+    reads = [plane, hop, details]
+
+    def directory(queries, **extra):
+        return call({"owner": dict(directory=queries, **extra)})
+
+    pages = directory(reads)["pages"]
+    assert len(pages) == len(reads)
+    for query, page in zip(reads, pages):
+        single = call({"owner": {"read": query}})["answer"]
+        for key in ("at", "nodes", "facts", "fields", "truncated", "scanned"):
+            assert page.get(key) == single.get(key), key
+    assert len(directory([plane] * 8)["pages"]) == 8
+    for bad in ([], [plane] * 9, [dict(plane, limit=257)], [dict(details, wiki=True)],
+                [dict(hop, walk=dict(hop["walk"], repeat=True))], [plane, dict(op="owner", object=ref)]):
+        assert directory(bad) == {"error": "denied"}
+    assert directory(reads, service={"op": "inspect"}) == {"error": "denied"}
+    assert "error" in directory([dict(op="skip")])
+    assert view() == (at, scan)
     first, second = scan["bundles"]
     assert len(first) == 6 and len(second) == 2 and scan["asking"] == first
     assert len(set(first + second)) == 8
@@ -77,6 +100,8 @@ def run(folder, previous=None):
     missing, = [r["id"] for r in scan["items"] if r["identity"] is None]
     assert change([missing])["error"] == "denied"
     assert change(first, "skip")["verified"] == 6
+    assert directory(reads) == {"error": "stale"}
+    print("OK · batched directory matches individual reads, rejects writes, mixed and stale requests")
     assert change(second)["error"] == "stale"
     at, scan = view()
     assert scan["bundles"] == [second] and scan["asking"] == second

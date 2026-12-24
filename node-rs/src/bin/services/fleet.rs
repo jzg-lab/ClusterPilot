@@ -187,12 +187,68 @@ impl Fleet {
         self.workspace.accept(receipt, seed)
     }
 
+    // Group independent directory reads into one round trip. Keep the
+    // kernel's per-query policy, audit, pagination and version checks.
+    fn directory(&mut self, value: &Value) -> Outcome<Value> {
+        let reads: Vec<Query> = serde_json::from_value(value.clone())?;
+        if !(1..=8).contains(&reads.len())
+            || !reads.iter().all(|q| match q {
+                Query::Plane {
+                    plane: Plane::Layer(name),
+                    limit,
+                    ..
+                } => {
+                    *limit <= 256
+                        && matches!(
+                            name.as_str(),
+                            "hosts" | "computers" | "hardware" | "projects"
+                        )
+                }
+                Query::Details { wiki: false, .. } => true,
+                Query::Explore { walk, budget } => {
+                    !walk.repeat
+                        && walk.steps.len() == 1
+                        && budget.scans <= 2048
+                        && budget.output <= 128
+                }
+                _ => false,
+            })
+        {
+            return Err(Fault::Denied);
+        }
+        let at = self.workspace.live()?;
+        let c = ctx("viewer", "view");
+        let mut pages = Vec::new();
+        let mut bytes = 0;
+        for q in reads {
+            let page = self.workspace.kernel.query(&c, q)?;
+            if page.at != at {
+                return Err(Fault::Stale);
+            }
+            bytes += serde_json::to_vec(&page)?.len();
+            if bytes > 3 << 20 {
+                return Ok(json!({"separate":true}));
+            }
+            pages.push(page);
+        }
+        if self.workspace.live()? != at {
+            return Err(Fault::Stale);
+        }
+        Ok(json!({"pages":pages}))
+    }
+
     fn dispatch(&mut self, input: Value) -> Outcome<Value> {
         let Some(owner) = input.get("owner") else {
             return self.receive(&input["receipt"], false);
         };
         if owner.get("report").is_some() {
             return Err(Fault::Denied);
+        }
+        if let Some(reads) = owner.get("directory") {
+            if owner.as_object().is_none_or(|o| o.len() != 1) {
+                return Err(Fault::Denied);
+            }
+            return self.directory(reads);
         }
         if owner == "workspace" {
             let at = self.workspace.live()?;

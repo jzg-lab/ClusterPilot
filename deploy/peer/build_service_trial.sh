@@ -15,7 +15,7 @@ cp_build_binaries node-rs linux "$stage/web" clusterpilot-cognition clusterpilot
 install -m 644 scripts/service_summary.py deploy/peer/clusterpilot-services{.socket,@.service} "$stage/target/"
 install -m 644 deploy/peer/clusterpilot-service-events.conf "$stage/A/"
 npm run build:web --prefix ui -- --cognition
-for name in index.html style.css static/app.js static/scene.js cognition.html static/cognition.css static/cognition.js; do
+for name in index.html style.css static/app.js static/scene.js cognition.html static/cognition.css static/cognition.js static/terrain.bin; do
   install -m 644 "ui/web-dist/$name" "$stage/web/public/$name"
 done
 install -m 600 deploy/web/workspace/project.json "$stage/web/project.json"

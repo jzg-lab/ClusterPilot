@@ -92,6 +92,7 @@ SPACE_BUILDS = {
     "20261223-r21-inventory": "20261223-web21-inventory",
     "20261224-r22-groups": "20261224-web22-groups",
     "20261224-r23-groups2": "20261224-web23-groups2",
+    "20261224-r24-navigation": "20261224-web24-navigation",
 }
 HERE = Path(__file__).resolve().parent
 SPACES = HERE.parent == RELEASES and HERE.name in SPACE_BUILDS
@@ -100,14 +101,15 @@ GROUP_RETRY = HERE == RELEASES / "20261224-r23-groups2"
 REPORT_WAIT = HERE == RELEASES / "20261223-r19-spaces3" or GROUP_RETRY
 SERVICES = HERE == RELEASES / "20261223-r20-services"
 INVENTORY = HERE == RELEASES / "20261223-r21-inventory"
-ORGANIZED = HERE == RELEASES / "20261224-r22-groups" or GROUP_RETRY
+NAVIGATION = HERE == RELEASES / "20261224-r24-navigation"
+ORGANIZED = HERE == RELEASES / "20261224-r22-groups" or GROUP_RETRY or NAVIGATION
 if SPACES:
     UPGRADE = GLOBE = COGNITION = True
     PREVIOUS = RELEASES / ("20261223-web19-spaces3" if SERVICES else "20261222-web16-mist")
     if INVENTORY:
         PREVIOUS = RELEASES / "20261223-web20-services"
     if ORGANIZED:
-        PREVIOUS = RELEASES / "20261223-web21-inventory"
+        PREVIOUS = RELEASES / ("20261224-web22-groups" if NAVIGATION else "20261223-web21-inventory")
     STAGE = HERE
     WEB = RELEASES / SPACE_BUILDS[HERE.name]
     TIMER = "clusterpilot-protect-" + WEB.name.split("-", 1)[1]
@@ -296,8 +298,11 @@ def check_inventory_upgrade():
     check(schedule.is_file() and not schedule.is_symlink() and schedule.stat().st_nlink == 1
           and schedule.stat().st_uid == POLICY.stat().st_uid and not schedule.stat().st_mode & 0o077,
           "unexpected schedule")
-    for name in ("clusterpilot-web", "clusterpilot-cognition", "public/index.html", "public/style.css",
-                 "public/static/app.js", "public/static/scene.js", "public/cognition.html"):
+    unchanged = ("clusterpilot-cognition", "public/index.html", "public/style.css",
+                 "public/static/app.js", "public/cognition.html")
+    if not NAVIGATION:
+        unchanged += ("clusterpilot-web", "public/static/scene.js")
+    for name in unchanged:
         run("cmp", STAGE / name, PREVIOUS / name)
     run("cmp", STAGE / "project.json", GRAPH / "project.json")
     for name in ("members.json", "inventory_release.py"):
@@ -316,7 +321,7 @@ def prepare():
         if INVENTORY:
             prior_tool = "20261223-r20-services"
         if ORGANIZED:
-            prior_tool = "20261223-r21-inventory"
+            prior_tool = "20261224-r22-groups" if NAVIGATION else "20261223-r21-inventory"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)
@@ -325,6 +330,8 @@ def prepare():
         expected = {"index.html", "style.css", "static", "static/app.js", "static/scene.js"}
         if COGNITION:
             expected.update({"cognition.html", "static/cognition.css", "static/cognition.js"})
+            if NAVIGATION:
+                expected.add("static/terrain.bin")
             if ORGANIZED:
                 check_inventory_upgrade()
             elif INVENTORY:

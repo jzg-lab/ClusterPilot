@@ -69,6 +69,7 @@ class GatewayProtectionTest(unittest.TestCase):
             ("20261223-r21-inventory", "web21-inventory", ["12m"]),
             ("20261224-r22-groups", "web22-groups", ["12m"]),
             ("20261224-r23-groups2", "web23-groups2", ["35m", "12m"]),
+            ("20261224-r24-navigation", "web24-navigation", ["12m"]),
         ]:
             g = self.load(folder)
             self.assertEqual(g.TIMER, "clusterpilot-protect-" + version)
@@ -79,6 +80,10 @@ class GatewayProtectionTest(unittest.TestCase):
                 previous = "20261223-web21-inventory"
                 self.assertTrue(g.ORGANIZED)
                 self.assertFalse(g.INVENTORY)
+            if version=="web24-navigation":
+                previous = "20261224-web22-groups"
+                self.assertTrue(g.NAVIGATION and g.ORGANIZED)
+                self.assertFalse(g.INVENTORY or g.GROUP_RETRY)
             self.assertEqual(g.PREVIOUS.name, previous)
             self.assertEqual(g.WEB.name, folder[:9] + version)
             self.assertEqual(g.GRAPH.name, "cognition-20261223-v4")
@@ -97,7 +102,11 @@ class GatewayProtectionTest(unittest.TestCase):
                         g.await_reports()
 
     def test_groups_reuse_the_existing_inventory_and_enrollment(self):
-        g = self.load("20261224-r22-groups")
+        for folder in ("20261224-r22-groups", "20261224-r24-navigation"):
+            with self.subTest(folder):
+                self.check_reuse(self.load(folder))
+
+    def check_reuse(self, g):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
             g.RELEASES = root
@@ -121,6 +130,8 @@ class GatewayProtectionTest(unittest.TestCase):
             for name in ("index.html", "style.css", "cognition.html", "static/scene.js", "static/app.js",
                          "static/cognition.js", "static/cognition.css"):
                 (g.STAGE / "public" / name).write_text(name)
+            if g.NAVIGATION:
+                (g.STAGE / "public/static/terrain.bin").write_bytes(b"terrain")
             for name in ("clusterpilot-web", "clusterpilot-cognition", "clusterpilot-services"):
                 (g.STAGE / name).write_text("new package")
             with patch.object(g, "run") as run, patch.object(g, "check_inventory_upgrade") as guard, \
@@ -128,7 +139,9 @@ class GatewayProtectionTest(unittest.TestCase):
                     patch.object(g, "check_projection"), patch.object(g, "check_status"), patch.object(g.subprocess, "run"):
                 g.prepare()
                 guard.assert_called_once()
-                self.assertEqual(run.call_args_list[0].kwargs["cwd"], root / "20261223-r21-inventory")
+                prior = "20261224-r22-groups" if g.NAVIGATION else "20261223-r21-inventory"
+                self.assertEqual(run.call_args_list[0].kwargs["cwd"], root / prior)
+            self.assertEqual((g.WEB / "public/static/terrain.bin").exists(), g.NAVIGATION)
             self.assertEqual((g.WEB / "enrollment.json").read_text(), "original enrollment")
             self.assertEqual((g.WEB / "clusterpilot-services").read_text(), "new package")
             self.assertEqual((g.WEB / g.SERVICE).read_text(), "web21 unit")

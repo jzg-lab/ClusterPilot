@@ -50,12 +50,23 @@ const world=__WORLD__?workspace({
     sceneView.dispose();
   },
   openGraph(node,restore,host=false,inspect=false){
-    if(!state||!node)return;
+    if(!state||!node||saving)return;
+    if(!state.sample.demo&&validUntil()*1000<=Date.now()){scheduleExpiry();return}
     if(restore&&node.id===state.selected.id&&host===(state.mode==="host")){render(savedCamera);savedCamera=null;return}
     if(!host&&!inspect&&!savedCamera&&state.plan?.members.has(node.id)){pick(state.nodes.get(node.id));return}
     const equipment=!inspect&&node.class.entity==="device"&&state.nodes.has(node.id);
     const mode=host?"host":node.class==="concept"?"concept":"space";
     savedCamera=null;
+    // The service stack and the globe display the same authorized inventory.
+    // Full relations, refreshes and writes still go through the kernel.
+    if(host&&state.sample.inventories&&world.contains(node,state.at)&&!$("map").hasAttribute("aria-busy")){
+      serial++;
+      const {at,sample,scene,nodes,depth,folded}=state;
+      lastEntity=node.id;
+      state={at,sample,scene,nodes,selected:node,mode,tab:"links",depth,folded};
+      render();
+      return;
+    }
     return load({id:node.id,mode,equipment:mode==="space"&&equipment,settings:{reset:true}},{push:true});
   }
 }):null;
@@ -129,10 +140,13 @@ function render(settings){
 
 // Demo time is deliberately fixed by the host. A workspace read is only
 // valid while all its source rows and its subject's policy are still live.
+function validUntil(){
+  return Math.min(world?.until()??Infinity,state.sample.until??Infinity,...[state.scene.view,state.details,state.owner,state.atlas,state.discovery?.report,state.discovery?.before].filter(Boolean).map(a=>a.until));
+}
 function scheduleExpiry(){
   clearTimeout(expiry);
   if(state.sample.demo)return;
-  const until=Math.min(world?.until()??Infinity,state.sample.until??Infinity,...[state.scene.view,state.details,state.owner,state.atlas,state.discovery?.report,state.discovery?.before].filter(Boolean).map(a=>a.until));
+  const until=validUntil();
   const wait=until*1000-Date.now();
   if(wait<=0){
     clear();
@@ -250,7 +264,8 @@ async function load(req={},opts={}){
     if(!selected)throw Error("当前范围未返回这个对象。");
     const discovery=mode==="patterns"?await discover(at,sample,scene,req,opts.rebase):null;
     if(turn!==serial)return;
-    let detail=discovery?{}:await properties(at,selected);
+    const directoryOnly=sample.inventories&&world&&!world.graph()&&equipment;
+    let detail=discovery||directoryOnly?{}:await properties(at,selected);
     if(turn!==serial)return;
     const prepared=await world?.prepare(sample,scene,selected,detail.details,equipment,opts.rebase);
     if(turn!==serial)return;

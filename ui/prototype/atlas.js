@@ -1,11 +1,12 @@
 // Adapted from the user-supplied 微缩服务器地球.html. All drawing uses
 // a radius of 500 units. HTML labels and hit tests use the same projection.
-import { geographic as geo, makeRelief } from "./relief.js";
+import { geographic as geo, makeRelief, projection } from "./relief.js";
 
 export const places = [
   { id: "hongkong", key: "B", lon: 114.17, lat: 22.32 },
   { id: "tokyo", key: "C", lon: 139.69, lat: 35.68 },
 ];
+export const reliefSize = (base, ratio) => Math.min(1680, Math.max(960, Math.ceil(base * ratio / 240) * 240));
 export function makeAtlas(canvas, data, registered) {
   const locs = (registered ?? places).map(place => ({ ...place, p: geo(place.lon, place.lat) }));
   const C = canvas.getContext("2d"),
@@ -67,14 +68,7 @@ export function makeAtlas(canvas, data, registered) {
     C.fillStyle = col;
     C.fill();
   }
-  let ca = 1,
-    sa = 0,
-    ct = 1,
-    st = 0;
-  const proj = ([a, b, c], r = R) => {
-    let h = a * sa + c * ca;
-    return [(a * ca - c * sa) * r, (st * h - ct * b) * r, h * ct + st * b];
-  };
+  let proj;
   function ground(surface, light) {
     glow(1, 539, 326, 30, "#582d1534", "#8a603022", "#93704e07", "#66462900");
     glow(0, 538, 172, 13, "#5533241f", "#8e624300");
@@ -469,24 +463,25 @@ export function makeAtlas(canvas, data, registered) {
   return function draw(view, frame) {
     const { lon, lat, light, time, stage, progress, layers } = view;
     const { scale, dx, dy, ratio, fast } = frame;
-    ca = cos(lon * d);
-    sa = sin(lon * d);
-    ct = cos(lat * d);
-    st = sin(lat * d);
+    proj = projection(lon, lat);
     const density = scale * ratio;
     C.setTransform(1, 0, 0, 1, 0, 0);
     C.clearRect(0, 0, canvas.width, canvas.height);
     C.setTransform(density, 0, 0, density, dx * ratio, dy * ratio);
     // Keep a separate fast raster for drag. Zoom reuses the full-size cache.
-    if (fast) draft ??= makeRelief(data, 460);
-    else {
-      const size = clamp(Math.ceil((frame.base * ratio) / 240) * 240, 960, 1680);
-      if (size !== highSize) {
-        highSize = size;
-        high = makeRelief(data, size);
+    let surface = frame.relief;
+    if (!surface) {
+      if (fast) draft ??= makeRelief(data, registered ? 336 : 460);
+      else {
+        const size = reliefSize(frame.base,ratio);
+        if (size !== highSize) {
+          highSize = size;
+          high = makeRelief(data, size);
+        }
       }
+      surface = (fast ? draft : high)(view, proj);
     }
-    ground((fast ? draft : high)(view, proj), light);
+    ground(surface, light);
     if (layers.grid) grid();
     if (layers.waves) waves(time);
     if (layers.clouds) air(time);

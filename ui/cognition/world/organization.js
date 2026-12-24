@@ -24,6 +24,8 @@ describe("backup","备份任务","通常用来备份应用或数据。","app");
 describe("maintenance","维护任务","通常执行应用的定期维护。","app");
 describe("cert certbot acme","证书维护","通常用来申请或更新证书。","app");
 describe("guard","守护任务","可能用于检查或维护应用状态，具体策略未知。","app");
+describe("edge gateway proxy","访问入口","通常接收访问请求，转交给相应的应用。","app");
+describe("admin dashboard","管理后台","通常供管理员查看和调整应用设置。","app");
 
 function system(keys,title,detail){describe(keys,title,detail,"system")}
 system("ssh sshd","远程登录","为管理员提供远程终端连接。");
@@ -106,7 +108,7 @@ export function matchesService(obs,filter) {
 
 // Explicit associations win. Compose scope is only a grouping key inside
 // one device's view. Even identical names do not merge service IDs.
-function classify(obs,info,filter) {
+function classify(obs,info,filter,scopes) {
   if(!obs)return ["registered","仅有登记",8];
   if(filter==="history")return ["history","历史清单",0];
   if(obs.source==="compose")return ["compose",obs.scope,0];
@@ -114,6 +116,10 @@ function classify(obs,info,filter) {
   if(info.kind==="component")return ["component","ClusterPilot",0];
   if(info.kind==="network")return ["network","Remnawave",0];
   if(info.kind==="system")return ["system","系统服务",9];
+  if(scopes){
+    const name=unitName(obs);
+    if(scopes.has(name)||component(name,scopes))return ["companion",name,0];
+  }
   return ["other","其他程序",5];
 }
 function summarize(g,projects) {
@@ -132,36 +138,58 @@ function summarize(g,projects) {
   g.ids=[...ids];
   g.related=g.ids.map(id=>projects.get(id)).filter(Boolean);
   if(g.kind==="project"&&g.related.length)g.group=g.related.join("、");
-  const roles=[...titles];
-  g.summary=roles.slice(0,3).join("、")+(roles.length>3?"等":"");
+  g.summary=brief([...titles]);
   if(g.kind==="system")g.summary="维持服务器日常运行";
   if(g.kind==="other"&&!g.summary)g.summary="用途待识别";
   g.background=["system","registered"].includes(g.kind);
   return g;
 }
+const brief=roles=>roles.slice(0,3).join("、")+(roles.length>3?"等":"");
 
 // Only fold a known part into an existing app on this device. A common
 // first word (or a generic environment name) alone isn't evidence.
-const parts=new Map([...scopeHints,["node","网络连接"],["web","网页"],["frontend","网页"],
-  ["api","后台处理"],["backend","后台处理"],["worker","后台任务"],["admin","管理后台"]]);
+const parts=new Map([...scopeHints,["node","配套节点"],["web","网页"],["frontend","网页"],
+  ["api","后台处理"],["backend","后台处理"],["worker","后台任务"],["admin","管理后台"],
+  ["gateway","访问入口"],["proxy","访问入口"],["db","数据库"],["redis","缓存"],["backup","备份任务"]]);
+const unitName=obs=>obs.role.toLowerCase().replace(/\.service$/,"").split("@")[0];
+const generic=new Set(["test","demo","prod","stage","default","docker","system","common","shared","server","service","project"]);
+const partName=scope=>scope.match(/^(.+)[-_.]([^-_.]+)$/);
+function component(scope,scopes){
+  const match=partName(scope);
+  if(!match||!parts.has(match[2]))return;
+  const [,base,suffix]=match;
+  if(base==="remnawave")return ["Remnawave",suffix==="node"?"网络连接":parts.get(suffix)];
+  if(scopes.has(base))return [scopes.get(base),parts.get(suffix)];
+}
+function appNames(device,projects){
+  const scopes=new Map(),standalone=new Set();
+  function record(name){
+    const key=name.toLowerCase();
+    if(key.length>=4&&!generic.has(key)&&!names.has(key))scopes.set(key,name);
+  }
+  for(const name of projects.values())record(name);
+  for(const {observation:obs} of device.programs){
+    if(!obs?.current)continue;
+    if(obs.source==="compose")record(obs.scope);
+    else if(!obs.projects.length&&purpose(obs).kind==="unknown")standalone.add(unitName(obs));
+  }
+  for(const {observation:obs} of device.programs){
+    if(!obs?.current||obs.source==="compose"||obs.projects.length)continue;
+    const match=partName(unitName(obs));
+    if(match&&parts.has(match[2])&&standalone.has(match[1])&&!scopes.has(match[1]))record(match[1]);
+  }
+  return scopes;
+}
 function application(g,scopes) {
-  if(g.kind!=="compose")return [g.group,g.kind==="project"?"已关联服务":g.summary];
+  if(g.kind!=="compose"&&g.kind!=="companion")return [g.group,g.kind==="project"?"已关联服务":g.summary];
   const scope=g.group.toLowerCase();
-  const match=scope.match(/^(.+)[-_.]([^-_.]+)$/);
   if(scope==="remnanode")return ["Remnawave","网络连接"];
   if(scope==="clusterpilot")return ["ClusterPilot","主应用"];
   if(scope==="remnawave")return ["Remnawave","管理后台"];
-  if(match&&parts.has(match[2])){
-    const base=match[1];
-    if(base==="remnawave")return ["Remnawave",parts.get(match[2])];
-    if(base.length>=4&&scopes.has(base)&&!["test","demo","prod","stage","default","docker"].includes(base))
-      return [scopes.get(base),parts.get(match[2])];
-  }
-  return [g.group,deploymentHint(scope)??"主应用"];
+  return component(scope,scopes)??[scopes.get(scope)??g.group,deploymentHint(scope)??"主应用"];
 }
 
-function folders(groups,projects) {
-  const scopes=new Map(groups.filter(g=>g.kind==="compose").map(g=>[g.group.toLowerCase(),g.group]));
+function folders(groups,projects,scopes) {
   const roots=new Map(),result=[],apps=[],owners=new Map();
   function record(name,id){
     const key=name.toLowerCase();
@@ -170,7 +198,7 @@ function folders(groups,projects) {
   for(const [id,name] of projects)record(name,id);
   for(const g of groups)if(g.kind==="compose")for(const id of g.ids)record(g.group,id);
   for(const g of groups){
-    if(!["project","compose","component","network"].includes(g.kind)){result.push(g);continue}
+    if(!["project","compose","component","network","companion"].includes(g.kind)){result.push(g);continue}
     const [base,part]=application(g,scopes);
     // A part can contradict the base app's owner, never establish it.
     const key=base.toLowerCase();
@@ -187,15 +215,29 @@ function folders(groups,projects) {
     roots.get(key).children.push(g);
   }
   for(const root of roots.values()){
-    const list=root.children;
+    // Keep deployments distinct. A standalone copy can share a purpose
+    // with exactly one deployment without joining its assignment batch.
+    const byPurpose=new Map();
+    for(const g of root.children)if(g.kind==="compose")byPurpose.set(g.label,byPurpose.has(g.label)?null:g);
+    const list=root.children.filter(g=>{
+      if(!["network","companion"].includes(g.kind)||g.label==="主应用")return true;
+      const target=byPurpose.get(g.label);
+      if(!target)return true;
+      target.items.push(...g.items);
+      target.mixed=true;
+      summarize(target,projects);
+      return false;
+    });
+    root.children=list;
     const title=root.group.toLowerCase();
-    const main=list.find(g=>g.group.toLowerCase()===title);
+    const main=list.find(g=>g.group.toLowerCase()===title)??list.find(g=>g.label==="主应用");
     list.sort((a,b)=>Number(b===main)-Number(a===main)||b.items.length-a.items.length||a.group.localeCompare(b.group,"en"));
     root.items=list.flatMap(g=>g.items);
     root.assigned=list.reduce((count,g)=>count+g.assigned,0);
     root.related=[...new Set(list.flatMap(g=>g.related))];
     if(list.length===1||!list.some(g=>g.source==="compose")){
       root.source=list[0].source;
+      if(list[0].mixed)root.mixed=true;
       delete root.children;
     }else {
       const labels=list.map(g=>g.label);
@@ -210,14 +252,20 @@ function folders(groups,projects) {
     }else if(!root.assigned&&/^ai[-_.]chat[-_.]web$/.test(title)){
       root.group="聊天应用";
       root.summary="发送和接收消息";
-    }else if(root.children)root.summary=list.slice(0,3).map(g=>g.label).join("、")+(list.length>3?"等":"");
-    else root.summary=deploymentHint(title)??list[0].summary;
+    }else if(root.children)root.summary=brief(list.map(g=>g.label));
+    else root.summary=deploymentHint(title)??brief([...new Set(list.map(g=>g.summary).filter(Boolean))]);
     result.push(root);
   }
   return result;
 }
 
 export const containsGroup=(g,key)=>g.key===key||!!g.children?.some(child=>child.key===key);
+export function serviceTitle(node,info,group) {
+  const name=info&&info.kind!=="unknown"?info.title:node.name;
+  if(!group?.mixed)return name;
+  const source=node.observation.source;
+  return name+" · "+(source==="compose"?"应用内":source==="docker"?"独立":"系统管理");
+}
 export function serviceSections(groups,key){
   return groups.flatMap(g=>{
     if(!key||g.key===key)return g.children??[g];
@@ -240,15 +288,16 @@ export function projectLead(obs,scan,projects){
 export function organizedGroups(device,filter="overview") {
   const groups=new Map();
   const projects=new Map(device.projects.map(({project})=>[project.id,project.name]));
+  const scopes=filter==="overview"?appNames(device,projects):null;
   for(const node of device.programs){
     const obs=node.observation;
     if(obs?!matchesService(obs,filter):filter!=="overview")continue;
-    const [kind,group,order,ids]=classify(obs,obs&&purpose(obs),filter);
+    const [kind,group,order,ids]=classify(obs,obs&&purpose(obs),filter,scopes);
     const key=JSON.stringify([kind,group,ids]);
     if(!groups.has(key))groups.set(key,{key,group,kind,order,source:kind==="compose"?kind:null,items:[]});
     groups.get(key).items.push(node);
   }
   const lists=[...groups.values()].map(g=>summarize(g,projects));
-  return (filter==="overview"?folders(lists,projects):lists).sort((a,b)=>a.order-b.order||
+  return (scopes?folders(lists,projects,scopes):lists).sort((a,b)=>a.order-b.order||
     b.items.length-a.items.length||a.group.localeCompare(b.group,"en",{numeric:true}));
 }

@@ -202,9 +202,6 @@ body[data-discovery] .inspect-services:disabled svg{animation:checking 1s linear
 #summary .request-use b{font-size:14px}
 #summary #intent .answers{margin-top:9px}
 #self-check p,.ownership>p{margin:5px 0 10px}
-#earth #intent{width:min(94%,540px);margin:13px 0 4px}
-#earth #intent:before{position:absolute;top:-8px;left:32px;content:"";width:14px;height:14px;transform:rotate(45deg);
-  border-top:var(--line);border-left:var(--line);background:var(--panel)}
 .request-use,.answers,.range-detail summary,.range-detail summary span,.project-choice label{display:flex;align-items:center}
 .request-use{gap:11px}
 .request-use svg{width:38px;height:51px}
@@ -238,7 +235,6 @@ body[data-discovery] .inspect-services:disabled svg{animation:checking 1s linear
 @media(max-width:780px){
   body[data-discovery] .source>span{font-size:11px}
   body[data-discovery] .source .inspect-services{min-height:32px;padding:5px 7px;min-width:30px;font-size:12px}
-  #earth #intent{width:100%;margin-top:10px}
   #intent{padding:13px}
   .answers{row-gap:3px}
   #summary .choose-project{width:auto}
