@@ -175,7 +175,7 @@
 | 要做的事 | 推荐阅读顺序 |
 | --- | --- |
 | 从其他窗口接手认知内核 | [内核交接](docs/delivery/cognition-handoff.md) → [本机资源任务](docs/delivery/cognition-handoff.md#本机资源任务) → [验收方法](docs/delivery/acceptance.md#资源管理试点验收) → [新窗口提示词](docs/delivery/cognition-handoff.md#新窗口提示词) |
-| 核对产品与独立引擎 | [版本和验收入口](docs/experiments/README.md) · [实际项目](docs/experiments/self-project/README.md) · [引擎、实验和模型对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md) |
+| 核对产品与独立引擎 | [版本和验收入口](docs/experiments/README.md) · [实际项目](docs/experiments/self-project/README.md) · [条件读取验收](docs/experiments/growth/comparison.md) · [引擎、实验和模型对照](https://github.com/jzg-lab/oh-my-brain/blob/main/docs/experiments/README.md) |
 | 理解产品与目标 | [项目愿景与工程原则](docs/product/vision.md) → [一人公司与团队](docs/product/company-operations.md) → [开发路线](docs/product/roadmap.md) |
 | 接入自己的 AI | [身份与授权](docs/architecture/system.md#外部-agent-从哪里接入) → [首次接入和按层展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度) → [影响判断对照](docs/delivery/acceptance.md#从上下文到影响判断) |
 | 接手资源层 | [总架构](docs/architecture/system.md) → [资源建模与治理](docs/architecture/resource-model.md) → [调用与授权实现](docs/architecture/access.md) |
