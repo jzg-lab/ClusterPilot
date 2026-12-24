@@ -228,19 +228,19 @@ npm test --prefix pi/governance
 ## 已确认的设计
 
 - **目的。** 让个人、OPC、小团队和小企业换一个助手也能认清资源、选对对象、按授权办事。用户只提设想时，AI 仍要从底层设备、服务和副本查到执行条件。见[愿景](../product/vision.md)和[已确认的取舍](../product/roadmap.md#认知框架阶段小结)。
-- **两张网。** 实体网允许分层、跨层直连和多重放置。抽象网先按一个平面组织概念。跨网用实体归属概念，允许多对多，继承字段定义，实际值各自维护。集合负责组织成员。用户展示与交互页的三维坐标不参与身份或授权。见[双网设计](../architecture/cognition-kernel.md#实体网与抽象网)。
+- **两张网。** 实体网允许分层、跨层直连和多重放置。抽象网先按一个平面组织概念。跨网用实体归属概念，允许多对多，继承字段定义，实际值各自维护。集合负责组织成员。用户展示与交互页的三维坐标不参与身份或授权。见[双网设计](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#实体网与抽象网)。
 - **抽象网演化。** [认知演化图](../architecture/resource-model.md#认知怎样生长和精简)是长期目标。演示已有两个预设概念，另可从原始关系[发现共性](#接手抽象网)。程序能汇总显式用途，治理 Pi 可受限解释。Wiki 提炼和精简仍待验证，FCA 暂缓。
 - **按问题展开。** 首次看获准概览，保留独立对象和关键例外。已知对象直接沿线索走，必要时可深查。普通特征可以只作属性或说明。影响决策的概括要能下查依据，未知与冲突要保留。已发现风险和是否查全分别回答。见[探索尺度](../architecture/resource-model.md#外部-ai-探索资源的三个尺度)。
 - **谁维护。** 前台助手有权直接改图，当前指令有关键歧义时才问用户。后台按任务对照改图日志、执行轨迹和独立事实，程序先核对，语义整理留给治理 Pi。日常缺项等新证据，不让用户维护审核队列。见[局部复核](../architecture/resource-model.md#任务结束后如何对照两份日志)。
 
 ## 工作从哪里接
 
-[五块实施顺序](../product/roadmap.md#认知引擎实施顺序)中的程序部分已有样本。[选型依据](../architecture/references.md#认知内核的存储取舍)解释为什么从轻量本地实现起步。SQLite 主库配自研双向 CSR，A 默认在内存查，B 经 `checkpoint` 生成只读映射快照后启用。这里的 A、B 是索引方式，文档中承担管理职责的机器 A 是另一个概念。
+[五块实施顺序](../product/roadmap.md#认知引擎实施顺序)中的程序部分已有样本。[选型依据](https://github.com/jzg-lab/OntoBraid/blob/main/research/references.md#认知内核的存储取舍)解释为什么从轻量本地实现起步。SQLite 主库配自研双向 CSR，A 默认在内存查，B 经 `checkpoint` 生成只读映射快照后启用。这里的 A、B 是索引方式，文档中承担管理职责的机器 A 是另一个概念。
 
 | 要核对的问题 | 从哪里看 | 容易误解的边界 |
 | --- | --- | --- |
 | 事实在哪里，改图后怎样重开 | [主库与增量](../../node-rs/src/cognition/storage.rs) · [快照](../../node-rs/src/cognition/snapshot.rs) · [存储测试](../../node-rs/src/cognition/tests.rs) | 主库是恢复依据。快照可以重建。切勿把内存索引、演示库或快照当作完整备份 |
-| 一个对象如何跨层、跨网 | [类型与规则](../../node-rs/src/cognition/model.rs) · [层级](../../node-rs/src/cognition/levels.rs) · [局部投影](../../node-rs/src/cognition/projection.rs) · [查询](../../node-rs/src/cognition/query.rs) | `plane` 取本页投影，`explore` 逐步展开，`route` 查已知两端之间的最短路径。具体限制见[调用边界](../architecture/cognition-formalism.md#内核调用边界) |
+| 一个对象如何跨层、跨网 | [类型与规则](../../node-rs/src/cognition/model.rs) · [层级](../../node-rs/src/cognition/levels.rs) · [局部投影](../../node-rs/src/cognition/projection.rs) · [查询](../../node-rs/src/cognition/query.rs) | `plane` 取本页投影，`explore` 逐步展开，`route` 查已知两端之间的最短路径。具体限制见[调用边界](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md#内核调用边界) |
 | 全景、三维局部和查询投影怎样切换 | [分页](../../node-rs/src/cognition/atlas.rs) · [点图](../../ui/cognition/network.js) · [布局](../../ui/cognition/layout.js) · [分层](../../ui/cognition/strata.js) · [局部模型](../../ui/cognition/space.js) · [切换](../../ui/cognition/canvas.js) · [投影](../../ui/cognition/projection.js) | `atlas` 给人按页看全景。助手从受限概览或指定对象起查。画面省略的关系仍需查证，位置变化不等于事实变化。见[回放](results.md#全景与分层三维回放) |
 | 新助手能读写什么 | [JSON 入口](../../node-rs/src/cognition/tool.rs) · [授权与提交](../../node-rs/src/cognition/kernel.rs) | 本地接口是 `stamp`、`levels`、`atlas`、`project`、`read`、`map`、`patterns`、`patterns_without`、`preview`、`simulate`、`apply`。宿主绑定身份、时钟和任务。演示身份可写。[资源任务助手](#本机资源任务)用独立授权和专用工具 |
 | 改错、漏改与重复回执 | [日志与复核](../../node-rs/src/cognition/journal.rs) · [场景测试](../../node-rs/src/cognition/scenarios.rs) | 已有按任务复核和有限规则的纠正。治理 Pi 的[提示词草案](../architecture/resource-model.md#内置治理-pi-基础提示词草案)与这里的开发交接提示词用途不同 |
@@ -278,7 +278,7 @@ printf '%s\n' '{"read":{"op":"search","term":"素材库","limit":4}}' | "$world"
 | 谁 | 负责什么 | 从哪里核对 |
 | --- | --- | --- |
 | 开发 Agent | 在本机准备两份隔离的合成登记，接入用户选定的 Harness，记录结果 | [交付范围](mvp.md#资源管理首个试点)与[验收判据](acceptance.md#陌生项目的助手对照) |
-| 受信宿主 | 固定工作区、调用者、任务编号、时钟和预算。只把当前授权的只读工具交给助手 | [受控入口](../../node-rs/src/cognition/tool.rs)、[调用边界](../architecture/cognition-formalism.md#内核调用边界)与[身份授权](../architecture/system.md#外部-agent-从哪里接入) |
+| 受信宿主 | 固定工作区、调用者、任务编号、时钟和预算。只把当前授权的只读工具交给助手 | [受控入口](../../node-rs/src/cognition/tool.rs)、[调用边界](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md#内核调用边界)与[身份授权](../architecture/system.md#外部-agent-从哪里接入) |
 | 被测前台助手 | 从新会话独立决定先查什么、如何沿图补查，说明依据、范围与未知项 | 宿主记录实际工具请求、返回引用与最终回答，和 Rust 回放分开核对 |
 
 ### 准备两份独立登记

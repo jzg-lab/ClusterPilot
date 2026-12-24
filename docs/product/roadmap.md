@@ -26,21 +26,21 @@
 
 ## 认知框架阶段小结
 
-**2026-12-20，用户确认[认知引擎的逻辑框架](../architecture/cognition-kernel.md#实体网与抽象网)定稿。** 让 AI 认清资源并正确使用它们，始终是同一个管理目标。[本地工作区](../delivery/cognition-handoff.md)已把下列五块与分层管理、两张网联查和按变化整理串起来。[本机资源任务](../delivery/cognition-handoff.md#本机资源任务)已验证版本实读、受控改图、按任务复核和换助手。下一轮从[仍缺的证据](#下一步建议--让新助手选对一次读取)出发，换新项目和另一种前台 Harness。
+**2026-12-20，用户确认[认知引擎的逻辑框架](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#实体网与抽象网)定稿。** 让 AI 认清资源并正确使用它们，始终是同一个管理目标。[本地工作区](../delivery/cognition-handoff.md)已把下列五块与分层管理、两张网联查和按变化整理串起来。[本机资源任务](../delivery/cognition-handoff.md#本机资源任务)已验证版本实读、受控改图、按任务复核和换助手。下一轮从[仍缺的证据](#下一步建议--让新助手选对一次读取)出发，换新项目和另一种前台 Harness。
 
-**接手先分清三件事。** 完整使用分[三层职责](../architecture/system.md#三层协作与两个入口)。中间的资源管理层用同一套引擎承载[两张逻辑网](../architecture/cognition-kernel.md#实体网与抽象网)。实体网里可以有很多层集合。用户展示与交互页的开发版可以[从全景进入局部](../frontend/resource-graph.md#从全景进入局部)，再[按问题查看路径与概念](../frontend/resource-graph.md#按问题生成画面)。坐标、镜头和临时分组不会改变资源事实。
+**接手先分清三件事。** 完整使用分[三层职责](../architecture/system.md#三层协作与两个入口)。中间的资源管理层用同一套引擎承载[两张逻辑网](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#实体网与抽象网)。实体网里可以有很多层集合。用户展示与交互页的开发版可以[从全景进入局部](../frontend/resource-graph.md#从全景进入局部)，再[按问题查看路径与概念](../frontend/resource-graph.md#按问题生成画面)。坐标、镜头和临时分组不会改变资源事实。
 
 | 已确认的取舍 | 为什么保留 | 后续修改的依据 |
 | --- | --- | --- |
 | 用户换助手，资源关系仍在，权限重新核对 | 一人公司也能从一个项目起步，扩展为团队时各自授权 | [愿景与三问](vision.md#三个核心问题) · [OPC 与团队](company-operations.md) · [治理 Pi 与旧版管理 Pi](../architecture/system.md#pi-的职责迁移) |
 | 3W1H 贯穿认识和使用，每一问都能追问「我凭什么知道」 | Where 包括在网中的位置、周围联系和新证据该接在哪里 | [原话与预览实例](../architecture/resource-model.md#从-3w1h-设计第二层) |
-| 从具体实体出发，按需要细化，再做合并、简化与淘汰 | 每个组织可以有自己的理解。集合帮助折叠成员，抽象帮助共享定义 | [集合与概念](../architecture/cognition-kernel.md#集合与概念的区别) · [属性与迷你 Wiki](../architecture/cognition-kernel.md#对象怎样继承属性定义) · [多方联系](../architecture/cognition-kernel.md#问题二如何划分一条关系) |
+| 从具体实体出发，按需要细化，再做合并、简化与淘汰 | 每个组织可以有自己的理解。集合帮助折叠成员，抽象帮助共享定义 | [集合与概念](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#集合与概念的区别) · [属性与迷你 Wiki](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#对象怎样继承属性定义) · [多方联系](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#问题二如何划分一条关系) |
 | 抽象概念随使用丰富，也按实际使用频率精简 | 基础属性之外，先用 Wiki 留下认识。多次任务依赖同一项判断时再提炼共用定义。长期很少起作用的概念要复查去留 | [概念演化](../architecture/resource-model.md#概念怎样逐渐丰富) · [精简范围和计数建议](../architecture/resource-model.md#怎样按使用频率精简抽象网) |
 | 首次接入主动给最上层，之后按问题返回恰当层次 | 已有引用直接查，线索不足时可用搜索。保留关键例外和独立对象 | [助手如何探索](../architecture/resource-model.md#外部-ai-探索资源的三个尺度) · [前端映射](../frontend/resource-graph.md#一份关系如何映射到画面) |
 | 持续联系进图，执行过程留日志，当前状态回来源核对 | 既不把每次调用变成知识节点，也不让过期记录替今天作决定 | [日志与资源](../architecture/resource-model.md#资源知识与执行日志的边界) · [无模型监控](../architecture/system.md#无需模型参与的资源监控) |
 | 前台在授权内直接改，后台在任务结束后局部复核 | 程序先对照认知网络操作日志、前台 Agent 执行轨迹和当前事实，重要歧义再交 Pi | [前台权限](../architecture/system.md#前台助手如何直接修改认知) · [两份日志](../architecture/resource-model.md#任务结束后如何对照两份日志) · [试点验收](../delivery/acceptance.md#前台改图与后台复核) |
 | 用户表达意图、看结果，必要时澄清或纠正 | 当前指令有歧义，前台直接问。后台自己整理日常缺项，不让人维护审核清单 | [分级治理](../architecture/resource-model.md#自动发现与分级治理) · [对外求助](../architecture/resource-model.md#对外求助) |
-| 同一任务检验认识、行动和成本 | 回答的版本号碰巧相同，也可能读错副本。以实际目标和两端回执核对 | [对照实验](../architecture/cognition-kernel.md#第一组对照实验) · [治理近期表现](../frontend/resource-graph.md#治理近期表现) |
+| 同一任务检验认识、行动和成本 | 回答的版本号碰巧相同，也可能读错副本。以实际目标和两端回执核对 | [对照实验](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#第一组对照实验) · [治理近期表现](../frontend/resource-graph.md#治理近期表现) |
 
 **当前取舍。** 不强制给每个特征找对象或补连线，不因低频清除底层实体，不要求每次纠错都生成测试。先看新助手能否用对资源、交付结果，再看成本。可视化、真实任务日志与[固定题组](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/experiments/benchmark/README.md)互相补充。集合和其他上层实体是否采用频率机制仍待决定。
 
@@ -48,11 +48,11 @@
 
 - **试行。** [至少五个不同实体才考虑主动抽象](../architecture/resource-model.md#何时提炼新概念)、[最近一个月的治理变化摘要](../architecture/resource-model.md#近期变化与主动核验)、5W1H 核对日志及重复争议的停止时机都要靠实战调整。当日高频指标与独立审计记录沿各自规则处理。
 - **灵感。** [订阅一个问题、按动作解释状态、信息压缩分工](../architecture/resource-model.md#设计灵感与待验证问题)、自然语言圈选改图与[跨组织只开放服务](#远期展望)保留为探索方向。没有新增发布条件。
-- **工程研究。** [形式概念分析（FCA）暂缓](../architecture/references.md#形式概念分析和图模式的取舍)。[数学表示](../architecture/cognition-formalism.md)是候选模型。[文档示例](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#认知框架的文档示例复核)只验证了局部规则。副本迁移身份、索引、持久化、代价预算、治理模型与中枢备份都留有选择空间。[论文选题](../architecture/cognition-kernel.md#值得研究的三个问题)需要独立实验支持。
+- **工程研究。** [形式概念分析（FCA）暂缓](https://github.com/jzg-lab/OntoBraid/blob/main/research/references.md#形式概念分析和图模式的取舍)。[数学表示](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md)是候选模型。[文档示例](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/delivery/results.md#认知框架的文档示例复核)只验证了局部规则。副本迁移身份、索引、持久化、代价预算、治理模型与中枢备份都留有选择空间。[论文选题](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#值得研究的三个问题)需要独立实验支持。
 
 ## 认知引擎实施顺序
 
-从「查官网的两份副本，再从东京机反查它承载了什么」开始。用户已确认先做全内存连接索引（A），再用相同的查询逻辑评估只读内存映射（B）。[架构边界](../architecture/cognition-formalism.md#内存图与持久化)与[本轮范围](../delivery/mvp.md#资源管理首个试点)分开维护。下表列出分块目标，生产与真人验证进度以[结果页](../delivery/results.md#认知内核本地原型)为准。
+从「查官网的两份副本，再从东京机反查它承载了什么」开始。用户已确认先做全内存连接索引（A），再用相同的查询逻辑评估只读内存映射（B）。[架构边界](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md#内存图与持久化)与[本轮范围](../delivery/mvp.md#资源管理首个试点)分开维护。下表列出分块目标，生产与真人验证进度以[结果页](../delivery/results.md#认知内核本地原型)为准。
 
 | 块 | 开发内容 | 何时可以接下一块 |
 | --- | --- | --- |
@@ -102,7 +102,7 @@
 
 ### 当前研究 · 第二层如何维护可信关系
 
-**下面六项记录框架的形成过程。** 第六项汇合前五项，内部分成[七个工程问题](../architecture/cognition-kernel.md#七个工程问题)。 各项都从[3W1H 与「我凭什么知道」](../architecture/resource-model.md#从-3w1h-设计第二层)出发。右栏是建议用来检验方案的问题，工程选型仍待试点。
+**下面六项记录框架的形成过程。** 第六项汇合前五项，内部分成[七个工程问题](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#七个工程问题)。 各项都从[3W1H 与「我凭什么知道」](../architecture/resource-model.md#从-3w1h-设计第二层)出发。右栏是建议用来检验方案的问题，工程选型仍待试点。
 
 | 顺序 | 研究内容 | 用什么检验 |
 | --- | --- | --- |
@@ -111,13 +111,13 @@
 | ③ 分工已定 | [两份日志与局部复核](../architecture/resource-model.md#任务结束后如何对照两份日志) | 一次任务可能只改分工，也可能改变现实却漏改图。按需核对两边记录和当前事实。关联方式、任务结束信号、复核范围、留存与成本待试点 |
 | ④ 首版方向已定 | [外部 AI 的全局印象、局部关系和对象细节](../architecture/resource-model.md#外部-ai-探索资源的三个尺度) | 程序首次主动给可见顶层，助手按问题直接沿图查或选择搜索，验证能否[选对一次读取](#下一步建议--让新助手选对一次读取)。3W1H 检索效果待对照验证 |
 | ⑤ 首版方向已定 | [触发时机](../architecture/resource-model.md#什么时候唤起治理-pi)、[主动核验](../architecture/resource-model.md#近期变化与主动核验)、[发现偏差](../architecture/resource-model.md#主动发现认知偏差)、[分级治理](../architecture/resource-model.md#自动发现与分级治理)与[治理质量](../architecture/resource-model.md#怎样判断治理是否有用) | 先按任务看实际结果和日志，再决定[近期表现](../frontend/resource-graph.md#治理近期表现)需要哪些信息 |
-| ⑥ 框架已定 | [认知内核设计与创新研究](../architecture/cognition-kernel.md)，数学表示和存储方案待验证 | 用前五项产生的查询和修正样本，比较读取、反查、撤权、并发修改与恢复成本 |
+| ⑥ 框架已定 | [认知内核设计与创新研究](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md)，数学表示和存储方案待验证 | 用前五项产生的查询和修正样本，比较读取、反查、撤权、并发修改与恢复成本 |
 
 「方向已定」仅指设计原则。投影规则、绘制方式、Pi 的实际表现仍待验证。默认、自定义、临时三类视图及保存方式待真实使用后再定。研究顺序和交付顺序分开，现有只读试点可继续推进。
 
 ### 第六项研究的起点
 
-当前已明确内核的职责与逻辑模型。按[七个工程问题](../architecture/cognition-kernel.md#七个工程问题)逐项细化，依据[数学模型与计算机表示](../architecture/cognition-formalism.md)准备分层返回、直接查图和搜索的对照，[身份延续](../architecture/cognition-kernel.md#问题一怎样认出同一个对象)仍有待确认项。用[本体设计与多方关系](../architecture/references.md#本体设计与多方关系)中的对照题检查候选表示。优先研究自研路线，暂不锁定持久化格式。
+当前已明确内核的职责与逻辑模型。按[七个工程问题](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#七个工程问题)逐项细化，依据[数学模型与计算机表示](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md)准备分层返回、直接查图和搜索的对照，[身份延续](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#问题一怎样认出同一个对象)仍有待确认项。用[本体设计与多方关系](https://github.com/jzg-lab/OntoBraid/blob/main/research/references.md#本体设计与多方关系)中的对照题检查候选表示。优先研究自研路线，暂不锁定持久化格式。
 
 **讨论材料，未选型。** 先问「同一台 Mac 上有官网的开发副本和发布副本，只允许助手读发布副本的版本，怎样确保它找得对、读得准？」现有 [Rust 查询](../../node-rs/src/answers.rs) 在一个项目内按设备识别重复观察，授权也按设备与项目配对。[前端样本说明](../frontend/data-model.md)已经指出同机多副本需要独立标识。现有跨设备读取试点可继续，这个反例用于检验下一版设计。
 
@@ -129,7 +129,7 @@
 | 如何供人和 AI 探索、调用 | 从项目正查和从设备反查都只显示获准副本。未获准副本的名称、数量及关系不能泄露 |
 | 如何安全治理 | 在候选版本上移除依赖，对照停机影响。预演后若发生撤权或新修正，旧方案不得覆盖新事实 |
 
-**研究和交付分开。** [第一组研究实验](../architecture/cognition-kernel.md#第一组对照实验)用版本相同的两份副本检验助手是否读对目标。现有跨设备试点仍按下节推进，研究结果不作为当前发布的前置条件。
+**研究和交付分开。** [第一组研究实验](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#第一组对照实验)用版本相同的两份副本检验助手是否读对目标。现有跨设备试点仍按下节推进，研究结果不作为当前发布的前置条件。
 
 ### 下一步建议 · 让新助手选对一次读取
 

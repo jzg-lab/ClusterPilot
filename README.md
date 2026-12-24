@@ -79,7 +79,7 @@
 
 > **认知的形成可以自下而上，认知的应用可以自上而下。**
 
-你说「[东京机 21 以后由我维护](docs/architecture/cognition-kernel.md#东京机-21-单独移交)」。助手找到这台机器，沿周围的联系看现有分工，只改这项职责。如果有两台同名设备，就直接请你选一台。改完后，你看到「海外服务器默认由运维团队维护，东京机 21 由我维护」。具体谁有权操作设备仍按授权核对。
+你说「[东京机 21 以后由我维护](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#东京机-21-单独移交)」。助手找到这台机器，沿周围的联系看现有分工，只改这项职责。如果有两台同名设备，就直接请你选一台。改完后，你看到「海外服务器默认由运维团队维护，东京机 21 由我维护」。具体谁有权操作设备仍按授权核对。
 
 ## 从 3W1H 设计资源管理层
 
@@ -183,8 +183,8 @@
 | 理解产品与目标 | [项目愿景与工程原则](docs/product/vision.md) → [一人公司与团队](docs/product/company-operations.md) → [开发路线](docs/product/roadmap.md) |
 | 接入自己的 AI | [身份与授权](docs/architecture/system.md#外部-agent-从哪里接入) → [首次接入和按层展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度) → [影响判断对照](docs/delivery/acceptance.md#从上下文到影响判断) |
 | 接手资源层 | [总架构](docs/architecture/system.md) → [资源建模与治理](docs/architecture/resource-model.md) → [调用与授权实现](docs/architecture/access.md) |
-| 设计第二层内核或评估论文选题 | [认知内核设计与创新研究](docs/architecture/cognition-kernel.md) → [七个工程问题](docs/architecture/cognition-kernel.md#七个工程问题) · [第一组实验](docs/architecture/cognition-kernel.md#第一组对照实验) |
-| 推导关系、实现检索或比较存储 | [认知内核的数学模型与计算机表示](docs/architecture/cognition-formalism.md) → [信息与资源组织的对照试验](docs/delivery/acceptance.md#信息与资源组织的对照试验) |
+| 设计第二层内核或评估论文选题 | [OntoBraid 研究资料](https://github.com/jzg-lab/OntoBraid/blob/main/research/README.md) · [认知内核设计与创新研究](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md) → [七个工程问题](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#七个工程问题) · [第一组实验](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#第一组对照实验) |
+| 推导关系、实现检索或比较存储 | [认知内核的数学模型与计算机表示](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md) → [信息与资源组织的对照试验](docs/delivery/acceptance.md#信息与资源组织的对照试验) |
 | 接手前台改图与后台复核 | [写入权限](docs/architecture/system.md#前台助手如何直接修改认知) → [两份日志与局部复核](docs/architecture/resource-model.md#任务结束后如何对照两份日志) → [隔离验收](docs/delivery/acceptance.md#前台改图与后台复核) |
 | 设计资源投影与治理 | [按问题组织资源](docs/architecture/resource-model.md#同一张网按问题投影) → [治理 Pi 提示词草案](docs/architecture/resource-model.md#内置治理-pi-基础提示词草案) → [按问题生成画面](docs/frontend/resource-graph.md#按问题生成画面) |
 | 开发和验收 | [MVP 方案](docs/delivery/mvp.md) → [验收标准](docs/delivery/acceptance.md) → [当前验证结果](docs/delivery/results.md) |
@@ -217,7 +217,7 @@
 
 ### 本地复验
 
-在仓库根目录按[网络回归准备](docs/network/peer-trial.md#单独验证后端和网络)配置工具链、依赖及 `EASYTIER_BIN`。检查文档导航和本地链接时执行第一行即可。修改[数学与计算机表示](docs/architecture/cognition-formalism.md#折叠和影响判断的最小反例)后，再运行 `rustdoc --edition 2021 --test docs/architecture/cognition-formalism.md` 复核示例。
+在仓库根目录按[网络回归准备](docs/network/peer-trial.md#单独验证后端和网络)配置工具链、依赖及 `EASYTIER_BIN`。检查文档导航和本地链接时执行第一行即可。修改[数学与计算机表示](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md#折叠和影响判断的最小反例)后，在 OntoBraid 根目录运行 `rustdoc --edition 2021 --test research/cognition-formalism.md` 复核示例。
 
 从源码构建所有默认 Rust 产品二进制时运行 `bash scripts/build_rust.sh`。该命令分别构建节点和网页 crate 的发布版可执行程序，不启用隔离试验特性。独立节点包仍从[节点构建入口](deploy/node/build.sh)生成。管理控制器、用户展示与交互页及 HTTPS 网关的 Linux 候选目录由 [`build_project.sh`](deploy/peer/build_project.sh) 生成。它只创建本地暂存包，不部署设备。需要锁定 Rust 工具链、Node.js、已安装的 UI 构建依赖、`rsync` 和 Linux musl 交叉链接器。
 
