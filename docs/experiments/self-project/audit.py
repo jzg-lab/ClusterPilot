@@ -85,6 +85,25 @@ def verify_inventory(previous):
     check(set(organized) == set(retry) and {k for k in retry if retry[k] != organized[k]}
           == {"link_gateway.py", "current_receipts.py"}, "web23 must reuse the tested site")
     print("OK · web23 differs from web22 only in the two release tools")
+    navigation = manifest("web24", "d1bc96edff673bb371a24a21436a6b42b42ed3564830c3d7112aa17144067de5")
+    check(set(navigation) == set(organized) | {"public/static/terrain.bin"}
+          and {k for k, v in organized.items() if navigation[k] != v} == {
+              "link_gateway.py", "current_receipts.py", "clusterpilot-services", "clusterpilot-web",
+              "public/static/scene.js", "public/static/cognition.js", "public/static/cognition.css"},
+          "web24 unexpected package change")
+    profile = json.loads((folder / "navigation.json").read_text(encoding="utf-8"))
+    for version, expected in [("baseline", [19, 4, 4, 0]), ("web24", [5, 0, 0, 0])]:
+        check(len(profile[version]) == 3, "navigation trial count")
+        for trial in profile[version]:
+            events = trial["result"]
+            check(trial["latency"] == 70 and [e["action"] for e in events] ==
+                  ["open", "digital", "host", "earth"] + ["turn"] * 4, "navigation trial sequence")
+            check([e["requests"] for e in events] == expected + [0] * 4, "navigation API reads")
+    landing = profile["landing"]
+    check([r["name"] for r in landing] == ["北京", "东京", "土耳其", "香港"]
+          and all(r["offset"] == 0 and r["positions"] > 1 and r["error"] < .005 and
+                  r["selected"] and r["sharp"] for r in landing), "globe landing or resolution")
+    print("OK · web24 four centered racks, three navigation trials, original inventory inputs")
     with (folder / "web21.tsv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
     sequence = [("seed", n) for n in "ABCD"] + [

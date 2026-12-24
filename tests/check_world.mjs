@@ -313,6 +313,15 @@ test("one application folder keeps the different scopes, raw IDs and selection b
     ["网络连接 · 应用内","网络连接 · 独立"].sort());
   assert.deepEqual(serviceSections([combined]).flatMap(g=>g.items.map(n=>n.id)).sort((a,b)=>a-b),
     [1,2,3,4,5,6,7,8,9,10,11,programs.length]);
+  // A backup managed outside the containers belongs in its own section.
+  programs.pop();
+  add("system","remnawave-backup.service",{source:"systemd"});
+  const backup=organizedGroups(device).find(g=>g.group==="Remnawave");
+  assert.equal(backup.items.length,12);
+  assert.equal(backup.children.length,5);
+  const section=backup.children.find(g=>g.label==="备份任务");
+  assert.deepEqual(serviceSections([backup],section.key).flatMap(g=>g.items),[programs.at(-1)]);
+  assert.equal(backup.assigned,0);
 });
 
 test("standalone network programs, conflicting owners and cross-deployment projects stay distinct",()=>{
