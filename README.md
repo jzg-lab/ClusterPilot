@@ -17,7 +17,7 @@
 
 在安装依赖的 Mac 上双击[查看本项目.command](ui/cognition/查看本项目.command)，点「在图中查看」或「读取本机版本」。它直接核对 ClusterPilot 主工作树的 Git 引用。未提交改动和线上版本需另查。[接手步骤](docs/delivery/cognition-handoff.md#查看真实工作树) · [首次项目图](docs/experiments/self-project/first/graph.jpg) · [核对线上部署、本机提交及失败记录时读这里](docs/experiments/self-project/README.md)。
 
-**查看服务器上有哪些程序。** [北京 A](https://cluster.aglearn.ai/?device=A) · [香港 B](https://cluster.aglearn.ai/?device=B) · [东京 C](https://cluster.aglearn.ai/?device=C) · [土耳其 D](https://cluster.aglearn.ai/?device=D)。在用户展示与交互页看「项目与应用」，按部署展开服务，点「更多」查看全部或历史。项目归属以登记和确认记录为准。[归纳规则和实测](docs/experiments/self-project/README.md#服务归纳与项目关联)可复查。点「自检范围」核对时间和来源。沿用 web21 为前三台开放的「立即自检」和北京时间每日 04:00 自检，授权至 2026 年 12 月 30 日 20:15。D 仅保留 12 月 23 日 19:39 的一次性清单。[自检设置和项目关联](docs/frontend/current-page.md#已授权设备自检) · [正式验收](docs/delivery/results.md#四台服务器的服务清单) · [复查和回退](docs/operations/runbook.md#原网限期服务自检) · [隔离实测](docs/experiments/self-project/README.md#单设备定时发现)
+**查看服务器上有哪些程序。** [北京 A](https://cluster.aglearn.ai/?device=A) · [香港 B](https://cluster.aglearn.ai/?device=B) · [东京 C](https://cluster.aglearn.ai/?device=C) · [土耳其 D](https://cluster.aglearn.ai/?device=D)。在用户展示与交互页看「项目与应用」，按项目展开，再按用途查看服务。点「更多」查看全部或历史。项目归属以登记和确认记录为准。[归纳规则和实测](docs/experiments/self-project/README.md#项目文件夹和地球切换)可复查。点「自检范围」核对时间和来源。沿用 web21 为前三台开放的「立即自检」和北京时间每日 04:00 自检，授权至 2026 年 12 月 30 日 20:15。D 仅保留 12 月 23 日 19:39 的一次性清单。[自检设置和项目关联](docs/frontend/current-page.md#已授权设备自检) · [正式验收](docs/delivery/results.md#四台服务器的服务清单) · [复查和回退](docs/operations/runbook.md#原网限期服务自检) · [隔离实测](docs/experiments/self-project/README.md#单设备定时发现)
 
 ### 用两份隔离副本试资源任务
 
