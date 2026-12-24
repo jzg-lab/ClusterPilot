@@ -309,6 +309,15 @@ def check_inventory_upgrade():
         run("cmp", STAGE / name, RELEASES / "20261223-r21-inventory" / name)
 
 
+def check_gateway_access():
+    # Root can verify a site whose public directories the DynamicUser cannot enter.
+    identity = POLICY.stat()
+    check(identity.st_uid == identity.st_gid != 0, "unexpected web identity")
+    subprocess.run(["sha256sum", "--strict", "--quiet", "-c", WEB / "SHA256SUMS"],
+                   cwd=WEB, user=identity.st_uid, group=identity.st_gid, extra_groups=[],
+                   capture_output=True, timeout=45, check=True)
+
+
 def prepare():
     if GLOBE:
         prior_tool = "20261214-r11-globe1" if COGNITION else "20261214-r11"
@@ -493,6 +502,8 @@ def main(action):
     if action == "prepare":
         prepare()
     run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=WEB)
+    if NAVIGATION:
+        check_gateway_access()
     if GLOBE:
         run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=PREVIOUS)
     run("diff", "-qr", WEB / "public", (STAGE if GLOBE else PREVIOUS) / "public")

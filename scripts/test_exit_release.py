@@ -148,6 +148,22 @@ class GatewayProtectionTest(unittest.TestCase):
             for file in original:
                 self.assertEqual(file.read_text(), file.name)
 
+    def test_gateway_must_read_the_site_as_the_service_user(self):
+        g = self.load("20261224-r24-navigation")
+        with patch.object(g, "POLICY") as policy, patch.object(g.subprocess, "run") as run:
+            identity = policy.stat.return_value
+            identity.st_uid = identity.st_gid = 0
+            with self.assertRaises(RuntimeError):
+                g.check_gateway_access()
+            run.assert_not_called()
+            identity.st_uid = identity.st_gid = 12345
+            run.side_effect = g.subprocess.CalledProcessError(1, "sha256sum")
+            with self.assertRaises(g.subprocess.CalledProcessError):
+                g.check_gateway_access()
+            run.assert_called_once_with(["sha256sum", "--strict", "--quiet", "-c", g.WEB / "SHA256SUMS"],
+                                        cwd=g.WEB, user=12345, group=12345, extra_groups=[],
+                                        capture_output=True, timeout=45, check=True)
+
     def test_report_wait_cannot_disable_the_total_deadline(self):
         for folder in ("20261223-r19-spaces3", "20261224-r23-groups2"):
             with self.subTest(folder):
