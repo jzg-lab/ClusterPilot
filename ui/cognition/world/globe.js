@@ -12,6 +12,8 @@ export function globe({choose, moved, interrupt}) {
   const view={...center,light:"porcelain",time:1.9,stage:"idle",progress:0,approach:0,
     layers:{clouds:true,waves:true,grid:false,link:false},emphasis:{}};
   const labels=new Map();
+  const route=$("site-route");
+  let related=new Set(),cross;
   let draw,sites=[],hits=[],home,selected,drag,frame,turn,terrain,active=false,bound=false;
   let worker,pending,high,loading,failed;
   async function loadMap(){
@@ -78,7 +80,8 @@ export function globe({choose, moved, interrupt}) {
       label.hidden=!hits.some(h=>h.id===id);
       label.setAttribute("aria-pressed",id===view.focus);
     }
-    const ordered=hits.slice().sort((a,b)=>Number(b.id===view.focus)-Number(a.id===view.focus));
+    const priority=id=>id===view.focus?2:Number(related.has(id));
+    const ordered=hits.slice().sort((a,b)=>priority(b.id)-priority(a.id));
     const sizes=ordered.map(({id})=>[labels.get(id).offsetWidth,labels.get(id).offsetHeight]);
     for (const [i,{id,x,y,r}] of ordered.entries()) {
       const label=labels.get(id),[w,h]=sizes[i];
@@ -94,6 +97,14 @@ export function globe({choose, moved, interrupt}) {
       label.style.top=spot[1]+"px";
     }
   }
+  function drawRoute(){
+    const a=cross&&hits.find(m=>m.id===cross[0]),b=cross&&hits.find(m=>m.id===cross[1]);
+    route.toggleAttribute("hidden",!a||!b);
+    if(!a||!b)return;
+    const dx=b.x-a.x,dy=b.y-a.y;
+    const cx=(a.x+b.x)/2+dy*.32,cy=(a.y+b.y)/2-dx*.32;
+    route.firstElementChild.setAttribute("d","M"+a.x+" "+a.y+" Q"+cx+" "+cy+" "+b.x+" "+b.y);
+  }
   function render(fast=false,relief) {
     if (!active || !draw) return;
     const width=canvas.clientWidth,height=canvas.clientHeight;
@@ -102,7 +113,7 @@ export function globe({choose, moved, interrupt}) {
     if (canvas.width!==Math.round(width*ratio)) canvas.width=Math.round(width*ratio);
     if (canvas.height!==Math.round(height*ratio)) canvas.height=Math.round(height*ratio);
     view.focus=selected;
-    for (const m of sites) view.emphasis[m.id]=view.focus===m.id ? .6 : 0;
+    for (const m of sites) view.emphasis[m.id]=view.focus===m.id ? .6 : related.has(m.id)?.35:0;
     // Only the last settled pose needs high resolution. A late reply must
     // never replace a newer projection or move a label back to an old site.
     if(worker&&!relief){
@@ -115,6 +126,7 @@ export function globe({choose, moved, interrupt}) {
     }
     hits=draw(view,{ratio,dx:width/2,dy:height*.475,base,scale:base/1000,fast:fast||!!worker,relief})
       .filter(m=>m.x>4 && m.x<width-4 && m.y>8 && m.y<height-6);
+    drawRoute();
     park(width);
     placeLabels(width,height);
     const near=view.zoom>1.01;
@@ -208,6 +220,10 @@ export function globe({choose, moved, interrupt}) {
   function bind(directory) {
     stop();
     labels.clear();
+    related.clear();
+    selected=cross=null;
+    route.setAttribute("hidden","");
+    route.firstElementChild.removeAttribute("d");
     hits=[];
     sites=[];
     $("sites").replaceChildren();
@@ -264,12 +280,19 @@ export function globe({choose, moved, interrupt}) {
       $("home-camera").disabled=$("enlarge").disabled=true;
     });
   }
-  function select(id,focus=false) {
+  function select(id,focus,links,pair) {
     const changed=selected!==id;
     selected=id;
+    related=links;cross=pair;
+    for(const [key,label] of labels){
+      label.classList.toggle("related",related.has(key)&&key!==id);
+      if(related.has(key))label.setAttribute("aria-description","与所选资源关联");
+      else label.removeAttribute("aria-description");
+    }
     const site=sites.find(m=>m.id===id);
     if (focus && site) orient(site);
     else if(changed || !turn) {stop();render()}
+    else drawRoute();
   }
   new ResizeObserver(()=>render(!!turn||!!drag)).observe(stage);
   return {bind,show,point,orient,select,stop,redraw:()=>render(),home:()=>home,

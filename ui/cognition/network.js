@@ -6,7 +6,8 @@ import {arrangeNetwork,prepareLayout} from "./layout.js";
 const ink=["#356e6a","#8272a2","#a06d4f","#51769e","#69834d","#967081","#457d86","#85744d"];
 const soft=["#846b58","#957b69","#a38a74","#746255","#906f5c","#907767","#a08166","#7c695c","#988573"];
 // Draw ordinary edges before cross-cluster edges (2) and the focus (3).
-const flatStrokes=[1,2,3],spatialStrokes=[...soft.map((_,i)=>4+i),2,3];
+const trailStroke=4+soft.length;
+const flatStrokes=[1,2,3,trailStroke],spatialStrokes=[...soft.map((_,i)=>4+i),2,3,trailStroke];
 const amber="#d9570c",cream="#fffcf7",tau=Math.PI*2;
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const defaults=()=>({zoom:1,x:0,y:0,angle:.36,tilt:-.29,spatial:false,unfold:0,only:false,separate:false});
@@ -221,26 +222,27 @@ export function createNetwork(host,page,cb,settings){
     const focus=hover<0||pose.only?selected:hover;
     if(selected>=0)priority[selected]=3;
     if(hover>=0)priority[hover]=4;
-    for(const i of path)if(priority[i]<2)priority[i]=2;
+    if(isQuery||!pose.only)for(const i of path)if(priority[i]<2)priority[i]=2;
     let shown=0;
     for(let k=0;k<links;k++){
       const a=ends[k*2],b=ends[k*2+1];
       const emphasize=active!=null&&!pose.only?arcs[k][2]===active:
         (!isQuery||hover>=0&&!pose.only)&&(focus===a||focus===b);
-      const route=pathLinks.has(arcs[k][2]);
+      const route=(isQuery||!pose.only)&&pathLinks.has(arcs[k][2]);
       if(emphasize){
         if(!priority[a])priority[a]=1;
         if(!priority[b])priority[b]=1;
       }
       if((pose.only&&!emphasize&&!route)||Math.min(px[a],px[b])>w||Math.max(px[a],px[b])<0||
         Math.min(py[a],py[b])>h||Math.max(py[a],py[b])<0){arcStyle[k]=0;continue}
-      arcStyle[k]=route||emphasize?3:layout.root[a]!==layout.root[b]?2:layered?4+tone[a]:1;
+      arcStyle[k]=route&&!isQuery&&active==null?trailStroke:route||emphasize?3:layout.root[a]!==layout.root[b]?2:layered?4+tone[a]:1;
       shown++;
     }
     const fade=(active!=null||hover>=0)?(layered?.45:.51):layered?.52:1;
     // Keep the focus stroke last. Within a spatial cluster the connections
     // share its hue, so dense areas don't turn into a grey wash.
     for(const style of layered?spatialStrokes:flatStrokes){
+      if(style===trailStroke&&(!path.length||isQuery||pose.only))continue;
       ctx.beginPath();
       for(let k=0;k<links;k++){
         if(arcStyle[k]!==style)continue;
@@ -255,6 +257,10 @@ export function createNetwork(host,page,cb,settings){
             r*(px[i]+px[j])/2+s*midX,r*(py[i]+py[j])/2+s*midY);
           ctx.quadraticCurveTo(r*px[j]+s*(c.bx*.84+midX*.16),r*py[j]+s*(c.by*.84+midY*.16),px[j],py[j]);
         }else {ctx.moveTo(px[a],py[a]);ctx.lineTo(px[b],py[b])}
+      }
+      if(style===trailStroke){
+        ctx.lineWidth=2.5;ctx.strokeStyle="#327365";ctx.globalAlpha=1;ctx.stroke();
+        continue;
       }
       ctx.lineWidth=style===3?degree[focus]>240?.85:layered?1.35:1.9:style===2?1.12:clamp(.9*Math.sqrt(pose.zoom),.63,1.3);
       ctx.strokeStyle=style>=4?soft[style-4]:style===3?layered?"#ce814e":"#e66923":layered?"#907767":style===2?"#52787a":"#5f7776";
@@ -330,7 +336,7 @@ export function createNetwork(host,page,cb,settings){
         }
         circle(i,r);
       }
-      ctx.fillStyle=level>=3?amber:"#ec772c";ctx.fill();
+      ctx.fillStyle=level>=3?amber:level===2&&!isQuery?"#327365":"#ec772c";ctx.fill();
       ctx.strokeStyle=cream;ctx.lineWidth=level>=3?2.4:1.1;ctx.stroke();
     }
   }
@@ -339,7 +345,7 @@ export function createNetwork(host,page,cb,settings){
     const seen=new Set();
     const compact=w<580;
     const globe=pose.spatial&&stack&&!pose.only&&pose.zoom<1.4&&pose.unfold<.75;
-    const max=globe?(compact?3:pose.unfold>.15?4:10):Math.min(54,Math.max(6,Math.round(w*h/26500)));
+    const max=globe?(compact?Math.max(3,Math.min(4,path.length)):pose.unfold>.15?4:10):Math.min(54,Math.max(6,Math.round(w*h/26500)));
     function tag(i,level){
       if(!visible[i]||seen.has(i)||labels.length>=max)return;
       seen.add(i);
@@ -365,12 +371,12 @@ export function createNetwork(host,page,cb,settings){
       ctx.beginPath();ctx.roundRect(a+.5,b+.5,width,height,chosen?8:6);
       ctx.fillStyle=chosen?"#b8470c":hub?"#fffdfaf5":"#fffdfae6";ctx.fill();
       if(hub&&!chosen&&!globe){ctx.lineWidth=1;ctx.strokeStyle="#ded7cf";ctx.stroke()}
-      ctx.fillStyle=chosen?"white":priority[i]?"#b34a10":hub?"#383531":"#555350";
+      ctx.fillStyle=chosen?"white":priority[i]===2&&!isQuery?"#265e55":priority[i]?"#b34a10":hub?"#383531":"#555350";
       ctx.textAlign="center";ctx.textBaseline="middle";
       ctx.fillText(text,a+width/2,b+height/2+1);
     }
     tag(hover,3);tag(selected,3);
-    for(const i of path)tag(i,2);
+    if(isQuery||!pose.only)for(const i of path)tag(i,2);
     if(globe&&count<32)for(const i of ranked)if(nodes[i].class.entity==="device")tag(i,2);
     if(pose.spatial&&stack&&degree[selected]<12){
       for(const i of ranked)if(priority[i]&&(projects[i]||!globe&&w>=580))tag(i,1);
@@ -497,7 +503,7 @@ export function createNetwork(host,page,cb,settings){
   function focusDirect(projected=false){
     if(!layout||!w)return;
     if(!projected)project();
-    const keep=new Set(path.length?path:[selected]);
+    const keep=new Set(isQuery&&path.length?path:[selected]);
     if(!isQuery){
       for(let k=0;k<links;k++){
         const a=ends[2*k],b=ends[2*k+1];
@@ -617,12 +623,19 @@ export function createNetwork(host,page,cb,settings){
   };
   const size=new ResizeObserver(schedule);size.observe(host);
   return {page,zoom,reset,locate,pose:()=>({...pose}),rotate:()=>turn(112,0),
-    set(activeId,query){
+    anchor(id){
+      const i=positions.get(id);
+      if(!visible[i]||!draws)return;
+      const box=canvas.getBoundingClientRect();
+      return {x:box.left+px[i],y:box.top+py[i]};
+    },
+    set(activeId,query,resourcePath){
       const changed=selected!==positions.get(activeId);
       selected=positions.get(activeId)??-1;
       isQuery=!!query?.path;
-      path=(query?.path?.ids||[]).map(id=>positions.get(id)).filter(i=>i!=null);
-      pathLinks=new Set(query?.path?.docs.map(d=>d.fact.id));
+      const ids=query?.path?.ids??resourcePath?.nodes.map(n=>n.id)??[];
+      path=ids.map(id=>positions.get(id)).filter(i=>i!=null);
+      pathLinks=new Set(query?.path?.docs.map(d=>d.fact.id)??resourcePath?.links.map(l=>l.id));
       if(pose.only&&draws&&(isQuery||changed))focusDirect();
       else if(selected>=0&&draws&&!visible[selected])locate(activeId);
       schedule();

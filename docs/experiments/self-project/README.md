@@ -332,7 +332,7 @@ python3 -B docs/experiments/self-project/discovery/service_check.py
 (cd deploy/web && CP_WEB_BROWSER=1 CP_COGNITION_BROWSER=1 CP_SERVICE_LAB_BROWSER=1 go test -count=1 -run '^TestBrowserLogin$' .)
 ```
 
-**录制交互。** 需要保留录像时，给上述浏览器回归命令另加环境变量 `CP_SERVICE_LAB_FRAMES`，指定一个尚不存在的仓库外目录绝对路径。回归会在该目录保存合成样本的 JPEG 帧和以毫秒计的 `timing.json`，可据相邻时间差合成视频。范围限地球、服务联动、确认和返回，不含登录或真实会话。
+**录制交互。** 需要保留录像时，给上述浏览器回归命令另加环境变量 `CP_SERVICE_LAB_FRAMES`，指定一个尚不存在的仓库外目录绝对路径。回归会在该目录保存合成样本的 JPEG 帧和以毫秒计的 `timing.json`，可据相邻时间差合成视频。录像覆盖地球、跨机关系依据、全景、实体网以及 web 确认归属前后的往返，不含登录或真实会话。
 
 **复用同一工作区。** 终端指定独立空目录。下面的 Agent 入口只接收逐行 JSON，只有首个进程有一次自检授权。所有者在第二步输出的本机地址确认，关掉页面服务后再执行最后一行。也可在页面开着时另起一次获准读取，然后点「同步内核」，旧版确认不能跨版本提交。API 不向工具公开审计、用户写入、任意目标、任意命令或凭据。手动保留的临时目录由操作者管理。
 

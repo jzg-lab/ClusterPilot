@@ -4,10 +4,15 @@
   <div id="directory"></div>
   <div id="directory-note" role="status"></div>
 </aside>
+<div id="viewpoint">
+  <!--modes-->
+  <div id="resource-path" role="group" aria-label="当前资源关系" aria-live="polite" hidden></div>
+</div>
 <section id="earth" aria-label="现实空间">
   <div id="sight">
     <div id="viewport">
       <canvas aria-label="拖动旋转地球，也可以从我的资源选择设备"></canvas>
+      <svg id="site-route" aria-hidden="true" hidden><path pathLength="1"/></svg>
       <div id="sites"></div>
     </div>
     <div id="relocate" hidden><span></span><button>定位管理员</button></div>
@@ -24,6 +29,7 @@
     <button id="home-camera" aria-label="地球复位" title="复位视角"><i data-icon="Compass"></i></button>
     <span id="geography"></span>
     <button id="enlarge" aria-pressed="false">放大查看</button>
+    <button id="earth-atlas" hidden><i data-icon="Waypoints"></i>关系全景</button>
   </div>
   <div id="trip">
     <button id="patrol" disabled><i data-icon="Play"></i>让管理员巡查</button>

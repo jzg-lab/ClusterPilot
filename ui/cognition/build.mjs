@@ -52,8 +52,8 @@ if(published){
     .replace('<span>连接中</span>',`<span>连接中</span>
       <button id="ask-pi" aria-label="问管理员" title="问管理员" aria-expanded="false" aria-controls="conversation"><i data-icon="MessageCircle"></i></button>
       <a id="dashboard-link" href="/?view=devices" title="设备管理与设置"><i data-icon="SlidersHorizontal"></i>设备管理</a>`)
-    .replace("<main>",()=>"<main>\n"+world.replace("<!--technician-->",()=>technician+art)+
-      modes.replace('aria-label="查看方式">','aria-label="查看方式"><button data-mode="host" aria-pressed="false"><i data-icon="Layers3"></i>服务关系</button>'));
+    .replace("<main>",()=>"<main>\n"+world.replace("<!--technician-->",()=>technician+art)
+      .replace("<!--modes-->",()=>modes.replace('aria-label="查看方式">','aria-label="查看方式"><button data-mode="host" aria-pressed="false"><i data-icon="Layers3"></i>服务关系</button>')));
   await Promise.all([writeFile(output+"/cognition.html",html),
     writeFile(output+"/static/cognition.css",css+"\n"+styles+"\n"+connections+"\n"+shelf),
     writeFile(output+"/static/cognition.js",js)]);

@@ -72,6 +72,7 @@ class GatewayProtectionTest(unittest.TestCase):
             ("20261224-r24-navigation", "web24-navigation", ["12m"]),
             ("20261224-r25-preview", "web25-preview", ["12m"]),
             ("20261224-r26-catalog", "web26-catalog", ["12m"]),
+            ("20261226-r27-paths", "web27-paths", ["12m"]),
         ]:
             g = self.load(folder)
             self.assertEqual(g.TIMER, "clusterpilot-protect-" + version)
@@ -87,6 +88,11 @@ class GatewayProtectionTest(unittest.TestCase):
                 self.assertTrue(g.NAVIGATION and g.ORGANIZED)
                 self.assertFalse(g.INVENTORY or g.GROUP_RETRY)
             self.assertEqual(g.SPLIT, version == "web26-catalog")
+            self.assertEqual(g.PATHS, version == "web27-paths")
+            if g.PATHS:
+                previous = "20261224-web26-catalog"
+                self.assertTrue(g.NAVIGATION and g.ORGANIZED)
+                self.assertFalse(g.INVENTORY or g.REPORT_WAIT)
             self.assertEqual(g.PREVIOUS.name, previous)
             self.assertEqual(g.WEB.name, folder[:9] + version)
             self.assertEqual(g.GRAPH.name, "cognition-20261223-v4")
@@ -105,7 +111,8 @@ class GatewayProtectionTest(unittest.TestCase):
                         g.await_reports()
 
     def test_groups_reuse_the_existing_inventory_and_enrollment(self):
-        for folder in ("20261224-r22-groups", "20261224-r24-navigation", "20261224-r25-preview", "20261224-r26-catalog"):
+        for folder in ("20261224-r22-groups", "20261224-r24-navigation", "20261224-r25-preview",
+                       "20261224-r26-catalog", "20261226-r27-paths"):
             with self.subTest(folder):
                 self.check_reuse(self.load(folder))
 
@@ -121,7 +128,7 @@ class GatewayProtectionTest(unittest.TestCase):
             g.KEYS.write_text(json.dumps(keys))
             g.GRAPH = root / "graph"
             g.GRAPH.mkdir()
-            work = root / "inventory-21"
+            work = root / ("inventory-26" if g.PATHS else "inventory-21")
             work.mkdir()
             original = [work / "services.sqlite", work / "schedule.json", g.GRAPH / "project.json"]
             for file in original:
@@ -145,13 +152,41 @@ class GatewayProtectionTest(unittest.TestCase):
                 prior = "20261224-r22-groups" if g.NAVIGATION else "20261223-r21-inventory"
                 if g.PREVIEW or g.SPLIT:
                     prior = "20261224-r24-navigation"
+                if g.PATHS:
+                    prior = "20261224-r26-catalog"
                 self.assertEqual(run.call_args_list[0].kwargs["cwd"], root / prior)
+            self.assertEqual((g.WEB / "inventory.ready").is_file(), g.PATHS)
             self.assertEqual((g.WEB / "public/static/terrain.bin").exists(), g.NAVIGATION)
             self.assertEqual((g.WEB / "enrollment.json").read_text(), "original enrollment")
             self.assertEqual((g.WEB / "clusterpilot-services").read_text(), "new package")
             self.assertEqual((g.WEB / g.SERVICE).read_text(), "web21 unit")
             for file in original:
                 self.assertEqual(file.read_text(), file.name)
+
+    def test_paths_require_a_confirmed_catalog_and_identical_programs(self):
+        g = self.load("20261226-r27-paths")
+        with patch.object(g, "PREVIOUS") as previous, patch.object(g, "POLICY") as policy, patch.object(g, "run") as run:
+            policy.parent = g.RELEASES
+            policy.stat.return_value.st_uid = 1234
+            files = {}
+            for name in ("enrollment.json", "inventory.ready"):
+                file = unittest.mock.MagicMock(spec=Path)
+                file.is_symlink.return_value = False
+                meta = file.stat.return_value
+                meta.st_uid, meta.st_nlink, meta.st_mode, meta.st_size = 0, 1, 0o644, 0
+                files[name] = file
+            previous.__truediv__.side_effect = lambda name: files.get(name, g.RELEASES / name)
+            with patch.object(Path, "is_file", return_value=True), patch.object(Path, "is_symlink", return_value=False), \
+                    patch.object(Path, "stat") as stat:
+                stat.return_value.st_nlink, stat.return_value.st_uid, stat.return_value.st_mode = 1, 1234, 0o600
+                files["inventory.ready"].is_file.return_value = False
+                with self.assertRaisesRegex(RuntimeError, "not confirmed"):
+                    g.check_inventory_upgrade()
+                files["inventory.ready"].is_file.return_value = True
+                g.check_inventory_upgrade()
+                for name in ("clusterpilot-web", "clusterpilot-cognition", "clusterpilot-services",
+                             "public/static/terrain.bin", "public/static/scene.js"):
+                    run.assert_any_call("cmp", g.STAGE / name, g.RELEASES / name)
 
     def test_catalog_rollback_restarts_stopped_gateway_and_respects_new_writes(self):
         g = self.load("20261224-r26-catalog")

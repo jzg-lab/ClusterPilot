@@ -8,7 +8,7 @@ import {reduced} from "./globe.js";
 // project → resource edges, never an inference from names or co-location.
 export function connections({choose,ask,inspect,expand}) {
   const panel=$("connections"),canvas=$("stack"),pages=$("stack-pages"),trail=$("stack-trail");
-  let host,selected,focusId,filter,expanded,offset=0,size=0,visible,source,paths,edges;
+  let host,selected,focusId,filter,expanded,offset=0,size=0,visible,source,paths,edges,route;
   const perPage=()=>Math.max(2,Math.min(6,Math.floor((canvas.clientWidth-37)/127)));
   function label(text) {return el("span","tier-name",text)}
   function node(item,cls,...parts) {
@@ -38,6 +38,17 @@ export function connections({choose,ask,inspect,expand}) {
     if([from,to].some(b=>b.dataset.ref===String(selected.id)))path.classList.add("active");
     paths.append(path);
     edges.push({from,to,path});
+  }
+  function trace(){
+    const ids=new Set(route?.nodes.map(n=>String(n.id)));
+    for(const item of visible)if(item.members?.some(n=>ids.has(String(n.id))))ids.add(String(item.id));
+    for(const b of canvas.querySelectorAll("[data-ref]"))b.classList.toggle("traced",ids.has(b.dataset.ref));
+    for(const {from,to,path} of edges){
+      const active=ids.has(from.dataset.ref)&&ids.has(to.dataset.ref);
+      path.classList.toggle("traced",active);
+      if(active)paths.append(path);
+    }
+    $("stack-key").querySelector(".route-key").hidden=!canvas.querySelector("path.traced");
   }
   function align() {
     if(!host||panel.hidden||!canvas.clientWidth)return;
@@ -172,18 +183,20 @@ export function connections({choose,ask,inspect,expand}) {
     if(!destinations.length&&!waiting)top.append(el("p","quiet-tier","暂无已确认的项目关联"));
     const key=$("stack-key");
     key.replaceChildren(el("span","",filter==="history"?"历史登记，不代表仍在运行":apps?"点开文件夹查看程序，连到项目的程序已有登记":host.discovery?"上次清单与已登记的关联":"已登记的关系"));
+    key.append(el("span","route-key","当前路径"));
     if(shown.some(x=>x.pending))key.append(el("span","pending","待确认的归属"));
     if(visible.length<total)key.append(el("span","scope-note","仅显示本组关系"));
     canvas.replaceChildren(paths,top,columns,base);
+    trace();
     align();
     focus(null);
   }
-  function show(device,item,rootId,nextFilter,nextGroup) {
+  function show(device,item,rootId,nextFilter,nextGroup,nextRoute) {
     const changed=host!==device||filter!==nextFilter||expanded!==nextGroup||visible?.length===0;
     expanded=nextGroup;
     filter=nextFilter;
     if(changed)offset=0;
-    host=device;selected=item;
+    host=device;selected=item;route=nextRoute;
     focusId=rootId;
     const offPage=item.class.entity==="project"
       ?!Array.from(canvas.querySelectorAll(".project-card")).some(b=>b.dataset.ref===String(item.id))
@@ -194,6 +207,7 @@ export function connections({choose,ask,inspect,expand}) {
       for(const {from,to,path} of edges)path.classList.toggle("active",[from,to].some(b=>b.dataset.ref===String(item.id)));
       trail.lastChild.onclick=()=>inspect(item);
       trail.lastChild.title="在实体网中查看 "+(item.recordOnly?host:item).name;
+      trace();
       focus(null);
       align();
     }
@@ -207,19 +221,37 @@ export function connections({choose,ask,inspect,expand}) {
   }
   new ResizeObserver(align).observe(canvas);
   function clear(){
-    host=visible=selected=source=paths=edges=null;
+    host=visible=selected=source=paths=edges=route=null;
     for(const element of [canvas,pages,trail,$("stack-key")])element.replaceChildren();
   }
-  return {show,clear,base:()=>source?.querySelector("span")};
+  return {show,clear};
 }
 
-// Animate just the same machine between two coordinate systems. Both views
-// stay independently navigable. A quick reversal cancels the previous flight.
-export function passage() {
-  let ghost,reveal,globe;
+// Animate only identities visible in both views, using their actual screen
+// positions. The globe and the network keep independent cameras.
+export function passage(point) {
+  let globe,frame;
+  const pins=new Map();
+  function position(id){
+    const space=document.body.dataset.space;
+    if(space==="graph"){
+      const dot=point(id);
+      if(dot)return dot;
+    }
+    const target=space==="earth"?$("sites").querySelector('[data-id="'+id+'"]'):
+      space==="host"?$("stack").querySelector('[data-ref="'+id+'"]'):
+      $("tags").querySelector('.tag[data-object="'+id+'"]:not([hidden])');
+    return center(target);
+  }
+  function center(target){
+    const box=target?.getBoundingClientRect();
+    if(box?.width&&box.height&&box.bottom>0&&box.top<innerHeight)
+      return {x:box.left+box.width/2,y:box.top+box.height/2,target};
+  }
   function cancel(){
-    ghost?.remove();ghost=null;
-    reveal?.cancel();reveal=null;
+    cancelAnimationFrame(frame);
+    for(const {pin,reveal} of pins.values()){pin.remove();reveal?.cancel()}
+    pins.clear();
     if(globe){
       globe.cancel();
       globe=null;
@@ -227,10 +259,15 @@ export function passage() {
       $("earth").classList.remove("leaving-earth");
     }
   }
-  function begin(anchor) {
-    const box=(ghost??anchor)?.getBoundingClientRect();
+  function begin(nodes) {
+    const before=new Map();
+    if(!reduced.matches&&!document.hidden)for(const node of nodes){
+      if(!Number.isInteger(node?.id))continue;
+      const start=center(pins.get(node.id)?.pin)??position(node.id);
+      if(start)before.set(node.id,{...start,name:node.name});
+    }
     cancel();
-    return box?.width&&box.bottom>0&&box.top<innerHeight&&!reduced.matches?box:null;
+    return before.size?before:null;
   }
   function departEarth() {
     const earth=$("earth"),view=$("viewport");
@@ -249,22 +286,32 @@ export function passage() {
       globe=null;
     };
   }
-  function arrive(before,anchor,name) {
-    if(!before||!anchor||reduced.matches||document.hidden)return;
-    const now=anchor.getBoundingClientRect();
-    if(!now.width||!now.height||now.top>=innerHeight||now.bottom<=0)return;
-    const pin=ghost=el("span","moving-place",name);
+  function arrive(before) {
+    if(!before||reduced.matches||document.hidden)return;
+    // The point renderer projects its labels on the next animation frame.
+    frame=requestAnimationFrame(()=>{
+      for(const [id,start] of before){
+        const now=position(id);
+        if(now&&now.y>0&&now.y<innerHeight)move(id,start,now);
+      }
+    });
+  }
+  function move(id,before,now){
+    const pin=el("span","moving-place",before.name);
     pin.setAttribute("aria-hidden","true");
     document.body.append(pin);
-    const frame=({left,top,width,height},opacity,scale)=>({
-      transform:"translate("+(left+width/2)+"px,"+(top+height/2)+"px) translate(-50%,-50%) scale("+scale+")",opacity
+    const at=({x,y},opacity,scale)=>({
+      transform:"translate("+x+"px,"+y+"px) translate(-50%,-50%) scale("+scale+")",opacity
     });
-    // Give the moving name to the destination once. Showing both at the
-    // same time produces two overlapping labels for the last few frames.
-    const anim=pin.animate([{...frame(before,1,1),easing:"cubic-bezier(.26,.65,.26,1)"},
-      {...frame(now,1,1),offset:.76},frame(now,0,.96)],390);
-    reveal=anchor.animate([{opacity:0},{opacity:1}],{delay:370,duration:105,fill:"backwards"});
-    anim.onfinish=()=>{pin.remove();if(ghost===pin)ghost=null};
+    const anim=pin.animate([{...at(before,1,1),easing:"cubic-bezier(.26,.65,.26,1)"},
+      {...at(now,.9,1),offset:.76},at(now,0,.92)],430);
+    const reveal=now.target?.animate([{opacity:0},{opacity:1}],{delay:310,duration:120,fill:"backwards"});
+    pins.set(id,{pin,reveal});
+    anim.onfinish=()=>{pin.remove();if(pins.get(id)?.pin===pin)pins.delete(id)};
   }
+  reduced.addEventListener("change",cancel);
+  window.addEventListener("resize",cancel);
+  document.addEventListener("visibilitychange",cancel);
+  document.addEventListener("pointerdown",cancel,true);
   return {begin,arrive,cancel,departEarth};
 }

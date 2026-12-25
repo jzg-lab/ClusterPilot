@@ -41,7 +41,7 @@ const callbacks={
 const sceneView=stage(callbacks);
 let savedCamera;
 const world=__WORLD__?workspace({
-  fail,refresh,
+  fail,refresh,point:sceneView.anchor,
   leaveGraph(){
     serial++;
     $("map").removeAttribute("aria-busy");
@@ -49,13 +49,20 @@ const world=__WORLD__?workspace({
     if(document.body.classList.contains("wide"))sceneView.widen();
     sceneView.dispose();
   },
-  openGraph(node,restore,host=false,inspect=false){
+  openGraph(node,{restore,host,inspect,atlas}={}){
     if(!state||!node||saving)return;
     if(!state.sample.demo&&validUntil()*1000<=Date.now()){scheduleExpiry();return}
-    if(restore&&node.id===state.selected.id&&host===(state.mode==="host")){render(savedCamera);savedCamera=null;return}
-    if(!host&&!inspect&&!savedCamera&&state.plan?.members.has(node.id)){pick(state.nodes.get(node.id));return}
-    const equipment=!inspect&&node.class.entity==="device"&&state.nodes.has(node.id);
-    const mode=host?"host":node.class==="concept"?"concept":"space";
+    const localItem=node.recordOnly?node.id:null;
+    const selected=node.recordOnly?world.anchor(node):node;
+    if(restore&&selected.id===state.selected.id&&localItem===(state.localItem??null)&&!!host===(state.mode==="host")){
+      render(savedCamera);savedCamera=null;return;
+    }
+    if(atlas&&state.atlas&&!savedCamera&&state.atlas.nodes.some(n=>n.id===selected.id)){
+      return load({...snapshot(),id:selected.id,localItem,tab:"links"});
+    }
+    if(!host&&!inspect&&!atlas&&!savedCamera&&!state.localItem&&state.plan?.members.has(node.id)){pick(state.nodes.get(node.id));return}
+    const equipment=!inspect&&state.equipment&&node.class.entity==="device"&&state.nodes.has(node.id);
+    const mode=atlas?"atlas":host?"host":node.class==="concept"?"concept":"space";
     savedCamera=null;
     // The service stack and the globe display the same authorized inventory.
     // Full relations, refreshes and writes still go through the kernel.
@@ -63,12 +70,12 @@ const world=__WORLD__?workspace({
       serial++;
       const {at,sample,scene,nodes,depth,folded}=state;
       lastEntity=node.anchor??node.id;
-      const selected=node.recordOnly?world.anchor(node):node;
-      state={at,sample,scene,nodes,selected,localItem:node.recordOnly?node.id:null,mode,tab:"links",depth,folded};
+      state={at,sample,scene,nodes,selected,localItem,mode,tab:"links",depth,folded};
+      $("map").removeAttribute("aria-busy");
       render();
       return;
     }
-    return load({id:node.id,mode,equipment:mode==="space"&&equipment,settings:{reset:true}},{push:true});
+    return load({id:selected.id,localItem,mode,equipment:mode==="space"&&equipment,settings:{reset:true}},{push:true});
   }
 }):null;
 const board=taskBoard((mode,id)=>{
@@ -120,7 +127,7 @@ function snapshot(){
 }
 function render(settings){
   if(world&&!world.graph()){scheduleExpiry();return}
-  world?.beforeRender(state.mode);
+  world?.beforeRender(state);
   if(world&&state.mode==="host"){
     sceneView.dispose();
     for(const b of $("modes").children)b.setAttribute("aria-pressed",b.dataset.mode==="host");
@@ -225,7 +232,8 @@ async function load(req={},opts={}){
       const saved=world?.savedSelection(at);
       const view=params.get(sample.published?"mode":"view"),layout=params.get("layout");
       const example=sample.demo&&sample.info.examples.find(e=>e.kind===params.get("example"));
-      if(saved?.local&&world?.graph()&&Number.isInteger(saved.object))req={mode:"host",id:saved.object,localItem:saved.record};
+      if(saved&&world?.graph()&&Number.isInteger(saved.object)&&(saved.local||saved.entity||saved.atlas))
+        req={mode:saved.local?"host":saved.atlas?"atlas":"space",id:saved.object,localItem:saved.record,equipment:false};
       else if(view==="patterns")req={mode:"patterns"};
       else if(example)req={spec:example,id:example.root,layout:layout==="flow"?"flow":"space"};
       else if((sample.demo||sample.published)&&view==="concept")req={mode:"concept"};
@@ -270,6 +278,10 @@ async function load(req={},opts={}){
     if(turn!==serial)return;
     const prepared=await world?.prepare(sample,scene,selected,detail.details,equipment,opts.rebase);
     if(turn!==serial)return;
+    if(mode==="host"&&prepared?.promoted&&prepared.promoted.id===req.localItem){
+      selected=prepared.promoted;
+      id=selected.id;
+    }
     if(equipment&&prepared?.requested&&world.graph()&&nodes.has(prepared.requested.id)){
       id=prepared.requested.id;selected=nodes.get(id);
       detail=await properties(at,selected);
@@ -292,7 +304,12 @@ async function load(req={},opts={}){
     if(selected.class!=="concept")lastEntity=id;
     const query=spec?projection(spec,scene,req.layout||"space"):null;
     if(query)query.grouping=req.grouping;
-    state={at,sample,scene,atlas,nodes,selected,mode,tab,query,folded,depth,discovery,equipment,...detail,localItem:req.localItem};
+    // A device-only graph can still be viewed on behalf of a local service.
+    // Never pass that service's inventory ID to a kernel read.
+    let localItem=req.localItem;
+    if(localItem===undefined&&state?.selected.id===id)localItem=state.localItem;
+    if(id!==req.id||selected.class.entity!=="device")localItem=null;
+    state={at,sample,scene,atlas,nodes,selected,mode,tab,query,folded,depth,discovery,equipment,...detail,localItem};
     if(spec){scene.focus=id;trace(state,req.goal,req.index)}
     prepared?.commit();
     $("notice").hidden=true;
@@ -309,7 +326,7 @@ function overview(){
   if(!state||state.mode==="atlas"||$("map").hasAttribute("aria-busy"))return;
   const prior=trail.findLastIndex(entry=>entry.mode==="atlas");
   if(prior<0)load({mode:"atlas",id:state.selected.id},{push:true});
-  else load({...trail[prior],id:state.selected.id},{back:trail.length-prior});
+  else load({...trail[prior],id:state.selected.id,localItem:state.localItem},{back:trail.length-prior});
 }
 function local(n=state.selected){
   if(!n)return;
@@ -330,7 +347,7 @@ async function pick(n,inPlace=false){
   if(state.atlas){
     if(n.id===state.selected.id)return;
     if(!state.atlas.nodes.some(v=>v.id===n.id)){local(n);return}
-    load({...snapshot(),id:n.id,tab:"links"});
+    load({...snapshot(),id:n.id,localItem:null,tab:"links"});
     return;
   }
   if(!state.query&&!inPlace){visit(n);return}
@@ -341,6 +358,7 @@ async function pick(n,inPlace=false){
   try{
     const detail=await properties(state.at,n);
     if(turn!==serial)return;
+    if(n.id!==state.selected.id)state.localItem=null;
     state.selected=n;Object.assign(state,detail);
     if(!state.query){
       state.preview=!state.plan&&n.id!==state.scene.focus;
@@ -401,9 +419,11 @@ function modeChange(mode){
     run(initial(state.selected));return;
   }
   if(mode==="atlas"&&!state.query){overview();return}
-  if(mode==="space"&&state.sample.published&&state.mode!=="space"&&!state.query){
-    const id=state.mode==="host"||state.selected.class.entity==="device"?state.selected.id:state.sample.focus;
-    load({mode,id,equipment:state.mode!=="host",settings:{reset:true}},{push:true});return;
+  if(mode==="space"&&state.sample.published&&state.mode!=="space"&&!state.query&&state.selected.class!=="concept"){
+    // The atlas reads one hop for its inspector. The local scene needs the
+    // whole selected path, including the machine at the far end.
+    const equipment=state.mode!=="host"&&state.selected.class.entity==="device"&&!state.resourcePath&&!state.localItem;
+    load({mode,id:state.selected.id,depth:4,equipment,settings:{reset:true}},{push:true});return;
   }
   if(mode==="space"&&state.atlas&&state.selected.class!=="concept"){local();return}
   if(mode==="list"&&state.query){callbacks.layout("list");return}
@@ -417,7 +437,7 @@ function modeChange(mode){
 }
 ready(false);
 $("by-machine").onclick=()=>{
-  if(state&&!state.plan)load({mode:"space",id:state.selected.class.entity==="device"?state.selected.id:state.sample.focus,
+  if(state&&!state.plan)load({mode:"space",id:state.selected.id,
     equipment:true,settings:{reset:true}},{push:true});
 };
 $("by-relation").onclick=()=>{
