@@ -26,6 +26,7 @@ class SyncTest(unittest.TestCase):
             else:
                 self.assertIn("current_receipts.py publish", cmd)
                 self.assertIn("20261224-web26-catalog) cd /opt/clusterpilot-releases/20261224-r26-catalog", cmd)
+                self.assertIn("20261226-web27-paths) cd /opt/clusterpilot-releases/20261226-r27-paths", cmd)
                 published.append(True)
             return b""
 

@@ -96,6 +96,7 @@ SPACE_BUILDS = {
     "20261224-r24-navigation": "20261224-web24-navigation",
     "20261224-r25-preview": "20261224-web25-preview",
     "20261224-r26-catalog": "20261224-web26-catalog",
+    "20261226-r27-paths": "20261226-web27-paths",
 }
 HERE = Path(__file__).resolve().parent
 SPACES = HERE.parent == RELEASES and HERE.name in SPACE_BUILDS
@@ -106,7 +107,8 @@ SERVICES = HERE == RELEASES / "20261223-r20-services"
 INVENTORY = HERE == RELEASES / "20261223-r21-inventory"
 PREVIEW = HERE == RELEASES / "20261224-r25-preview"
 SPLIT = HERE == RELEASES / "20261224-r26-catalog"
-NAVIGATION = HERE == RELEASES / "20261224-r24-navigation" or PREVIEW or SPLIT
+PATHS = HERE == RELEASES / "20261226-r27-paths"
+NAVIGATION = HERE == RELEASES / "20261224-r24-navigation" or PREVIEW or SPLIT or PATHS
 ORGANIZED = HERE == RELEASES / "20261224-r22-groups" or GROUP_RETRY or NAVIGATION
 if SPACES:
     UPGRADE = GLOBE = COGNITION = True
@@ -117,6 +119,8 @@ if SPACES:
         PREVIOUS = RELEASES / ("20261224-web22-groups" if NAVIGATION else "20261223-web21-inventory")
     if PREVIEW or SPLIT:
         PREVIOUS = RELEASES / "20261224-web24-navigation"
+    if PATHS:
+        PREVIOUS = RELEASES / "20261224-web26-catalog"
     STAGE = HERE
     WEB = RELEASES / SPACE_BUILDS[HERE.name]
     TIMER = "clusterpilot-protect-" + WEB.name.split("-", 1)[1]
@@ -300,7 +304,7 @@ def check_inventory_upgrade():
     previous = PREVIOUS / "enrollment.json"
     check(previous.is_file() and not previous.is_symlink() and previous.stat().st_nlink == 1
           and previous.stat().st_uid == 0 and not previous.stat().st_mode & 0o022, "unexpected enrollment")
-    schedule = POLICY.parent / "inventory-21" / "schedule.json"
+    schedule = POLICY.parent / ("inventory-26" if PATHS else "inventory-21") / "schedule.json"
     check(schedule.is_file() and not schedule.is_symlink() and schedule.stat().st_nlink == 1
           and schedule.stat().st_uid == POLICY.stat().st_uid and not schedule.stat().st_mode & 0o077,
           "unexpected schedule")
@@ -313,6 +317,14 @@ def check_inventory_upgrade():
                       "public/static/cognition.css")
     if SPLIT:
         unchanged = ("public/index.html", "public/style.css", "public/static/app.js", "public/static/terrain.bin")
+    if PATHS:
+        # Only the three cognition assets change. Both sites use the same live inventory.
+        ready = PREVIOUS / "inventory.ready"
+        check(ready.is_file() and not ready.is_symlink() and ready.stat().st_uid == 0
+              and ready.stat().st_nlink == 1 and ready.stat().st_size == 0, "web26 not confirmed")
+        unchanged = ("clusterpilot-web", "clusterpilot-cognition", "clusterpilot-services",
+                     "public/index.html", "public/style.css", "public/static/app.js",
+                     "public/static/terrain.bin", "public/static/scene.js")
     for name in unchanged:
         run("cmp", STAGE / name, PREVIOUS / name)
     run("cmp", STAGE / "project.json", GRAPH / "project.json")
@@ -344,6 +356,8 @@ def prepare():
             prior_tool = "20261224-r22-groups" if NAVIGATION else "20261223-r21-inventory"
         if PREVIEW or SPLIT:
             prior_tool = "20261224-r24-navigation"
+        if PATHS:
+            prior_tool = "20261224-r26-catalog"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)
@@ -424,6 +438,9 @@ def prepare():
         files.extend(["clusterpilot-services", "enrollment.json"])
     if ORGANIZED:
         shutil.copy(PREVIOUS / "enrollment.json", WEB)
+        if PATHS:
+            (WEB / "inventory.ready").touch(mode=0o644, exist_ok=False)
+            files.append("inventory.ready")
     elif INVENTORY:
         # The private administrative input is never in a release, shell
         # argument, browser API or log. Only non-secret verifiers reach WEB.
@@ -551,7 +568,8 @@ def main(action):
         run("cmp", PREVIOUS / "enrollment.json", WEB / "enrollment.json")
     if INVENTORY or ORGANIZED:
         run("cmp", STAGE / "clusterpilot-services", WEB / "clusterpilot-services")
-        folder = POLICY.parent / ("inventory-26" if SPLIT and action in ("confirm", "verify") else "inventory-21")
+        current_catalog = PATHS or (SPLIT and action in ("confirm", "verify"))
+        folder = POLICY.parent / ("inventory-26" if current_catalog else "inventory-21")
         db = folder / "services.sqlite"
         check(folder.is_dir() and not folder.is_symlink() and db.is_file() and not db.is_symlink()
               and db.stat().st_nlink == 1 and folder.stat().st_uid == db.stat().st_uid == POLICY.stat().st_uid
