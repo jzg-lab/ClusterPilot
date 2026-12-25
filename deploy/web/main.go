@@ -97,6 +97,9 @@ func server(h http.Handler) *http.Server {
 }
 
 func run() error {
+	if len(os.Args) == 3 && (os.Args[1] == "rescue" || os.Args[1] == "witness" || os.Args[1] == "restore") {
+		return serveRescue(os.Args[1], os.Args[2])
+	}
 	if len(os.Args) == 6 && os.Args[1] == "service-changed" {
 		return sendChange(eventSocket, os.Args[2], os.Args[3], os.Args[4], os.Args[5])
 	}
@@ -129,6 +132,18 @@ func run() error {
 		// A broken or unreadable schedule must never restore unattended
 		// access by default or take down the owner's ordinary read-only UI.
 		log.Print("service inventory disabled, check enrollment and private schedule: ", err)
+	}
+	if file := os.Getenv("CP_HARNESS_CONFIG"); file != "" {
+		if gate.enableHarness(file) != nil {
+			log.Print("project MCP disabled, check approved workspace and scopes")
+		}
+	}
+	if file := os.Getenv("CP_RECOVERY_CONFIG"); file != "" {
+		if err := gate.prepareBackups(file); err != nil {
+			log.Print("recovery disabled, check approved destinations and plan")
+		} else {
+			go gate.backup.loop()
+		}
 	}
 	// Optional comparison channel, independent of the live v1 pilot.
 	gate.roster = loadRoster("/etc/clusterpilot/roster-pin.json",

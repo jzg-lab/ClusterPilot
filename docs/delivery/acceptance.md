@@ -15,6 +15,37 @@
 
 P1–P10 与 M1–M5 保留原试点判据。用户要求节点可随时加入和替换，增加[四组跨设备复验](#任意节点的加入替换和退出)判断能否推广。固定试点通过后仍须记录真实范围。M6–M8、O1–O4、V1–V2 属于后续专项。多管理机网络变更属于[互联专项](../network/maintenance.md)。网页和业务签发接管另议。
 
+## 备用中枢与外部助手
+
+开发 Agent 在本机回环服务和临时私有工作区复验，所有者指定可读取的真实项目。命令默认用合成 Git 引用。核对本项目当前提交时，可在运行 Go 测试前从仓库根目录设 `export CP_TEST_CHECKOUT="$(pwd -P)"`。真实路径只用于读已登记工作树的 Git 引用。不要指向在线数据库或用户全局助手配置。见[隔离实测](results.md#备用中枢与外部助手)。
+
+```sh
+cargo fmt --manifest-path node-rs/Cargo.toml --check
+cargo clippy --locked --manifest-path node-rs/Cargo.toml --all-features --all-targets -- -D warnings
+cargo test --locked --manifest-path node-rs/Cargo.toml --all-features
+cargo test --locked --manifest-path node-rs/Cargo.toml --example cognition_world
+cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-services --bin clusterpilot-cognition --example cognition_world
+npm run build:web --prefix ui -- --cognition
+node tests/check_world.mjs
+(cd deploy/web && go vet ./... && CP_FLEET_BROWSER=1 CP_COGNITION_BROWSER=1 CP_WEB_BROWSER=1 \
+  CP_RECOVERY_BROWSER=1 CP_HARNESS_TEST=1 go test -race -count=1 -timeout 210s -v ./...)
+(cd deploy/web && CP_FLEET_BROWSER=1 CP_RECOVERY_CLOCK=1 go test -race -count=1 -timeout 250s -v -run '^TestRecoveryClock$' .)
+(cd deploy/web && CP_INVENTORY_BROWSER=1 go test -race -count=1 -v -run '^TestBackgroundInventory$' .)
+python3 -B scripts/check_docs.py
+```
+
+长测 `TestRecoveryClock` 使用正式的一分钟调度间隔。先等一轮正常，再立即让三条观察路径返回本轮有效的 503。记录首次失败、实际读取备用工作区和恢复后删除临时副本各自用时。至少预留三分钟。短测 `TestRecoveryOffline` 另行覆盖发布保护、关闭主站监听、两个观察端并行等待主站超时、拒绝公开可读配置和两次独立离线取回。
+
+| 验收 | 必须观察到 |
+| --- | --- |
+| [备份和恢复](../../deploy/web/recovery_test.go) | 首次上传可展开。数据不变时不重传已有块。更新归属和计划后对照每条清单与回执。旧凭据不可用。拒绝缺块、错误密钥或任意目标。最新版本损坏能回到上一代，之后还能写入完整新版本 |
+| 故障判定 | 正常不通知其他设备。首次失败不接管。同轮任何正常、缺答、旧回复、身份不符或最终复查恢复都不接管。全部明确失败才打开只读网页。缺少有效版本显示不可恢复。主站恢复后工作副本被清理 |
+| [设备权限](../../deploy/web/assistant_test.go) | 旧令牌不增加工具，明细可按来源和服务过滤。容量缺回执、错设备、陈旧结果不可报告成功。一次自检后重启不能再用。采集器领任务前撤权不得交付 |
+| [项目权限](../../deploy/web/project_mcp_test.go) | 实读副本与 Git 对照，核对目标回执和任务复核。旧会话、重复编号、错引用、错权限和撤权都不能继续执行。写知识后另一授权能读。备份复原可查原回执，不包含可用凭据和工作树路径 |
+| [用户展示与交互页](../../tests/check_onboarding.cjs) | 在主站签发、查看和撤销，测试现场上限、项目工具切换、立即备份和演练。在独立 HTTPS 备用站分别用桌面和 375 像素视口打开资源清单、数字空间和逐台检查结果。服务端拒绝写操作 |
+
+真实客户端另用独立临时账号目录，分别为设备和项目生成测试令牌。按[接入步骤](cognition-handoff.md#给外部助手配置现场操作和项目权限)验证 Codex 的工具发现、指定目标读取和 `finish`，Claude Code 检查两个服务能否连接。完成后撤销并清理。跨机试验须另行指定目标、证书、观察端和故障范围。先用隔离网络模拟主站故障，必须另测探测周期、上传耗时、备用入口与 A 的独立性、可恢复数据时间和磁盘高水位。禁止用正式网断电代替验收。
+
 ## 网页配对与只读授权
 
 在隔离环境验证「给自己的新服务器配对，再让自己的助手读取指定设备已有的清单」。安装与读取分开验收，不能把另一台设备的样本当作新机的清单。具体权限见[接入约定](../architecture/access.md#设备配对与助手只读授权)，结果见[网页配对和外接助手](results.md#网页配对和外接助手)。

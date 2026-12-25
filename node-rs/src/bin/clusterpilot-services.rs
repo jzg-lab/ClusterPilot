@@ -142,8 +142,18 @@ impl Workspace {
         )
     }
 }
+#[path = "services/snapshot.rs"]
+mod snapshot;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [mode, from, to] = args.as_slice() {
+        match mode.as_str() {
+            "--snapshot" => return snapshot::inventory(Path::new(from), Path::new(to)),
+            "--snapshot-project" => return snapshot::project(Path::new(from), Path::new(to)),
+            _ => (),
+        }
+    }
     if let [mode, enrollment, dir] = args.as_slice()
         && matches!(mode.as_str(), "--fleet" | "--seed")
     {

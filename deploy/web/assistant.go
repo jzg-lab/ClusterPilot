@@ -13,12 +13,17 @@ import (
 )
 
 func (g *gateway) access(w http.ResponseWriter, r *http.Request, login string) {
-	external := r.URL.Path == "/mcp"
+	project := strings.HasSuffix(r.URL.Path, "/project")
+	external := r.URL.Path == "/mcp" || r.URL.Path == "/mcp/project"
+	closing := project && r.Method == "DELETE"
 	packet := map[string]any{}
 	bodyKey := "access"
 	if external {
-		if r.Method != "POST" {
+		if r.Method != "POST" && !closing {
 			w.Header().Set("Allow", "POST")
+			if project {
+				w.Header().Set("Allow", "POST, DELETE")
+			}
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
@@ -32,7 +37,7 @@ func (g *gateway) access(w http.ResponseWriter, r *http.Request, login string) {
 			return
 		}
 		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if err != nil || media != "application/json" || r.Header.Get("Content-Encoding") != "" {
+		if !closing && (err != nil || media != "application/json") || r.Header.Get("Content-Encoding") != "" {
 			w.WriteHeader(http.StatusUnsupportedMediaType)
 			return
 		}
@@ -41,15 +46,29 @@ func (g *gateway) access(w http.ResponseWriter, r *http.Request, login string) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		hash := sha256.Sum256([]byte(secret))
-		packet["mcp_digest"] = hex.EncodeToString(hash[:])
+		if project {
+			if !blockID(secret) {
+				unauthorizedMCP(w)
+				return
+			}
+			if !validSession(r) {
+				w.WriteHeader(400)
+				return
+			}
+			packet["key"] = secret
+			packet["session"] = r.Header.Get("Mcp-Session-Id")
+			packet["close"] = closing
+		} else {
+			hash := sha256.Sum256([]byte(secret))
+			packet["mcp_digest"] = hex.EncodeToString(hash[:])
+		}
 		bodyKey = "request"
 	} else if !g.sessions.valid(login, time.Now()) {
 		reply(w, 401, "登录已到期，请重新登录。")
 		return
 	}
-	if g.fleet == nil || !g.fleet.ready() {
-		reply(w, 503, "这台中枢还没有开放清单授权。")
+	if project && g.harness == nil || !project && g.fleet == nil || !g.fleet.ready() {
+		reply(w, 503, "这台中枢暂未开放此项授权。")
 		return
 	}
 	select {
@@ -59,7 +78,18 @@ func (g *gateway) access(w http.ResponseWriter, r *http.Request, login string) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16384))
+	limit := int64(16384)
+	if project {
+		limit = 65536
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	if closing {
+		if err != nil || len(raw) > 0 {
+			w.WriteHeader(400)
+			return
+		}
+		raw = []byte("null")
+	}
 	if err != nil || !json.Valid(raw) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -70,12 +100,28 @@ func (g *gateway) access(w http.ResponseWriter, r *http.Request, login string) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	data := g.fleet.reader.read(append(line, '\n'))
+	reader := g.harness
+	if !project {
+		reader = &g.fleet.reader
+	}
+	data := reader.read(append(line, '\n'))
 	if len(data) == 0 {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
 	if external {
+		if project {
+			projectResponse(w, data)
+			return
+		}
+		var action liveAttempt
+		if json.Unmarshal(data, &action) == nil && action.Action != "" {
+			data = g.liveCall(r.Context(), packet["mcp_digest"].(string), action)
+			if len(data) == 0 {
+				unauthorizedMCP(w)
+				return
+			}
+		}
 		if bytes.Equal(data, []byte("null")) {
 			w.WriteHeader(http.StatusAccepted)
 			return

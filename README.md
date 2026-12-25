@@ -24,12 +24,13 @@ ClusterPilot 是面向个人、一人公司、小团队和小企业的数字资�
 
 ## 从网页添加设备或接入 AI
 
-**开发版，尚未发布到自用站点。** 在用户展示与交互页的「我的资源」里有两个入口。手机上先点「资源目录」。
+**开发版，尚未发布到自用站点。** 在用户展示与交互页打开「我的资源」。手机上先点「资源目录」。
 
 - **[添加设备](docs/operations/node-install.md#从网页接入-linux-服务器)** 给服务器起名，复制安装命令，在新服务器上运行并粘贴一次性配对码。核对指纹后，网页显示连接结果。需要已配置的独立管理网络，目前支持 Linux x86_64。
-- **[接入 AI](docs/delivery/cognition-handoff.md#通过网页给助手只读授权)** 选一台有清单的设备，给 Codex、Claude Code 或其他 MCP 客户端限时只读权限。可以问「这台设备上次自检是什么时候，记录了多少项服务？」随时可撤销。
+- **[接入 AI](docs/delivery/cognition-handoff.md#给外部助手配置现场操作和项目权限)** 给自己的 Codex、Claude Code 或其他 MCP 客户端限时授权。默认只看指定设备的概况。可以单独允许一次现场读取，或给助手查项目关系、整理知识、核实指定副本的权限。随时可撤销。
+- **[备份与恢复](docs/operations/recovery.md)** 选一台已准备好的备用机，设置备份频率，提前收藏备用网址。主站连续失联、全部观察端都确认失败且复查仍失败，备用机会自动打开只读副本。页面显示当前机器和备份时间。
 
-新加入的服务器默认只建立连接。服务自检、外部助手读清单和读取本机 Git 版本分别授权。[隔离验证结果](docs/delivery/results.md#网页配对和外接助手)
+新加入的服务器默认只建立连接。设备自检、外部助手的权限和项目工作区分别配置。[配对实测](docs/delivery/results.md#网页配对和外接助手) · [备用站和客户端实测](docs/delivery/results.md#备用中枢与外部助手)
 
 ## 本机工作区成品
 
@@ -134,6 +135,7 @@ bash scripts/resource_pilot.sh
 | 核对产品与独立引擎 | [版本和验收入口](docs/experiments/README.md) · [实际项目](docs/experiments/self-project/README.md) · [条件读取验收](docs/experiments/growth/comparison.md) · [引擎、实验和模型对照](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/README.md) |
 | 理解产品与目标 | [项目愿景与工程原则](docs/product/vision.md) → [一人公司与团队](docs/product/company-operations.md) → [开发路线](docs/product/roadmap.md) |
 | 接入自己的 AI | [身份与授权](docs/architecture/system.md#外部-agent-从哪里接入) → [首次接入和按层展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度) → [影响判断对照](docs/delivery/acceptance.md#从上下文到影响判断) |
+| 配置备用站或外部助手 | [程序、配置和故障处理](docs/operations/recovery.md) → [签发与撤销](docs/delivery/cognition-handoff.md#给外部助手配置现场操作和项目权限) → [复验](docs/delivery/acceptance.md#备用中枢与外部助手) |
 | 接手资源层 | [总架构](docs/architecture/system.md) → [资源建模与治理](docs/architecture/resource-model.md) → [调用与授权实现](docs/architecture/access.md) |
 | 设计第二层内核或评估论文选题 | [OntoBraid 研究资料](https://github.com/jzg-lab/OntoBraid/blob/main/research/README.md) · [认知内核设计与创新研究](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md) → [七个工程问题](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#七个工程问题) · [第一组实验](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#第一组对照实验) |
 | 推导关系、实现检索或比较存储 | [认知内核的数学模型与计算机表示](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-formalism.md) → [信息与资源组织的对照试验](docs/delivery/acceptance.md#信息与资源组织的对照试验) |

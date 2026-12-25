@@ -103,6 +103,12 @@ func TestBrowserLogin(t *testing.T) {
 			t.Cleanup(g.cognition.stop)
 			if active.Load() != nil && os.Getenv("CP_FLEET_BROWSER") == "1" {
 				testFleet(t, g)
+				if os.Getenv("CP_HARNESS_TEST") == "1" {
+					testProject(t, g, "")
+				}
+				if os.Getenv("CP_RECOVERY_BROWSER") == "1" {
+					testRecovery(t, g)
+				}
 			} else if active.Load() != nil && os.Getenv("CP_INVENTORY_BROWSER") == "1" {
 				until := time.Now().Unix() + 3*86400
 				s := &serviceInventory{node: "C", auto: true, events: true, until: until, reader: cognitionReader{

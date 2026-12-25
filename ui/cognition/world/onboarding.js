@@ -1,13 +1,13 @@
 import {$,actions,button,close,el,icon,note,problem,show} from "../view.js";
-import {owner} from "./catalog.js";
+import {allowed,owner} from "./catalog.js";
 
 const date=t=>new Date(t*1000).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
 const label=(text,input)=>el("label","connect-field",text,input);
 const paragraph=text=>el("p","",text);
 const scope=services=>services?"概况、服务与项目":"仅设备概况";
 const pair=body=>owner("pairing",body,AbortSignal.timeout(45000));
-const grants=async body=>{
-  const result=await owner("assistant",body);
+const grants=async (body,project=false)=>{
+  const result=await owner(project?"assistant/project":"assistant",body);
   if(result.error)throw Error(result.error==="conflict"?"授权已达上限，请先撤销不用的授权。":"授权未完成，请同步设备后再试。");
   return result;
 };
@@ -50,18 +50,25 @@ function copy(text,value,secret=false,fold=false){
   return el("div","connect-copy",el("div","",el("b","",text),reveal,copyButton),code);
 }
 
-export function configuration(client,endpoint){
-  if(client==="Codex")return '[mcp_servers.clusterpilot]\nurl = "'+endpoint+'"\nbearer_token_env_var = "CLUSTERPILOT_TOKEN"';
-  if(client==="Claude Code")return JSON.stringify({mcpServers:{clusterpilot:{type:"http",url:endpoint,
-    headers:{Authorization:"Bearer ${CLUSTERPILOT_TOKEN}"}}}},null,2);
+export function configuration(client,endpoint,project=false){
+  const id=project?"clusterpilot_project":"clusterpilot";
+  const env=project?"CLUSTERPILOT_PROJECT_TOKEN":"CLUSTERPILOT_TOKEN";
+  if(client==="Codex")return '[mcp_servers.'+id+']\nurl = "'+endpoint+'"\nbearer_token_env_var = "'+env+'"';
+  if(client==="Claude Code")return JSON.stringify({mcpServers:{[id]:{type:"http",url:endpoint,
+    headers:{Authorization:"Bearer ${"+env+"}"}}}},null,2);
   return "Streamable HTTP\n"+endpoint+"\nAuthorization: Bearer <访问令牌>";
 }
 
 export function onboarding(current){
-  let data,poll,invitation,dialog,revision=0;
+  let data,features,poll,invitation,dialog,revision=0,monitor;
   const add=button("添加设备","Plus",()=>open("添加设备",pairing));
   const ai=button("接入 AI","Waypoints",()=>open("接入 AI",assistant));
-  const entries=el("div","connect-actions",add,ai);
+  const recovery=button("备份与恢复","Database",()=>open("备份与恢复",backup),"connect-backup");
+  const entries=el("div","connect-actions",add,ai,recovery);
+  const banner=el("div","recovery-banner");
+  banner.setAttribute("role","status");
+  banner.hidden=true;
+  document.querySelector("header").before(banner);
   const devices=el("div","connect-devices");
   $("resource-count").after(entries);
   $("directory").after(devices);
@@ -72,7 +79,7 @@ export function onboarding(current){
     dialog=null;
   }
   $("modal").addEventListener("close",clear);
-  window.addEventListener("pagehide",()=>{if(dialog){close();clear()}});
+  window.addEventListener("pagehide",()=>{clearInterval(monitor);if(dialog){close();clear()}});
   function open(title,task){
     clear();
     dialog=el("section","connect");
@@ -110,41 +117,166 @@ export function onboarding(current){
   }
   function submit(text,fn){return button(text,null,()=>run(fn),"primary")}
   function name(id){return data?.objects.get(id)?.name||"设备 "+id}
+  function savedGrant(client,grant,subject,description,project,example){
+    const env=project?"CLUSTERPILOT_PROJECT_TOKEN":"CLUSTERPILOT_TOKEN";
+    const generic=client==="MCP"||client==="Orca";
+    const title=client==="Codex"?"~/.codex/config.toml":client==="Claude Code"?".mcp.json":"连接参数";
+    render(el("div","connect-success",icon("Check"),"已授权 "+client+" · "+subject),
+      paragraph(description+" · "+date(grant.expires)+" 到期"),
+      copy("访问令牌",grant.token,true),
+      paragraph(client==="Orca"?"在 Orca 连接的常开主机上，给实际执行任务的助手配置下方 MCP 服务。手机只用来发任务。":
+        generic?"填入客户端的令牌栏，或替换下方占位符。":"在启动助手的环境中将 "+env+" 设为上面的令牌。把配置合并到下方文件，再重新连接助手。"),
+      copy(title,configuration(client,location.origin+(project?"/mcp/project":"/mcp"),project)),
+      paragraph("接好后可以问它「"+example+"」"),
+      note("令牌仅在这里显示一次。请妥善保存，勿放进聊天、项目文件或版本库。"),
+      actions(submit("管理授权",project?projectGrant:assistant),button("完成",null,close)));
+  }
+  function modes(project){
+    if(!features.harness||!data.inventories?.length)return null;
+    const tabs=el("div","connect-tabs");
+    tabs.setAttribute("role","group");
+    tabs.setAttribute("aria-label","授权范围");
+    for(const [text,fn] of [["设备与服务",assistant],["项目与知识",projectGrant]]){
+      const b=button(text,null,()=>run(fn));
+      b.setAttribute("aria-pressed",String((fn===projectGrant)===project));
+      tabs.append(b);
+    }
+    return tabs;
+  }
+  function existing(rows,subject,detail,project=false){
+    if(!rows.length)return null;
+    const reload=project?projectGrant:assistant;
+    const refresh=button("刷新记录","RefreshCw",()=>run(reload));
+    return el("div","connect-grants",el("h3","","有效授权 · "+rows.length,refresh),...rows.map(r=>{
+      const revoke=button("撤销",null,()=>run(async next=>{
+        await next(grants({op:"revoke",id:r.id},project));await reload(next);
+      }));
+      revoke.setAttribute("aria-label","撤销 "+r.client+" 对 "+subject(r)+" 的授权");
+      const status=r.live?(r.started?({ok:"已核实",partial:"部分完成",unconfirmed:"未核实"}[r.outcome]||"已发起，结果待核对"):"尚未使用"):null;
+      return el("div","connect-grant",el("div","",el("strong","",r.client+" · "+subject(r)),
+        paragraph(detail(r)+" · "+date(r.expires)+" 到期"),
+        paragraph(r.last_read?"最近使用 "+date(r.last_read):"尚未读取"),
+        status?paragraph(liveNames[r.live]+" · "+status):null,
+        r.receipt?el("details","",el("summary","","查看回执编号"),el("code","",r.receipt)):null),revoke);
+    }));
+  }
+  const clients=()=>select(["Codex","Claude Code","Orca","MCP"].map(v=>[v,v==="MCP"?"其他 MCP 客户端":v]));
+  const durations=()=>select([[600,"10 分钟"],[3600,"1 小时"],[86400,"24 小时"]]);
+  const liveNames={inspect_device:"立即自检",read_capacity:"读取当前容量"};
   async function assistant(wait){
+    if(!data.inventories?.length)return projectGrant(wait);
     const {grants:active}=await wait(grants({op:"grants"}));
-    const tools=select([["Codex","Codex"],["Claude Code","Claude Code"],["MCP","其他 MCP 客户端"]]);
+    const tools=clients(),duration=durations();
     const targets=select(data.inventories.map(r=>[r.device,name(r.device)]));
     if(data.inventories.some(r=>r.device===current()?.id))targets.value=current().id;
     const level=select([["summary",scope(false)],["services",scope(true)]]);
-    const duration=select([[600,"10 分钟"],[3600,"1 小时"],[86400,"24 小时"]]);
-    const hint=paragraph("仅能读取上次自检的时间、覆盖范围与服务数量。");
-    level.onchange=()=>hint.textContent=level.value==="summary"?"仅能读取上次自检的时间、覆盖范围与服务数量。":
-      "还可查看服务名称、运行记录和已确认的项目名称。";
-    render(paragraph("让自己的助手读取一台设备的已有清单。它不能发起自检、改配置或执行命令。"),
+    const live=select([]),hint=paragraph(""),warning=note("");
+    const create=submit("生成只读授权",async next=>{
+      const services=level.value==="services",action=live.value;
+      const grant=await next(grants({op:"grant",client:tools.value,device:Number(targets.value),
+        seconds:Number(duration.value),services,live:action||undefined}));
+      savedGrant(tools.value,grant,name(Number(targets.value)),scope(services)+(action?" · 一次"+liveNames[action]:""),false,
+        action==="inspect_device"?"请自检这台设备一次，告诉我有没有变化，附上回执编号。":
+        action?"请读取一次当前的内存和磁盘余量，告诉我采样时间和回执编号。":"这台设备上次自检是什么时候？记录了多少项服务？");
+    });
+    function options(){
+      const id=Number(targets.value),record=data.inventories.find(r=>r.device===id);
+      live.replaceChildren(new Option("仅使用已有记录",""));
+      if(allowed(data.objects.get(id)))live.add(new Option("读取一次当前容量","read_capacity"));
+      if(level.value==="services"&&record?.schedule?.until*1000>Date.now())live.add(new Option("发起一次自检","inspect_device"));
+      live.disabled=live.length===1;
+      hint.textContent=level.value==="summary"?"仅能读取上次自检时间、覆盖范围与服务数量。":"还可查看服务名称、运行记录和已确认的项目名称。";
+      live.onchange();
+    }
+    live.onchange=()=>{
+      warning.hidden=!live.value;
+      warning.textContent=(live.value==="inspect_device"?"自检会更新这台设备的服务清单。":"读取内存、磁盘余量和线程数。")+"发起后即用掉一次机会，未收到结果也不能重试。";
+      create.textContent=live.value?"授权一次现场操作":"生成只读授权";
+    };
+    level.onchange=targets.onchange=options;options();
+    render(modes(false),paragraph("选择助手能查看的设备。默认只读已有记录，不能执行命令。"),
       el("div","connect-grid",label("使用的助手",tools),label("允许读取",targets),
         label("可见内容",level),label("有效期",duration)),hint,
-      actions(submit("生成只读授权",async next=>{
-        const services=level.value==="services";
-        const grant=await next(grants({op:"grant",client:tools.value,device:Number(targets.value),seconds:Number(duration.value),services}));
-        const title=tools.value==="Codex"?"~/.codex/config.toml":tools.value==="Claude Code"?".mcp.json":"连接参数";
-        render(el("div","connect-success",icon("Check"),"已授权 "+tools.value+" · "+name(Number(targets.value))),
-          paragraph(scope(services)+" · "+date(grant.expires)+" 到期"),
-          copy("访问令牌",grant.token,true),
-          paragraph(tools.value==="MCP"?"填入客户端的令牌栏，或替换下方占位符。":"在启动助手的环境中将 CLUSTERPILOT_TOKEN 设为上面的令牌。把配置合并到下方文件，再重新连接助手。"),
-          copy(title,configuration(tools.value,location.origin+"/mcp")),
-          paragraph("接好后可以问它「这台设备上次自检是什么时候？记录了多少项服务？」"),
-          note("令牌仅在这里显示一次。请妥善保存，勿放进聊天、项目文件或版本库。"),
-          actions(submit("管理授权",assistant),button("完成",null,close)));
-      })),
-      active.length&&el("div","connect-grants",el("h3","","有效授权 · "+active.length),...active.map(r=>{
-        const revoke=button("撤销",null,()=>run(async next=>{
-          await next(grants({op:"revoke",id:r.id}));await assistant(next);
-        }));
-        revoke.setAttribute("aria-label","撤销 "+r.client+" 对 "+name(r.device)+" 的授权");
-        return el("div","connect-grant",el("div","",el("strong","",r.client+" · "+name(r.device)),
-          paragraph(scope(r.services)+" · "+date(r.expires)+" 到期"),
-          paragraph(r.last_read?"最近读取 "+date(r.last_read):"尚未读取")),revoke);
-      })));
+      label("现场操作",live),warning,actions(create),
+      existing(active,r=>name(r.device),r=>scope(r.services)));
+  }
+  async function projectGrant(wait){
+    const {project,profiles,grants:active}=await wait(grants({op:"grants"},true));
+    const titles={view:"查看项目关系",recall:"查阅关系与知识",learn:"整理项目知识",release:"读取发布副本版本",
+      "recall+release":"查知识与发布版本",maintain:"变更维护人",builder:"登记构建职责"};
+    const title=r=>titles[r.scope]||(r.scope.startsWith("recall+")?"查知识与版本 · ":"读取版本 · ")+(r.target||r.scope);
+    const tools=clients(),duration=durations(),level=select(profiles.map(r=>[r.scope,title(r)]));
+    const initial=profiles.find(p=>p.scope==="view")||profiles.find(p=>!["learn","builder","maintain"].includes(p.scope));
+    if(initial)level.value=initial.scope;
+    const hint=paragraph(""),list=el("details","connect-tools");
+    const selected=()=>profiles.find(p=>p.scope===level.value);
+    const create=submit("",async next=>{
+      const p=selected();
+      const grant=await next(grants({op:"grant",client:tools.value,scope:p.scope,seconds:Number(duration.value)},true));
+      savedGrant(tools.value,grant,project,title(p),true,p.tools.includes("read_copy")||p.tools.includes("read_release")?
+        "核实获准副本当前的提交号，附上读取回执。说清楚它能证明什么。":"这个项目直接和间接依赖哪些资源？请给依据，未知的单独列出。");
+    });
+    level.onchange=()=>{
+      const p=selected(),write=["learn","builder","maintain"].includes(p.scope);
+      hint.textContent=({learn:"助手可以直接创建和修改项目知识，变更会记录。不能修改设备登记和权限。",
+        maintain:"允许把指定设备的日常维护人改为你。修改立即生效。",builder:"允许写入这项长期构建职责。修改立即生效。"}[p.scope]||
+        (p.tools.includes("read_copy")||p.tools.includes("read_release")?"可核实指定副本的分支和提交号。读取结果不代表线上已发布。":"可查依赖、关系和登记依据。不能修改项目或操作设备。"));
+      create.textContent=write?"允许修改并生成授权":"生成只读授权";
+      list.replaceChildren(el("summary","","查看可用工具 · "+p.tools.length),el("code","",p.tools.join("  ")));
+    };
+    level.onchange();
+    render(modes(true),el("div","connect-platform",icon("FolderOpen"),el("div","",el("strong","",project),paragraph("项目工作区 · 与设备清单单独授权"))),
+      el("div","connect-grid",label("使用的助手",tools),label("有效期",duration)),label("允许做什么",level),hint,list,
+      actions(create),existing(active,()=>project,r=>title(profiles.find(v=>v.scope===r.scope)||r),true));
+  }
+  async function backup(wait,refreshing){
+    if(!features.backup){
+      render(el("div","connect-platform",icon("Database"),el("strong","","尚未配置备用机")),
+        paragraph("管理员需要准备一台备用机，指定哪些设备能一起检查主站，并配置独立的登录方式。"),
+        note("配置完成后，可在这里选择备份位置、设置频率和演练恢复。"));
+      return;
+    }
+    const state=await wait(owner("backup",{op:"status"}));
+    if(refreshing&&!refreshing.disabled)return;
+    const {targets,primary,plan:p,busy}=state;
+    const target=select(targets.map(v=>[v.name,"备用机 "+v.name]));
+    const freq=select([[1,"每小时"],[6,"每 6 小时"],[24,"每天"],[0,"仅手动"]]);
+    if(p.target){target.value=p.target;freq.value=p.hours}
+    const request=op=>async next=>{
+      await next(owner("backup",{op,target:target.value,hours:Number(freq.value)}));
+      await backup(next);
+    };
+    const save=submit("保存计划",request("save"));
+    const now=button("立即备份",null,()=>run(request("now")));
+    const drill=button("演练恢复",null,()=>run(request("drill")));
+    const caption=el("strong"),address=el("a","connect-link","打开备用站",icon("ArrowUpRight"));
+    address.target="_blank";address.rel="noopener noreferrer";
+    function update(){
+      const changed=p.target!==target.value||Number(freq.value)!==p.hours;
+      save.disabled=busy||!changed;now.disabled=busy||changed;drill.disabled=busy||changed||!p.last;
+      target.disabled=freq.disabled=busy;
+      caption.textContent=primary+"  →  "+target.value;
+      address.href=targets.find(v=>v.name===target.value).url+"/";
+    }
+    target.onchange=freq.onchange=update;update();
+    const status=busy?"正在核对，请稍候…":p.failure||p.drill_error?"有记录需要核对":!p.target?"尚未开启":p.last?"已备份":p.hours?"等待首次备份":"仅手动备份";
+    const item=(k,v)=>el("div","check-line",el("span","",k),el("span","",v));
+    const stamp=t=>t?date(t):"暂无";
+    const panel=el("div","backup-summary",el("strong","","主站 "+primary+" → 备用机 "+p.target),
+      item("最近备份",stamp(p.last/1000)),item("最近校验",stamp(p.verified)),
+      item("上次演练通过",stamp(p.drilled)),
+      item("传输的数据",p.last?p.sent?Math.ceil(p.sent/1024)+" KB":"无新增数据":"暂无"),
+      item("下次备份",p.hours?p.next*1000<=Date.now()?"一分钟内":stamp(p.next):"仅手动"));
+    const notice=paragraph(status);
+    notice.setAttribute("role","status");
+    render(el("div","connect-platform",icon("Database"),el("div","",caption,notice),address),
+      paragraph("请提前收藏备用站。主站失联后，备用机和所有观察设备都确认无法访问，才会自动打开只读副本。"),
+      el("div","connect-grid",label("备份到",target),label("备份频率",freq)),
+      p.failure?note(p.failure):null,p.drill_error?note(p.drill_error):null,p.target?panel:null,
+      actions(save,now,drill),note("保存设备清单和项目归属"+(state.project?"、独立项目知识与回执":"")+(state.pi?"、管理员导出的 Pi 数据":"")+"。不复制登录凭据、代码或运行中的任务。演练不会切换站点。"));
+    if(busy||p.hours&&p.next*1000<=Date.now())poll=setTimeout(()=>{
+      if(save.disabled)run(next=>backup(next,save),true);
+    },busy?1200:5000);
   }
   function directory(rows){
     devices.replaceChildren();
@@ -243,13 +375,35 @@ export function onboarding(current){
     }
     poll=setTimeout(()=>run(watch,true),3000);
   }
-  return (view,enabled)=>{
-    data=view;
+  return (view,sample={})=>{
+    data=view;features=sample;
+    const copy=sample.recovery;
+    if(copy){
+      const link=el("a","","查看状态",icon("ArrowUpRight"));
+      link.href="/?status";
+      const text=el("span");
+      const display=state=>text.textContent=copy.primary+(state==="outage"?" 无法访问":" 连接待核对")+" · 备份于 "+date(copy.data/1000);
+      display(copy.state);
+      banner.replaceChildren(el("b","",copy.name+" 只读备用站"),text,link);
+      clearInterval(monitor);
+      monitor=setInterval(async()=>{
+        try{
+          const response=await fetch("/api/recovery",{redirect:"error",signal:AbortSignal.timeout(8000)});
+          if(!response.ok)throw Error();
+          const status=await response.json();
+          if(status.snapshot!==copy.data)location.replace("/?status");
+          else display(status.state);
+        }catch{display("unknown")}
+      },30000);
+      document.body.dataset.recovery="";
+      document.title="只读备用站 "+copy.name+" · ClusterPilot";
+      banner.hidden=false;
+    }
     devices.replaceChildren();
-    entries.hidden=!view||!!view.discovery;
-    ai.hidden=!view?.inventories?.length;
+    entries.hidden=!view||!!view.discovery||!!copy;
+    ai.hidden=!view?.inventories?.length&&!sample.harness;
     if(!view&&dialog){close();clear()}
-    if(view&&!view.discovery&&enabled)pair({op:"status"}).then(result=>{if(data===view)directory(result.devices)}).catch(()=>{
+    if(view&&!view.discovery&&sample.pairing&&!copy)pair({op:"status"}).then(result=>{if(data===view)directory(result.devices)}).catch(()=>{
       if(data===view)devices.append(paragraph("接入设备暂未同步。"));
     });
   };

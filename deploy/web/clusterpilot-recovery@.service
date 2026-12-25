@@ -1,0 +1,31 @@
+[Unit]
+Description=ClusterPilot recovery node (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=clusterpilot-recovery
+Group=clusterpilot-recovery
+WorkingDirectory=/opt/clusterpilot-web
+LoadCredential=role.json:/etc/clusterpilot/%i.json
+ExecStart=/opt/clusterpilot-web/clusterpilot-web %i %d/role.json
+StateDirectory=clusterpilot-recovery
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+Restart=on-failure
+RestartSec=8s
+
+[Install]
+WantedBy=multi-user.target

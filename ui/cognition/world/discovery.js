@@ -145,7 +145,7 @@ export function serviceDiscovery({fail,refresh,choose}) {
   }
   function controls(sample){
     if(!sample.schedule)return el("section","live-check",
-      el("div","check-heading",el("b","",sample.until?"服务自检已到期":"一次性清单")),
+      el("div","check-heading",el("b","",sample.readOnly?"上次自检记录":sample.until?"服务自检已到期":"一次性清单")),
       el("p","fine",checkDate(sample.observed)+" 采集 · 北京时间。仅保留当时的记录。"));
     const action=button("立即自检","RefreshCw",async()=>{
       action.disabled=true;action.lastChild.textContent="核对中…";

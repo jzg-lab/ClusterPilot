@@ -129,7 +129,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     for (const [label,rows] of [["服务器",devices.filter(d=>!d.computer)],["个人设备",devices.filter(d=>d.computer)],["项目",projects]]) {
       if (rows.length) list.append(group(label,rows.map(entry),rows.length,"category"));
     }
-    $("directory-note").textContent=[data.discovery?"仅限隔离工作区":!data.live?"设备目录暂不可用，仅显示项目登记。":"",
+    $("directory-note").textContent=[data.recovery?"仅显示备份中的登记和清单，现场状态请回主站核实。":data.discovery?"仅限隔离工作区":!data.live?"设备目录暂不可用，仅显示项目登记。":"",
       data.partial?"设备与项目目录仅取回一部分。":data.truncated?"其他关系仅显示项目图的一部分。":""].filter(Boolean).join(" ");
   }
   function mark(node) {
@@ -161,7 +161,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     const {device:d,content}=capacityTarget;
     const value=d.failure?null:reading(d),record=d.row?.capacity;
     const permission=allowed(d);
-    const why=d.home?"管理机是采样来源，未提供本机容量。":d.relay?"仅作备用中继，未开放资源读取。":
+    const why=data.recovery?"备用站无法读取实时容量。":d.home?"管理机是采样来源，未提供本机容量。":d.relay?"仅作备用中继，未开放资源读取。":
       !data.live?"设备目录暂不可用。":!d.row?"当前目录没有这台目标设备。":!permission?"尚未授权管理 Pi 读取容量。":
       d.pending?"正在读取容量…":d.failure || (value?"采样于 "+time(record.sampled_at):
         reasons[record?.result] || (record?"无有效样本，请重新采样。":"尚未采样"));

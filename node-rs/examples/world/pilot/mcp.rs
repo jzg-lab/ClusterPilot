@@ -2,6 +2,8 @@
 //! A successful tool response only describes facts this process actually read.
 use super::*;
 use serde_json::Map;
+#[path = "bridge.rs"]
+pub(super) mod bridge;
 
 fn changes_schema() -> Value {
     let mut variants = vec![];
@@ -142,7 +144,10 @@ fn menu(scope: &Scope, local: bool) -> Vec<Value> {
             };
             props.insert(field.into(), spec);
         }
-        tools.push(json!({"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}}));
+        let changes = matches!(name, "write_knowledge" | "assign_self" | "record_builder");
+        tools.push(json!({"name":name,"description":desc,
+            "annotations":{"readOnlyHint":!changes && name!="finish","destructiveHint":changes,"openWorldHint":false},
+            "inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":false}}));
     };
     if scope.knowledge() {
         add(

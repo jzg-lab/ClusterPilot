@@ -22,6 +22,8 @@ type gateway struct {
 	services        *serviceInventory
 	fleet           *serviceFleet
 	pairing         *pairing
+	backup          *backupManager
+	harness         *cognitionReader
 	roster          *rosterControl
 	network         *network
 	sessions        *sessions
@@ -120,11 +122,15 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	login := readCookie(r, sessionName)
 	path := r.URL.Path
+	if path == recoveryAPI+"health" && g.backup != nil {
+		g.health(w, r)
+		return
+	}
 	if strings.HasPrefix(path, "/pair/v1/") {
 		g.servePairing(w, r, "")
 		return
 	}
-	if path == "/mcp" {
+	if path == "/mcp" || path == "/mcp/project" {
 		g.access(w, r, "")
 		return
 	}
@@ -199,7 +205,11 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.servePairing(w, r, login)
 		return
 	}
-	if path == "/api/assistant" {
+	if path == "/api/backup" {
+		g.backupRequest(w, r, login)
+		return
+	}
+	if path == "/api/assistant" || path == "/api/assistant/project" {
 		g.access(w, r, login)
 		return
 	}

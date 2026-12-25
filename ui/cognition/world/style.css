@@ -403,3 +403,29 @@ main{
 .connect-installer button:first-child{color:white;background:var(--accent);font-size:13px;min-height:37px;padding-inline:15px}
 .connect-installer button+button{background:none}
 .connect-progress b{font:600 12px/1.1 ui-monospace,monospace}
+
+.connect-actions .connect-backup{flex-basis:100%;border:0;background:transparent;color:var(--muted);font-size:12px;min-height:30px}
+.connect-tabs{display:flex;gap:4px;border-radius:12px;padding:4px;background:#f2eee7}
+.connect-tabs button{flex:1;color:var(--muted);font-size:14px}
+.connect-tabs [aria-pressed=true]{background:var(--panel);color:var(--accent);box-shadow:var(--shadow);font-weight:610}
+.connect-grants h3,.recovery-banner,.recovery-banner a,.connect-link{display:flex;align-items:center;gap:5px}
+.connect-grants h3{justify-content:space-between}
+.connect-grants h3 button,.connect-tools,.connect-link,.connect summary{color:var(--accent);font-size:13px}
+.connect summary{cursor:pointer;padding:5px 0}
+.connect-tools code{background:#f8f5ef;border-radius:10px}
+.connect-grant>div,.connect-platform>div{min-width:0;overflow-wrap:anywhere}
+.connect-link{margin-left:auto;min-height:36px;white-space:nowrap}
+.connect-link svg,.recovery-banner svg{width:15px;height:15px}
+.backup-summary{padding:15px 0 8px;border-block:var(--line);font-size:14px;font-variant-numeric:tabular-nums}
+.backup-summary .check-line{margin:8px 0}
+.recovery-banner{justify-content:center;gap:6px 18px;background:#faecd8;color:#73431c;min-height:40px;font-size:13px;
+  flex-wrap:wrap;position:sticky;top:0;z-index:20;padding:6px 12px}
+.recovery-banner a{color:inherit;font-weight:550}
+body[data-recovery] :is(#dashboard-link,#trip,#technician,#ask-pi,#relocate,#conversation,.manage-link,.inspect-services,#intent,.ownership button,.bundle,.source>span){display:none!important}
+@media(min-width:781px){
+  body[data-recovery] main{height:max(525px,calc(100dvh - 122px))}
+}
+@media(max-width:600px){
+  .recovery-banner{font-size:12px;justify-content:space-between}
+  .recovery-banner span{order:1;width:100%}
+}

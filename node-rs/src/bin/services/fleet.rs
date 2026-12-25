@@ -243,6 +243,9 @@ impl Fleet {
         if let Some(access) = input.get("access") {
             return self.access(access.clone());
         }
+        if let Some(done) = input.get("mcp_completion") {
+            return self.confirm_attempt(done);
+        }
         if let Some(digest) = input["mcp_digest"].as_str() {
             return self.mcp(digest, &input["request"]);
         }

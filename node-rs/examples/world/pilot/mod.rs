@@ -21,6 +21,7 @@ const HELP: &str = "cognition_world pilot
   grant DIR NAME view|release|copy-ID|maintain|builder|learn|recall|recall+release|recall+copy-ID SECONDS NEW_KEY_FILE
   revoke DIR NAME
   mcp DIR KEY_FILE
+  bridge DIR ALLOWED_SCOPE... (private web gateway pipe)
   serve DIR [PORT [LOCAL_MODEL_PORT MODEL]]
   list DIR | log DIR TASK | review DIR TASK | receipt DIR REQUEST
   checks DIR owner|builder
@@ -72,7 +73,7 @@ pub async fn command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
         return Ok(());
     }
     let mut k = open_workspace(folder)?;
-    if matches!(cmd.as_str(), "serve" | "mcp") && drain(&mut k, dir).is_err() {
+    if matches!(cmd.as_str(), "serve" | "mcp" | "bridge") && drain(&mut k, dir).is_err() {
         eprintln!("A past review is pending. Recheck with pilot drain.");
     }
     let value = match (cmd.as_str(), rest) {
@@ -94,6 +95,7 @@ pub async fn command(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
             revoke(dir, &mut k, &format!("agent-{name}"))?;
             json!({"revoked":true})
         }
+        ("bridge", scopes) => return mcp::bridge::run(&mut k, dir, scopes),
         ("mcp", [file]) => return mcp::run(&mut k, dir, token(Path::new(file))?),
         ("list", []) => {
             json!({"catalog":catalog(&db(dir)?)?,"tasks":k.recent_tasks(&ctx("reviewer","index",now()),50)?})

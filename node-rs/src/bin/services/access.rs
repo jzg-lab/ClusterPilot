@@ -1,5 +1,5 @@
-//! One expiring grant reads one device's existing catalog. No refresh,
-//! graph traversal, task execution or access to the owner's request channel.
+//! Existing grants are catalog-only. A separately requested live action is
+//! bound to one device and consumed before dispatch, even across restarts.
 use super::*;
 use clusterpilot_node::support::{hex, random, sha};
 use rusqlite::{OptionalExtension, params};
@@ -13,28 +13,39 @@ enum Action {
         client: String,
         seconds: i64,
         services: bool,
+        live: Option<String>,
     },
     Revoke {
         id: String,
     },
 }
 
+fn ensure_grants(db: &rusqlite::Connection) -> Outcome<()> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS assistant_grant (
+        id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, device INTEGER NOT NULL,
+        node TEXT NOT NULL, client TEXT NOT NULL, services INTEGER NOT NULL,
+        expires INTEGER NOT NULL, last_read INTEGER);
+        CREATE TABLE IF NOT EXISTS assistant_action (
+        grant_id TEXT PRIMARY KEY, op TEXT NOT NULL, started INTEGER, receipt TEXT, outcome TEXT)",
+    )?;
+    Ok(())
+}
+
+type LiveAction = (String, Option<i64>, Option<String>, Option<String>);
+
 impl Fleet {
     pub(super) fn access(&self, input: Value) -> Outcome<Value> {
         let action: Action = serde_json::from_value(input)?;
         let db = &self.workspace.checks;
-        db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS assistant_grant (
-            id TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, device INTEGER NOT NULL,
-            node TEXT NOT NULL, client TEXT NOT NULL, services INTEGER NOT NULL,
-            expires INTEGER NOT NULL, last_read INTEGER)",
-        )?;
+        ensure_grants(db)?;
         let time = now();
         match action {
             Action::Grants => {
                 let mut stmt = db.prepare(
-                    "SELECT id,device,node,client,services,expires,last_read
-                    FROM assistant_grant WHERE expires>? ORDER BY rowid DESC",
+                    "SELECT id,device,node,client,services,expires,last_read,op,started,receipt,outcome
+                    FROM assistant_grant LEFT JOIN assistant_action ON grant_id=id
+                    WHERE expires>? ORDER BY assistant_grant.rowid DESC",
                 )?;
                 let grants = stmt
                     .query_map([time], |r| {
@@ -42,7 +53,9 @@ impl Fleet {
                             "id":r.get::<_,String>(0)?, "device":r.get::<_,Id>(1)?,
                             "node":r.get::<_,String>(2)?, "client":r.get::<_,String>(3)?,
                             "services":r.get::<_,bool>(4)?, "expires":r.get::<_,i64>(5)?,
-                            "last_read":r.get::<_,Option<i64>>(6)?
+                            "last_read":r.get::<_,Option<i64>>(6)?,
+                            "live":r.get::<_,Option<String>>(7)?,"started":r.get::<_,Option<i64>>(8)?,
+                            "receipt":r.get::<_,Option<String>>(9)?,"outcome":r.get::<_,Option<String>>(10)?
                         }))
                     })?
                     .collect::<Result<Vec<_>, _>>()?;
@@ -53,14 +66,23 @@ impl Fleet {
                 client,
                 seconds,
                 services,
+                live,
             } => {
                 let member = self.devices.get(&device).ok_or(Fault::Denied)?;
-                if !matches!(client.as_str(), "Codex" | "Claude Code" | "MCP")
+                if !matches!(client.as_str(), "Codex" | "Claude Code" | "Orca" | "MCP")
                     || !matches!(seconds, 600 | 3600 | 86400)
+                    || match live.as_deref() {
+                        None => false,
+                        Some("inspect_device") => !services || !member.active(),
+                        Some("read_capacity") => member.node == "A",
+                        _ => true,
+                    }
                 {
                     return Err(Fault::Denied);
                 }
+                let db = db.unchecked_transaction()?;
                 db.execute("DELETE FROM assistant_grant WHERE expires<=?", [time])?;
+                db.execute("DELETE FROM assistant_action WHERE grant_id NOT IN (SELECT id FROM assistant_grant)",[])?;
                 let id = token()?;
                 let secret = hex(&random::<32>().map_err(|_| Fault::Conflict)?);
                 let expires = time + seconds;
@@ -81,6 +103,13 @@ impl Fleet {
                 if count != 1 {
                     return Err(Fault::Conflict);
                 }
+                if let Some(op) = live {
+                    db.execute(
+                        "INSERT INTO assistant_action(grant_id,op) VALUES (?,?)",
+                        params![id, op],
+                    )?;
+                }
+                db.commit()?;
                 Ok(json!({"id":id,"token":secret,"expires":expires}))
             }
             Action::Revoke { id } => {
@@ -90,7 +119,40 @@ impl Fleet {
         }
     }
 
+    pub(super) fn confirm_attempt(&self, completion: &Value) -> Outcome<Value> {
+        let outcome = completion["outcome"]
+            .as_str()
+            .filter(|s| matches!(*s, "ok" | "partial" | "unconfirmed"))
+            .ok_or(Fault::Denied)?;
+        let receipt = completion["receipt"]
+            .as_str()
+            .filter(|s| s.len() == 32 && s.bytes().all(|c| c.is_ascii_hexdigit()));
+        if (receipt.is_some()) == (outcome == "unconfirmed") {
+            return Err(Fault::Denied);
+        }
+        let db = &self.workspace.checks;
+        let tx = db.unchecked_transaction()?;
+        let digest = completion["digest"].as_str().ok_or(Fault::Denied)?;
+        let time = now();
+        if tx.execute(
+            "UPDATE assistant_action SET receipt=?,outcome=? WHERE started IS NOT NULL AND outcome IS NULL
+            AND grant_id IN (SELECT id FROM assistant_grant WHERE digest=? AND expires>?)",
+            params![receipt, outcome, digest, time],
+        )? != 1 {
+            return Err(Fault::Denied)
+        }
+        if receipt.is_some() {
+            tx.execute(
+                "UPDATE assistant_grant SET last_read=? WHERE digest=?",
+                params![time, digest],
+            )?;
+        }
+        tx.commit()?;
+        Ok(json!({"recorded":true}))
+    }
+
     pub(super) fn mcp(&mut self, digest: &str, req: &Value) -> Outcome<Value> {
+        ensure_grants(&self.workspace.checks)?;
         let grant = self.workspace.checks.query_row(
             "SELECT id,device,node,services,expires FROM assistant_grant WHERE digest=? AND expires>?",
             params![digest,now()], |r| Ok((r.get::<_,String>(0)?,r.get::<_,Id>(1)?,
@@ -117,6 +179,15 @@ impl Fleet {
         if !id.is_string() && !id.is_i64() {
             return Err(Fault::Invalid("id"));
         }
+        let action: Option<LiveAction> = self
+            .workspace
+            .checks
+            .query_row(
+                "SELECT op,started,receipt,outcome FROM assistant_action WHERE grant_id=?",
+                [&grant],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()?;
         let result = match method {
             "initialize" => {
                 let version = params["protocolVersion"]
@@ -135,8 +206,25 @@ impl Fleet {
                 if services {
                     tools.push(json!({"name":"list_services",
                         "description":"Read up to 12 services and confirmed project names on this device. Continue with next. Missing data is unknown.",
-                        "inputSchema":{"type":"object","properties":{"start":{"type":"integer","minimum":0,"maximum":2048}},"additionalProperties":false},
+                        "inputSchema":{"type":"object","properties":{"start":{"type":"integer","minimum":0,"maximum":2048},
+                        "source":{"type":"string","enum":["systemd","compose","docker"]},"scope":{"type":"string","minLength":1,"maxLength":96},
+                        "role":{"type":"string","minLength":1,"maxLength":96}},"additionalProperties":false},
                         "annotations":{"readOnlyHint":true}}));
+                }
+                if let Some((op, started, _, _)) = &action {
+                    let empty =
+                        json!({"type":"object","properties":{},"additionalProperties":false});
+                    if started.is_none()
+                        && (op != "inspect_device" || self.devices[&device].active())
+                    {
+                        let inspect = op == "inspect_device";
+                        tools.push(json!({"name":op,"inputSchema":empty,"description":if inspect{
+                            "仅一次。请求获准设备立即自检，更新清单。检查 complete 和回执，未确认时不要重试。"
+                        }else{"仅一次。读取获准设备当前内存、磁盘和线程数。保留采样时间和回执。"},
+                        "annotations":{"readOnlyHint":!inspect,"destructiveHint":false,"idempotentHint":false}}));
+                    }
+                    tools.push(json!({"name":"action_status","description":"查看本次授权的现场操作状态和回执，无副作用。没有回执不代表成功。",
+                    "inputSchema":empty,"annotations":{"readOnlyHint":true}}));
                 }
                 json!({"tools":tools})
             }
@@ -148,16 +236,50 @@ impl Fleet {
                     .unwrap_or_else(|| json!({}));
                 match params["name"].as_str() {
                     Some("device_overview") if args == json!({}) => {}
+                    Some("action_status") if args == json!({}) && action.is_some() => {
+                        let (op, started, receipt, outcome) = action.unwrap();
+                        let body = json!({"node":node,"action":op,"started":started,"outcome":outcome,"receipt":receipt});
+                        return Ok(
+                            json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":body.to_string()}],"isError":false}}),
+                        );
+                    }
+                    Some(name @ ("inspect_device" | "read_capacity"))
+                        if args == json!({})
+                            && action
+                                .as_ref()
+                                .is_some_and(|a| a.0 == name && a.1.is_none())
+                            && (name != "inspect_device" || self.devices[&device].active()) =>
+                    {
+                        let time = now();
+                        if time >= expires || self.workspace.checks.execute(
+                            "UPDATE assistant_action SET started=? WHERE grant_id=? AND started IS NULL",
+                            params![time, grant],
+                        )? != 1 {
+                            return Err(Fault::Denied);
+                        }
+                        return Ok(json!({"action":name,"node":node,"id":id,"expires":expires}));
+                    }
                     Some("list_services")
                         if services
                             && args.as_object().is_some_and(|a| {
-                                a.is_empty()
-                                    || a.len() == 1
-                                        && args["start"].as_u64().is_some_and(|i| i <= 2048)
+                                a.iter().all(|(k, v)| match k.as_str() {
+                                    "start" => v.as_u64().is_some_and(|i| i <= 2048),
+                                    "source" => {
+                                        matches!(v.as_str(), Some("compose" | "docker" | "systemd"))
+                                    }
+                                    "scope" | "role" => v.as_str().is_some_and(|s| {
+                                        (1..=96).contains(&s.len())
+                                            && !s.chars().any(char::is_control)
+                                    }),
+                                    _ => false,
+                                })
                             }) =>
                     {
                         query["op"] = json!("list");
-                        query["start"] = json!(args["start"].as_u64().unwrap_or(0));
+                        query
+                            .as_object_mut()
+                            .unwrap()
+                            .extend(args.as_object().unwrap().clone());
                     }
                     _ => return Ok(fail(-32602, "Tool or arguments outside grant")),
                 }

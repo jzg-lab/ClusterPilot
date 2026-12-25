@@ -5,7 +5,7 @@ const labels=new Map([[1440,"每天一次"],[720,"每 12 小时"],[360,"每 6 �
   [10080,"每周一次"],[-1,"自定义间隔"],[0,"仅手动"]]);
 const weekdays=["周一","周二","周三","周四","周五","周六","周日"];
 const outcomes={changed:"有变化",unchanged:"无变化",partial:"部分来源不可用",failed:"未取得摘要",interrupted:"自检中断"};
-const sources={manual:"手动",schedule:"定时",change:"变更后"};
+const sources={manual:"手动",assistant:"外部助手",schedule:"定时",change:"变更后"};
 const activePlan=s=>s.override??s.defaults;
 const frequency=p=>labels.get(p.minutes)??("每 "+p.minutes+" 分钟");
 export const checkDate=seconds=>new Date(seconds*1000).toLocaleString("zh-CN",{

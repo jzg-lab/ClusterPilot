@@ -39,6 +39,7 @@ type inventoryJob struct {
 	Deadline int64  `json:"deadline"`
 	started  int64
 	result   chan json.RawMessage
+	allowed  func() bool
 }
 
 func (g *gateway) enableFleet(site, dir string) error {
@@ -187,7 +188,7 @@ func (f *serviceFleet) exchangeOwner(body []byte) []byte {
 
 func (p *servicePeer) fetch(until int64, allowed func() bool) json.RawMessage {
 	begin := time.Now()
-	job := inventoryJob{ID: hex.EncodeToString(randomBytes(16)), Deadline: min(until*1000, begin.Add(14*time.Second).UnixMilli()), started: begin.Unix(), result: make(chan json.RawMessage, 1)}
+	job := inventoryJob{ID: hex.EncodeToString(randomBytes(16)), Deadline: min(until*1000, begin.Add(14*time.Second).UnixMilli()), started: begin.Unix(), allowed: allowed, result: make(chan json.RawMessage, 1)}
 	p.mu.Lock()
 	p.pending = &job
 	p.mu.Unlock()
@@ -284,7 +285,8 @@ func (g *gateway) serveCollector(w http.ResponseWriter, r *http.Request) {
 		case <-time.After(delay):
 			w.WriteHeader(204)
 		case j := <-p.jobs:
-			if !s.active() || time.Now().UnixMilli() >= j.Deadline {
+			if !s.active() || !j.allowed() || time.Now().UnixMilli() >= j.Deadline {
+				j.result <- nil
 				w.WriteHeader(204)
 				return
 			}

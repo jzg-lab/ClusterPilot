@@ -73,6 +73,10 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
       sameVersion(version,detail.at);
       if(detail.device!==summary.device||detail.request!==summary.request||detail.items?.length!==summary.current+summary.history)
         throw Error("未能核对这台设备的清单。");
+      if(summary.readOnly){
+        detail.bundles=[];
+        for(const item of detail.items)item.editable=false;
+      }
       return {...summary,...detail};
     });
   }
@@ -298,7 +302,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
   // may commit the result, including device samples and their permissions.
   async function prepare(sample,scene,selected,detail,equipment,refresh) {
     if (data && !refresh) {sameVersion(sample.at,at);return}
-    const live=sample.discovery&&!sample.discovery.live?null:owner("inventory").then(inventory).catch(()=>null);
+    const live=sample.recovery||sample.discovery&&!sample.discovery.live?null:owner("inventory").then(inventory).catch(()=>null);
     if (!equipment) scene=(await rpc({project:{focus:{id:sample.focus,at:sample.at},
       depth:4,budget:sample.inventories?{scans:4096,output:512}:{scans:2048,output:256},folded:[]}})).scene;
     sameVersion(sample.at,scene.view.at);
@@ -316,6 +320,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     }
     // The opening device is already known. Fetch that one list alongside
     // the directory, without collecting again or preloading other machines.
+    if(sample.recovery)for(const report of sample.inventories){report.readOnly=true;report.asking=[]}
     const saved=!data&&savedSelection(sample.at);
     const opening=!graph&&!data&&sample.inventories?.find(s=>saved?saved.object===saved.device&&s.device===saved.device:
       s.node===(query().get("device")??"A"));
@@ -326,6 +331,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     scene=directory;
     const {details}=scene;
     const next=catalog(scene,details,devices);
+    next.recovery=sample.recovery;
     next.focus=sample.focus;
     if(sample.inventories){
       next.inventories=sample.inventories;
@@ -351,7 +357,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
       device=data.objects.get(saved?.device??device?.id);
       service.bind(data,at);
       ui.directory(data);
-      connect(data,sample.pairing);
+      connect(data,sample);
       map.bind(data);
       $("digital").disabled=$("real").disabled=$("find-object").disabled=false;
       $("ask-pi").hidden=!!data.discovery||!graph&&!!data.home?.location;
