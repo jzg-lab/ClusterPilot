@@ -15,6 +15,28 @@
 
 P1–P10 与 M1–M5 保留原试点判据。用户要求节点可随时加入和替换，增加[四组跨设备复验](#任意节点的加入替换和退出)判断能否推广。固定试点通过后仍须记录真实范围。M6–M8、O1–O4、V1–V2 属于后续专项。多管理机网络变更属于[互联专项](../network/maintenance.md)。网页和业务签发接管另议。
 
+## 网页配对与只读授权
+
+在隔离环境验证「给自己的新服务器配对，再让自己的助手读取指定设备已有的清单」。安装与读取分开验收，不能把另一台设备的样本当作新机的清单。具体权限见[接入约定](../architecture/access.md#设备配对与助手只读授权)，结果见[网页配对和外接助手](results.md#网页配对和外接助手)。
+
+- **设备。** 在无默认路由的两个 Linux 网络命名空间执行网页下发的命令。仅命名空间设置使用管理员权限。核对安装包、申请、核准、双向验证和设备记录。取消、到期、重复领取和错指纹均不得让设备加入。中断后可取回已批准的同一身份，重复执行不覆盖。确认新成员没有管理、发布和联系点职责。
+- **助手。** 以两种只读范围分别接入。概况授权只返回概况工具。明细按设备分页，不能指定另一台设备、采集、写入或读凭据。授权过期、撤销后立即拒绝。页面只回显一次密钥，手机和桌面都能查看授权和撤销。
+- **真实项目。** 对同一工作树限时授予 `copy-101`，新客户端沿关系定位、实读、完成并查回执，同一时间用 Git 交叉核对，结束时撤权。测试不向生产设备发送请求。
+
+在仓库根目录执行下列命令。浏览器沿用项目测试依赖。最后一组在专用 Linux x86_64 虚拟机内运行，需预先放入同版签名包、解包目录、独立核准的发布者指纹及 `SHA256SUMS`。不要把签名密钥放进虚拟机。
+
+```sh
+cargo test --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-services --bin clusterpilot-pair
+cargo build --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-cognition --bin clusterpilot-services
+npm run build:web --prefix ui -- --cognition
+(cd deploy/web && CP_FLEET_BROWSER=1 CP_COGNITION_BROWSER=1 CP_WEB_BROWSER=1 go test -count=1 .)
+
+# 专用 Linux 虚拟机内，或为虚拟机交叉构建对应的两份可执行文件
+cargo build --release --locked --manifest-path node-rs/Cargo.toml --bin clusterpilot-pair
+(cd deploy/web && go test -c -o /tmp/clusterpilot-pair.test .)
+sudo python3 -B tests/pair_linux.py "$ARCHIVE" "$PIN" node-rs/target/release/clusterpilot-pair /tmp/clusterpilot-pair.test
+```
+
 ## 服务自检验收
 
 所有者指定来源、期限和允许的触发方式。开发 Agent 在[隔离环境](../experiments/self-project/README.md#四台服务器的限期自检)复现边界，再按[发布说明](../operations/runbook.md#原网限期服务自检)核对获准的真实请求。

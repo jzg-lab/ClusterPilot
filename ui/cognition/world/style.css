@@ -355,3 +355,51 @@ main{
   .brand svg{width:23px;height:23px}
   #catalog-toggle{min-width:25px}
 }
+
+/* Owner-only connection controls keep both spaces at the same width. */
+.connect-actions{display:flex;gap:6px;align-items:center;margin:13px 4px 0;flex-wrap:wrap}
+.connect-actions button{flex:1 auto;min-height:35px;gap:4px;white-space:nowrap;padding:6px 5px;color:#695a4d;
+  background:#fffdf9;border:1px solid #e7ded4;border-radius:10px;font-size:12px;font-weight:560}
+.connect-actions button:first-child{color:var(--accent);background:#fff3e5;border-color:#eed6be}
+.connect-actions button:hover:enabled{border-color:#dba778;background:#ffeeda}
+.connect-actions svg{width:15px;height:15px}
+.connect-devices h3{margin-left:10px;font-size:12px;font-weight:530;color:var(--muted)}
+.connect-devices>p{margin:12px 10px}
+.connect{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#body .connect p{font-size:13px;line-height:1.7;margin:0}
+.connect .actions{margin:0;justify-content:flex-start}
+.connect .actions button{padding:8px 15px;min-height:39px}
+.connect-platform,.connect-success,.connect-grant,.connect-copy>div,.connect-progress,.connect-progress span{display:flex;align-items:center;gap:9px}
+.connect-platform,.connect-success,.connect-meta{padding:15px;border-radius:14px;font-size:14px;background:#f8f5ef}
+.connect-platform>svg{color:var(--accent);width:27px;height:27px;margin:0 6px}
+.connect-success{color:#295d50;background:#edf5ee;font-weight:580;overflow-wrap:anywhere}
+.connect-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.connect-field{display:grid;gap:6px;font-size:13px;font-weight:540;color:#5f554e}
+.connect-field :is(input,select){background:white;border:var(--line);border-radius:10px;min-height:41px;padding:8px 10px;
+  font-size:14px;font-weight:450;color:var(--ink);width:100%;min-width:0;text-overflow:ellipsis}
+.connect-copy{border:var(--line);border-radius:13px;background:#fcfaf6;overflow:hidden}
+.connect-copy>div{padding:6px 9px 6px 13px;border-bottom:var(--line);font-size:13px;flex-wrap:wrap}
+.connect-copy b{margin-right:auto;font-weight:560}
+.connect-copy button{min-height:31px;padding:4px 8px;font-size:12px;color:var(--accent);background:var(--wash)}
+.connect code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;user-select:all;
+  font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;padding:12px 14px;max-height:160px;overflow:auto}
+.connect .connect-fingerprint{font-size:16px;line-height:1.75;letter-spacing:.04em;background:#fcf4e9;border-radius:13px}
+.connect-grants{border-top:var(--line)}
+.connect-grants h3{margin:17px 0 3px}
+.connect-grant{justify-content:space-between;padding:11px 0;border-bottom:var(--line);font-size:14px}
+.connect-grant:last-child{padding-bottom:0;border-bottom:0}
+.connect-grant button{color:var(--accent);font-size:13px;white-space:nowrap}
+.connect-progress{font-size:12px;gap:5px}
+.connect-progress span{justify-content:center;gap:6px;padding:9px 3px;border-top:3px solid var(--seam);flex:1;color:var(--muted)}
+.connect-progress .active{color:var(--accent);border-color:#cc7539;font-weight:620}
+.connect-progress .done{color:var(--jade);border-color:#a1b9a8}
+.connect-progress svg{width:14px;height:14px}
+@media(max-width:420px){
+  .connect-grid{grid-template-columns:1fr}
+  .connect-field :is(input,select){font-size:16px}
+  .connect-progress span{gap:4px}
+}
+.connect-installer>div{border-bottom:0;justify-content:space-between;padding:10px}
+.connect-installer button:first-child{color:white;background:var(--accent);font-size:13px;min-height:37px;padding-inline:15px}
+.connect-installer button+button{background:none}
+.connect-progress b{font:600 12px/1.1 ui-monospace,monospace}

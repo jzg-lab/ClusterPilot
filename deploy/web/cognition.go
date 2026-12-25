@@ -108,6 +108,13 @@ func (g *gateway) serveCognition(w http.ResponseWriter, r *http.Request, login s
 		reply(w, 503, "认知网络暂时不可用，请稍后重新同步。")
 		return
 	}
+	if g.pairing != nil && bytes.Equal(bytes.TrimSpace(compact.Bytes()), []byte(`"workspace"`)) {
+		var workspace map[string]json.RawMessage
+		if json.Unmarshal(data, &workspace) == nil && workspace["at"] != nil {
+			workspace["pairing"] = json.RawMessage("true")
+			data, _ = json.Marshal(workspace)
+		}
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_, _ = w.Write(data)
 }

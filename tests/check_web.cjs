@@ -653,6 +653,7 @@ async function checkFleet(owner,phone,cdp){
   try{
     await owner.goto(site+"/?device=B");
     await check(owner).filter({hasText:"每天一次"}).waitFor();
+    await require("./check_onboarding.cjs")(owner);
     assert.deepEqual(visited,[31]);
     await owner.waitForSelector('#viewport canvas[data-ready=preview]');
     await owner.waitForSelector('#sites [aria-pressed=true][data-id="31"]');

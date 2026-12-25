@@ -10,6 +10,7 @@ import {connections,passage} from "./connections.js";
 import {serviceDiscovery} from "./discovery.js";
 import {serviceSections} from "./organization.js";
 import {bytes} from "../../capacity.js";
+import {onboarding} from "./onboarding.js";
 
 const query=()=>new URLSearchParams(location.search);
 const digital=()=>query().get("view")==="cognition";
@@ -18,6 +19,7 @@ const digital=()=>query().get("view")==="cognition";
 // not reload the page or copy any grants into the URL.
 export function workspace({openGraph,leaveGraph,fail,refresh}) {
   let data,at,expiry,task,graph=digital(),lastGraph,local=false,device,priorPin,lastSite;
+  const connect=onboarding(()=>device);
   const talk=conversation();
   const map=globe({choose,moved:talk.position,interrupt:()=>{walk.skip();talk.close()}});
   const walk=itinerary(map),motion=passage();
@@ -349,6 +351,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
       device=data.objects.get(saved?.device??device?.id);
       service.bind(data,at);
       ui.directory(data);
+      connect(data,sample.pairing);
       map.bind(data);
       $("digital").disabled=$("real").disabled=$("find-object").disabled=false;
       $("ask-pi").hidden=!!data.discovery||!graph&&!!data.home?.location;
@@ -364,6 +367,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh}) {
     local=false;layout();
     map.bind(null);
     ui.directory(null);
+    connect(null);
     $("map-status").textContent=message;
     $("map-status").hidden=false;
     $("digital").disabled=$("real").disabled=$("find-object").disabled=true;

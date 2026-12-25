@@ -1,0 +1,26 @@
+[Unit]
+Description=ClusterPilot owner-approved enrollment on a dedicated manager
+After=network-online.target
+ConditionPathExists=/var/lib/clusterpilot-manager/node/device/config.json
+
+[Service]
+Type=exec
+User=clusterpilot-manager
+Group=clusterpilot-pair
+UMask=0077
+RuntimeDirectory=clusterpilot-pair
+RuntimeDirectoryMode=0750
+StateDirectory=clusterpilot-pair
+StateDirectoryMode=0700
+ExecStart=/opt/clusterpilot-manager/clusterpilot-pair /var/lib/clusterpilot-manager/node /var/lib/clusterpilot-pair /run/clusterpilot-pair/owner.sock
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/clusterpilot-manager/node
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

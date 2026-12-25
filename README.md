@@ -1,127 +1,91 @@
-![用户自选 AI Harness，ClusterPilot 提供资源管理和设备互联](docs/product/figures/clusterpilot.svg)
+# ClusterPilot
 
-**ClusterPilot 让个人、一人公司（OPC）、小团队和小企业用自己选择的 AI 管理分散的数字资源。** 用户说想做什么，系统从获准的设备和服务获取事实，持续建模、建立联系、修正认知。
+**让你和 AI 看懂每台设备在做什么，按授权用好它们。**
 
-**让 AI 对用户的数字世界了如指掌，对获准资源如臂使指。** 用同一次请求检验它能否认清资源、用对资源。
+你的代码在笔记本上，网站跑在云服务器上，数据库又在另一台机器上。换个 AI 助手，还要从头解释一遍吗？
 
-- **认识自己的数字世界。** 让人直观看懂全局，让刚接入的 AI 也能凭少量关键信息理解资源、项目和它们之间的联系。
-- **对获准的资源如臂使指。** 从理解走到行动，选对目标，调用合适的能力，知道影响，拿到能核对的结果。
+ClusterPilot 是面向个人、一人公司、小团队和小企业的数字资源管理工具。它把设备、应用和项目之间的关系保存在你自己的工作区里。你可以直接点开查看，也可以让获准的 AI 顺着这些关系找到目标。**换助手时，项目关系可以沿用，新助手的权限单独授予。**
 
-[阶段成果与接手顺序](docs/product/roadmap.md#双空间阶段小结) · [项目愿景](docs/product/vision.md) · [总架构](docs/architecture/system.md) · [当前试点](docs/delivery/mvp.md) · [前端任务书](docs/frontend/resource-graph.md) · [试用节点包](#下载节点试用版) · [文档导航](#项目文档)
+[本机试用](#用两份隔离副本试资源任务) · [当前进度](#当前进度) · [下载节点试用版](#下载节点试用版) · [项目愿景](docs/product/vision.md) · [开发文档](#项目文档)
 
-> **本机资源任务 MVP 已可试用。** 新助手可以核对项目关系、只读获准副本的 Git 版本，按请求编号交付。独立写入身份改图后，后台核对两份日志和当前登记。此试点的用户展示与交互页、助手和三维图共用本机工作区，与下方正式站分开。设备互联仍有独立的[公开试用包](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12)。
+| 现实空间 · 选一台设备 | 数字空间 · 看它支撑哪些项目 |
+| :---: | :---: |
+| [![从地球选择香港 B，右侧按应用查看服务](docs/experiments/self-project/discovery/folders-desktop.jpg)](docs/experiments/self-project/discovery/folders-desktop.jpg) | [![同一台设备的应用分组和已确认项目关系](docs/experiments/self-project/discovery/catalog-overview.png)](docs/experiments/self-project/discovery/catalog-overview.png) |
 
-### 先看真实项目
+*两张图来自不同版本的隔离演示，均使用合成数据。点开可看大图。*
 
-**[登录查看现实空间](https://cluster.aglearn.ai/)** · [数字空间](https://cluster.aglearn.ai/?view=cognition) · [淡橘色全景球](https://cluster.aglearn.ai/?view=cognition&mode=atlas&layout=sphere) · [本次发布证据](docs/delivery/results.md#真实项目认知网络上线)。在地球上选香港 B，再点「查看服务关系」。两边都能看到这台机器、程序和关联项目。当前有 4 台服务器和 1 台电脑，Mac 没有登记地理位置，保留在资源目录中。A 上的 Rust 认知内核把项目登记和获准的服务清单放在同一份工作区。设备上的服务可以关联到已有项目或新项目。运行状态取自最近一次成功采集。容量按需读取，历史和权限从[设备管理](https://cluster.aglearn.ai/?view=devices)查看。
+## 先看真实项目
 
-在安装依赖的 Mac 上双击[查看本项目.command](ui/cognition/查看本项目.command)，点「在图中查看」或「读取本机版本」。它直接核对 ClusterPilot 主工作树的 Git 引用。未提交改动和线上版本需另查。[接手步骤](docs/delivery/cognition-handoff.md#查看真实工作树) · [首次项目图](docs/experiments/self-project/first/graph.jpg) · [核对线上部署、本机提交及失败记录时读这里](docs/experiments/self-project/README.md)。
+我们把 ClusterPilot 自己作为第一个项目，登记了它用到的服务器、电脑和应用。选中香港的服务器，点「查看服务关系」，就能从机器看到应用，再看到已关联的项目。想查某个程序时，点开应用，按用途往下找。
 
-**查看服务器上有哪些程序。** [北京 A](https://cluster.aglearn.ai/?device=A) · [香港 B](https://cluster.aglearn.ai/?device=B) · [东京 C](https://cluster.aglearn.ai/?device=C) · [土耳其 D](https://cluster.aglearn.ai/?device=D)。在用户展示与交互页看「项目与应用」，按项目展开，再按用途查看服务。点「更多」查看全部或历史。项目归属以登记和确认记录为准。[归纳规则和实测](docs/experiments/self-project/README.md#项目文件夹和地球切换)可复查。点「自检范围」核对时间和来源。沿用 web21 为前三台开放的「立即自检」和北京时间每日 04:00 自检，授权至 2026 年 12 月 30 日 20:15。D 仅保留 12 月 23 日 19:39 的一次性清单。[自检设置和项目关联](docs/frontend/current-page.md#已授权设备自检) · [正式验收](docs/delivery/results.md#四台服务器的服务清单) · [复查和回退](docs/operations/runbook.md#原网限期服务自检) · [隔离实测](docs/experiments/self-project/README.md#单设备定时发现)
+这台机器在[一次正式验收](docs/experiments/self-project/README.md#服务清单与认知网络分离)中有 **105 条程序记录**，服务关系图默认只画 **3 个应用分组**。系统服务和历史记录仍可查。放在同一组是为了方便浏览，只有已登记或确认的项目关系才会画到图上。
 
-**正式站 web26 的数字空间。** 打开[香港 B](https://cluster.aglearn.ai/?device=B)，点「查看服务关系」。先看设备、应用分组和关联项目，再点应用看用途与程序。普通程序保留在可查的清单中。[看新版界面](docs/frontend/current-page.md#按应用查看服务关系) · [查清单与认知网络的边界](docs/architecture/resource-model.md#从描述到独立对象) · [复现实验](docs/experiments/self-project/README.md#服务清单与认知网络分离) · [核对离线副本](docs/operations/runbook.md#服务清单离线副本)。
+[用户展示与交互页使用说明](docs/frontend/current-page.md#快速上手) · [展开应用看用途](docs/experiments/self-project/discovery/catalog-features.png) · [手机布局](docs/experiments/self-project/discovery/catalog-phone.png)
 
-### 本机工作区成品
+## 从网页添加设备或接入 AI
+
+**开发版，尚未发布到自用站点。** 在用户展示与交互页的「我的资源」里有两个入口。手机上先点「资源目录」。
+
+- **[添加设备](docs/operations/node-install.md#从网页接入-linux-服务器)** 给服务器起名，复制安装命令，在新服务器上运行并粘贴一次性配对码。核对指纹后，网页显示连接结果。需要已配置的独立管理网络，目前支持 Linux x86_64。
+- **[接入 AI](docs/delivery/cognition-handoff.md#通过网页给助手只读授权)** 选一台有清单的设备，给 Codex、Claude Code 或其他 MCP 客户端限时只读权限。可以问「这台设备上次自检是什么时候，记录了多少项服务？」随时可撤销。
+
+新加入的服务器默认只建立连接。服务自检、外部助手读清单和读取本机 Git 版本分别授权。[隔离验证结果](docs/delivery/results.md#网页配对和外接助手)
+
+## 本机工作区成品
+
+**要让自己的 AI 读真实项目？** 先[打开本机工作树](docs/delivery/cognition-handoff.md#查看真实工作树)，再给助手[配置本机 MCP 和限时授权](docs/delivery/cognition-handoff.md#给真实项目接入-mcp)。可以先问「请核对当前分支、提交号和请求编号」。这个入口只读本机 Git 版本，线上部署版本需要另外核实。
 
 拿到 `ClusterPilot-Workspace-darwin-arm64.tar.gz` 后，在 Apple Silicon Mac 上解压并双击 `ClusterPilot.command` 查看隔离样本。要核对自己的 Git 项目，双击 `打开本机项目.command`，选择有独立 `.git` 目录的文件夹，点「读取本机版本」。[使用和构建](docs/delivery/cognition-handoff.md#本机工作区成品) · [独立运行验收](docs/delivery/results.md#接入独立引擎)。当前为本地构建，未公证，和下方公开下载的组网节点包分开发放。
 
-### 用两份隔离副本试资源任务
+## 用两份隔离副本试资源任务
 
-在安装项目依赖的 Mac 上，打开[资源任务.command](ui/cognition/资源任务.command)，或在仓库根目录运行 `bash scripts/resource_pilot.sh`。第一次启动会从当前仓库已提交的版本创建两份独立副本。选「只读 副本 B」再点「核对依赖并读版本」。点「在图中查看」可以从三维图选另一份副本。点选本身不会读取版本。
+> 查一下 ClusterPilot 是否依赖 SQLite。只读副本 B 的版本，先别发布。
 
-已准备本机模型时，打开[资源任务与本机助手.command](ui/cognition/资源任务与本机助手.command)。在用户展示与交互页点「问本机助手」，选「还可读取当前发布版本」，再点「交给本机助手」。[接入与授权](docs/delivery/cognition-handoff.md#本机资源任务)。模型文件需在本机另备。发布角色来自隔离登记，实际读取本机 Git 引用。
+这个例子在 Mac 上运行，不用连接真实服务器，也不需要模型账号。准备好 Git、Python 3.9+、Node.js、npm 和 Rust 1.89.0 工具链，在克隆的仓库根目录运行以下命令。
 
-**产品和引擎。** 设备互联、双网可视化、用户展示与交互页、资源执行和回执都由 ClusterPilot 提供。构建时按[清单](node-rs/Cargo.toml)将固定版本的 [OntoBraid 内核](https://github.com/jzg-lab/OntoBraid)编入程序。用户无需安装第二个项目。查看[两仓分工和复验](docs/experiments/README.md)，或独立进入 [OntoBraid 实验室](https://github.com/jzg-lab/OntoBraid/blob/main/bench/README.md)。
+```sh
+npm ci --prefix ui
+bash scripts/resource_pilot.sh
+```
 
-**查看双网工作区** · [平面全景](docs/frontend/figures/cognition-atlas-2026-12-20.jpg) → [完整球体](docs/frontend/figures/cognition-atlas-sphere-2026-12-22.jpg) → [半球剖面](docs/frontend/figures/cognition-atlas-cutaway-2026-12-22.jpg) → [分层展开](docs/frontend/figures/cognition-atlas-spatial-2026-12-22.jpg) → [按设备对齐](docs/frontend/figures/cognition-studio-devices-2026-12-22.jpg) → [二维抽象网](docs/frontend/figures/cognition-abstract-2026-12-20.jpg) → [发现共性](docs/frontend/figures/cognition-patterns-2026-12-21.jpg) · [操作说明](docs/frontend/resource-graph.md#从全景进入局部)
+1. 在打开的页面选择「只读 副本 B」，点击「核对依赖并读版本」。
+2. 查看「结果与依据」，核对依赖路径、实际读取的副本、Git 提交号和请求编号。
+3. 回到终端按 Control+C 停止。下次只需再运行第二条命令，工作区和副本会保留。
 
-## 我们想做成什么样
+**为什么要看请求编号？** 第一次启动时，脚本从同一次提交创建 A、B 两份本机副本。即使选错了，返回的版本号也一样。通过请求编号核对两端记录，才能确认读的是 B。这里真实读取了 Git，示例中的发布角色来自隔离登记，不能据此判断线上运行的版本。
 
-你经营着一家一人公司。几年下来，家里有 Mac 和 NAS，云上有几十台服务器，手里有上百个项目。今天你换了一个从未接触过这些设备的 AI，出门前只说了一句。
+**让 AI 试一次。** 按[本机模型说明](docs/delivery/cognition-handoff.md#在-mac-上试用)启动带助手的版本。点「问本机助手」，选择「还可只读 副本 B 的版本」，再发出上面的请求。对照「执行轨迹」看它选了谁、实际读了什么，以及有没有把结果交给你。
 
-> 帮我做个官网预览。我想带走这台 Mac，先别发布。
+[接入自己的助手（MCP）](docs/delivery/cognition-handoff.md#接自选前台助手) · [查看本机真实工作树](docs/delivery/cognition-handoff.md#查看真实工作树) · [复核示例结果](docs/delivery/results.md#本机资源任务与新助手接手)
 
-你和刚接入的 AI 都应该能从 ClusterPilot 得到[三个问题的答案](docs/product/vision.md#三个核心问题)。
+## 当前进度
 
-| 问题 | 这一次，系统应该告诉你什么 |
-| --- | --- |
-| **我有什么？** | 官网在 Mac 和东京各有一份。今天改的首页还只在 Mac 上 |
-| **我能做什么？** | 这个 AI 可以请东京生成预览。先交接首页改动，发布仍需你批准 |
-| **这样做会发生什么？** | 东京收齐输入并独立接单后，合盖不会中断这次预览。但 Mac 还在为另一台设备中继，先验证备用路径 |
-
-等其他依赖也核对完，你就能放心合盖。稍后换一台获准的设备，仍能按原任务编号取回预览。
-
-在[用户展示与交互页](docs/frontend/user-experience.md)，你可以从地球上找到东京，点开服务器看它关联的项目。你和 AI 各自在授权范围内查看同一批资源事实。
-
-[![从地球选择东京节点](docs/frontend/figures/concept-world-devices-2026-12-14.png)](docs/frontend/figures/concept-world-devices-2026-12-14.png) | [![展开东京服务器，查看关联项目](docs/frontend/figures/concept-node-expanded-2026-12-14.png)](docs/frontend/figures/concept-node-expanded-2026-12-14.png)
-:---:|:---:
-从地球找到设备 | 从设备找到项目
-
-*以上为 [3D 交互原型](docs/frontend/implementation.md#三个关键画面)，使用模拟数据。*
-
-## 完整使用有三层，ClusterPilot 提供下两层
-
-| 层级 | 谁提供 | 以「查一下东京的官网版本，先别发布」为例 |
+| 你想做什么 | 现在可以验证什么 | 使用范围 |
 | --- | --- | --- |
-| ③ AI Harness · 智能体运行框架 | **用户自选** | 理解意图，规划步骤，调用获准工具，向用户解释结果。会话、记忆和多 Agent 协作由用户的框架负责 |
-| ② 资源管理层 | **ClusterPilot** | 沿关系找到东京的项目副本，说明能查什么。目标服务独立验权，返回版本、采样时间和请求编号 |
-| ① 设备互联层 | **ClusterPilot** | 按设备身份建立连接，优先直连，必要时中继。普通设备退出时，无关工作应继续 |
+| 看清服务器上的应用 | 查看最近一次自检、项目归属和历史，按需读取获准设备的容量 | [项目自用站点](https://cluster.aglearn.ai/)需所有者登录。[四台服务器实测](docs/delivery/results.md#四台服务器的服务清单) |
+| 换一个 AI 接手 | 新会话查关系、读取获准副本、核对回执。有独立写权限时可修正关系，后台按日志复核 | [本机隔离试点](docs/delivery/results.md#本机资源任务与新助手接手)。助手仍会误判部分执行条件，正式站未开放外接助手通用写入 |
+| 连接自己的两台机器 | 建网、确认设备身份、检查连接，试用受限的跨机读取 | [独立节点包](#下载节点试用版)，仅用于新建测试网络。网页和 AI 助手需另行部署 |
 
-**人可以直接用[用户展示与交互页](docs/frontend/resource-graph.md)** 探索、修正和使用资源，也可以把任务交给自己的 AI。更换 Harness 后资源关系仍然保留，[新接入的 Agent 默认没有资源权限](docs/architecture/system.md#外部-agent-从哪里接入)。
+### 接下来做什么
 
-前台助手可以[在授权内直接修改认知](docs/architecture/system.md#前台助手如何直接修改认知)。任务结束后，后台对照[认知网络操作日志与前台 Agent 执行轨迹](docs/architecture/resource-model.md#任务结束后如何对照两份日志)，核实本次重要变化。程序先处理能确定的部分。本机试点可按需请治理 Pi 建议补查来源，或为新概念留下一条待核问题。
+下一步用一个日常问题检验整套系统。**「我刚改的页面，上线了吗？」** 新助手需要分清本机的改动、构建时用了什么和服务器实际在运行什么。缺少任一环节的依据，就要告诉你还差什么。[当前实测与缺口](docs/delivery/results.md#首个真实项目-clusterpilot) · [开发路线](docs/product/roadmap.md#从-clusterpilot-本身开始)
 
-第三层不预设助手。旧版管理 Pi 的[职责迁移](docs/architecture/system.md#pi-的职责迁移)尚未实施。资源中枢和网络管理机[可由同一台机器承担](docs/architecture/system.md#a-是一台机器可以承担两份职责)。已有有效路径和离线授权的节点间调用可以独立进行。
+## ClusterPilot 和 OntoBraid
 
-## 新助手怎样认识你的数字世界
+[OntoBraid](https://github.com/jzg-lab/OntoBraid) 是独立的认知引擎，负责组织知识、查找关系和核对依据。ClusterPilot 把它用在具体设备和项目上，负责连接设备、发现服务、核验权限、调用资源和交付结果。ClusterPilot 通过 [Cargo 清单](node-rs/Cargo.toml)锁定 OntoBraid 源码，构建时自动获取。成品在本地运行，无需另起引擎服务。[仓库分工与复验](docs/experiments/README.md)。
 
-**以下是已确认的设计方向。** 新助手首次接入时，程序主动给它看获准范围内的最上层。假如你有二十台海外服务器，第一眼可以看到「海外服务器默认由运维团队负责」。单独移交的东京机和没有归组的工作室 Mac 也要看得见。这就是基本印象。需要看某一台时，再从[同一张网展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度)。
+<details>
+<summary><strong>查看 AI、资源管理与设备互联的分工</strong></summary>
 
-> **联想负责发现线索，关系负责组织认知，确定性核验负责保障关键决策。**
+![用户自选 AI Harness，ClusterPilot 提供资源管理和设备互联](docs/product/figures/clusterpilot.svg)
 
-你已经点开东京机，问「我现在关闭这台服务器，会不会影响任何业务？」助手能直接从这台机器反查依赖。只有线索模糊时才需要考虑搜索。要说「不影响」，还得[核对检查范围和当前证据](docs/architecture/resource-model.md#从已知对象核对停机影响)。问影响不会触发关机。
+- **你选择的 AI** 理解请求、规划步骤，解释结果。也可以跳过 AI，直接使用用户展示与交互页。
+- **资源管理层** 从项目、应用或设备出发，按问题展开相关信息。普通程序留在设备清单里。在本机试点中，助手可在授权内修改关系，后台根据操作日志、执行轨迹和当前事实复核。
+- **设备互联层** 让设备按身份互认，优先直连，必要时中继。入网与使用服务分别授权，目标设备在执行时再核对权限。
 
-> **认知的形成可以自下而上，认知的应用可以自上而下。**
+[三层架构](docs/architecture/system.md#三层协作与两个入口) · [新助手如何探索](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度) · [双网工作区](docs/frontend/resource-graph.md#从全景进入局部) · [引擎版本及研究记录](docs/experiments/README.md)
 
-你说「[东京机 21 以后由我维护](https://github.com/jzg-lab/OntoBraid/blob/main/research/cognition-kernel.md#东京机-21-单独移交)」。助手找到这台机器，沿周围的联系看现有分工，只改这项职责。如果有两台同名设备，就直接请你选一台。改完后，你看到「海外服务器默认由运维团队维护，东京机 21 由我维护」。具体谁有权操作设备仍按授权核对。
-
-## 从 3W1H 设计资源管理层
-
-> what：是什么；why：为什么存在 原理是啥，where：在脑中网中哪个节点 周围有啥联结：how：如何使用应用。
->
-> 贯穿四者的还有一个问题——**我凭什么知道**
-
-这里的 **Where** 指事物在脑中那张网里的位置。比如你问「这份预览和我刚改的首页有什么关系」，知道预览放在东京还不够。顺着预览找到生成它的那次构建，再找到当时用的首页，才能核对你的改动有没有进去。
-
-每个关键判断都应该能说明依据。构建记录能说明当时用了哪个版本，要确认你刚改的那一行有没有进去，还要核对当时的实际输入。
-
-普通特征可以写成属性或一句说明。需要独立管理或沿关系查找时，再决定要不要建对象、连线。你看到的是整理好的资源和联系，可以随时查看依据或主动纠正。后台自行核实日常问题，只有关键决定仍需要你判断时才会[提问](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#对外求助)。
-
-## 组织信息的三条原则
-
-1. **从源头取舍。** 不影响判断和操作的信息可以不采集。随时能查的细节留在来源处。
-2. **让理解成本比资源规模增长得慢。** 同类构建机从 10 台增到 100 台，概览仍可只列一组。如果只有一台能构建指定版本，就单独标出它。
-3. **由当前问题决定重点。** 选机器时看能力与可用容量。准备关机时看在途任务、依赖和唯一副本。
-
-**同一张资源网，按问题组织。** 问「对账用哪些机器」，从业务往下查。问「东京停机会影响谁」，从设备往上找。[本机开发版](docs/delivery/cognition-handoff.md#启动双网工作区)可在三维图、路径图和清单之间切换，把[查询路径与关联概念](docs/frontend/figures/cognition-projection-2026-12-20.jpg)放在一起核对。正式接入人和 AI 时沿用[按问题投影](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#同一张网按问题投影)的身份与权限边界。
-
-## 七条工程原则
-
-| 原则 | 怎样落实 |
-| --- | --- |
-| 分布式 | 移走一台普通设备，无关的调用和任务应能继续 |
-| 轻量 | 控制安装步骤、常驻开销和日常维护成本 |
-| 开放 | 允许用户更换 AI、工具和部署环境 |
-| 精简 | 合并重复信息，保留会改变判断的差异 |
-| 自主可控 | 由用户决定资源放在哪里、向谁开放、何时撤权 |
-| 场景驱动 | 先拿真实问题验证，再决定数据结构和技术选型 |
-| 克制 | 专注资源理解与调用，把助手行为交给外部框架 |
-
-## 建设顺序
-
-从一个内部项目开始，沿关系找到指定副本，读取获准版本，核对同一次请求。让用户和 AI 对照同一批证据，检验修正关系后判断是否更准确。互联层独立维护。详见[开发路线](docs/product/roadmap.md#现在的开发顺序)和[当前进度](#当前进度)。
-
-**自研后端、设备端和命令行工具的默认构建使用 Rust。** 浏览器与 3D 继续使用 Web 技术，Pi 宿主扩展使用 TypeScript，EasyTier 独立运行。公开试用包和原部署保留各自版本。复建旧包与对照测试仍用到 Go 和 Python。检查当前源码时先看[各入口及其状态](docs/architecture/go-rust.md#运行入口和状态归属)。
+</details>
 
 ## 下载节点试用版
 
@@ -157,32 +121,16 @@
 
 </details>
 
-## 当前进度
-
-| 范围 | 已验证 | 仍需验证 |
-| --- | --- | --- |
-| 基础互调 | [两地节点独立只读调用](docs/delivery/archive-releases.md#2026-12-13-只读服务与跨地域互调) | 更多业务动作需单独授权 |
-| 分布式网络 | [Mac 与 Linux 公网直连、重启、升级与回退](docs/delivery/results.md#2026-12-17-rust-两台实体设备的限时直连)。隔离网已验证[多管理机换届、并发续期和离线追赶](docs/delivery/results.md#自动续期与多管理机隔离回归) | 独立故障域换角色、完整续期周期和[正式网冷启动](docs/delivery/results.md#额外一次冷启动窗口) |
-| 退出与隔离 | [换机期间持续读取](docs/delivery/results.md#换机期间的连续读取)、[Linux 崩溃恢复和两平台旧会话](docs/delivery/results.md#崩溃恢复和已建连接)、[退役决定与回执](docs/delivery/results.md#2026-12-17-退役回执与无工具链安装)和[固定样本交接](docs/delivery/results.md#第三阶段逐台退出和任务交接)均有隔离证据 | 公网退役决定自动送达，签名需补验。后续回执修正待跨机复测。正式设备撤权、旧地址消失和任意应用长连接仍需分别验证 |
-| 项目、资源和 Agent | 独立部署已支持[按容量选机](docs/delivery/mvp.md#本轮已扩展的只读范围)和[查询已登记项目的版本](docs/architecture/access.md#已登记项目的版本读取) | 资源概览、通用构建和多用户隔离仍在规划 |
-| 认知引擎 | [多层实体网、抽象网与关系核验](docs/delivery/results.md#认知内核本地原型)已有本地实现。[用户展示与交互页](docs/frontend/resource-graph.md)和[本机任务](docs/delivery/results.md#本机资源任务与新助手接手)能查图、读获准副本、改图和复核 | 在陌生项目验证核验策略、不同外部 Harness、实际构建依据与跨机验权 |
-
-### 接下来做什么
-
-先让新助手回答「我刚改的页面上线了吗」。按[首个真实项目记录](docs/delivery/results.md#首个真实项目-clusterpilot)排查 A 到 Mac 的版本读取，区分本机工作树、发布输入和当前服务。其余专项可独立推进。
-
-- **让 AI 自己组织认知。** 外接助手凭独立授权可[写入和读回知识](docs/delivery/cognition-handoff.md#自主组织工具)。用新会话复查[撤销、同名和例外](docs/delivery/acceptance.md#自主组织与新助手接手)，先核对误操作和交付，再看成本。新增研究按[两仓分工](docs/experiments/README.md)保存。
-- **抽象网。** 按[本机复验](docs/delivery/cognition-handoff.md#接手抽象网)打开 `?view=patterns`，从[订单库和素材库](docs/frontend/resource-graph.md#从抽象网发现共性)看程序怎样找到共性。对照[认知演化图](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#认知怎样生长和精简)，按[实际帮助](docs/product/roadmap.md#抽象网的下一步)决定哪些说明值得保留。
-- **资源调用。** 依照[下一项验证](docs/delivery/cognition-handoff.md#建议的下一次验证)，区分副本今天的 HEAD、历史构建输入和实际运行版本。按[验收标准](docs/delivery/acceptance.md#资源管理试点验收)核对。
-- **互联层。** 冷启动、撤权和跨机验证继续按[网络专项](docs/network/maintenance.md)跟踪。正式网未切换，现有试验不能代替[切换与回退验收](docs/delivery/acceptance.md#多管理机正式切换)。
-
 ## 项目文档
 
-开发 Agent 先读[工作约定](AGENTS.md)和[阶段小结](docs/product/roadmap.md#认知框架阶段小结)。了解框架看架构，决定本轮范围看 MVP，判断是否已实现看验收证据。原部署和发行记录保留当时的角色与版本。
+开发 Agent 先读[工作约定](AGENTS.md)、[当前进展](docs/product/roadmap.md#双空间阶段小结)和[内核交接](docs/delivery/cognition-handoff.md)。了解框架看架构，决定本轮范围看 MVP，判断是否已实现看验收证据。原部署和发行记录保留当时的角色与版本。
+
+<details>
+<summary><strong>按任务查找产品、架构和验收文档</strong></summary>
 
 | 要做的事 | 推荐阅读顺序 |
 | --- | --- |
-| 从其他窗口接手认知内核 | [内核交接](docs/delivery/cognition-handoff.md) → [本机资源任务](docs/delivery/cognition-handoff.md#本机资源任务) → [验收方法](docs/delivery/acceptance.md#资源管理试点验收) → [新窗口提示词](docs/delivery/cognition-handoff.md#新窗口提示词) |
+| 接手认知内核 | [内核交接](docs/delivery/cognition-handoff.md) → [本机资源任务](docs/delivery/cognition-handoff.md#本机资源任务) → [验收方法](docs/delivery/acceptance.md#资源管理试点验收) → [新窗口提示词](docs/delivery/cognition-handoff.md#新窗口提示词) |
 | 核对产品与独立引擎 | [版本和验收入口](docs/experiments/README.md) · [实际项目](docs/experiments/self-project/README.md) · [条件读取验收](docs/experiments/growth/comparison.md) · [引擎、实验和模型对照](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/README.md) |
 | 理解产品与目标 | [项目愿景与工程原则](docs/product/vision.md) → [一人公司与团队](docs/product/company-operations.md) → [开发路线](docs/product/roadmap.md) |
 | 接入自己的 AI | [身份与授权](docs/architecture/system.md#外部-agent-从哪里接入) → [首次接入和按层展开](docs/architecture/resource-model.md#外部-ai-探索资源的三个尺度) → [影响判断对照](docs/delivery/acceptance.md#从上下文到影响判断) |
@@ -192,9 +140,11 @@
 | 接手前台改图与后台复核 | [写入权限](docs/architecture/system.md#前台助手如何直接修改认知) → [两份日志与局部复核](docs/architecture/resource-model.md#任务结束后如何对照两份日志) → [隔离验收](docs/delivery/acceptance.md#前台改图与后台复核) |
 | 设计资源投影与治理 | [按问题组织资源](https://github.com/jzg-lab/OntoBraid/blob/main/research/resource-model.md#同一张网按问题投影) → [治理 Pi 提示词草案](docs/architecture/resource-model.md#内置治理-pi-基础提示词草案) → [按问题生成画面](docs/frontend/resource-graph.md#按问题生成画面) |
 | 开发和验收 | [MVP 方案](docs/delivery/mvp.md) → [验收标准](docs/delivery/acceptance.md) → [当前验证结果](docs/delivery/results.md) |
-| 新窗口改前端 | [资源关系与三维交互任务书](docs/frontend/resource-graph.md) → [资源动态分镜](docs/frontend/resource-activity.md) → [实施与回归](docs/frontend/implementation.md) |
+| 改动前端 | [资源关系与三维交互任务书](docs/frontend/resource-graph.md) → [资源动态分镜](docs/frontend/resource-activity.md) → [实施与回归](docs/frontend/implementation.md) |
 | 维护互联层 | [互联层总览](docs/network/network-layer.md) → [设备身份与部署](docs/network/deployment.md) → [维护与切换](docs/network/maintenance.md) |
 | 核对技术选择 | [Rust 运行入口](docs/architecture/go-rust.md) · [迁移回归清单](docs/delivery/rust-refactor.md) · [上游设计参考](docs/architecture/references.md) |
+
+</details>
 
 <details>
 <summary><strong>开发、运维与本地复验</strong></summary>
@@ -217,7 +167,7 @@
 - 做节点导航和项目排序时看[空间交互](docs/frontend/spatial-interaction.md#导航层级)。接入目录和请求时看[数据模型](docs/frontend/data-model.md)与[组件分工](docs/frontend/frontend-architecture.md)。
 - 体验离线空间示例、改名、设备摆放和可见范围模拟时看[空间交互样例](docs/frontend/implementation.md#空间交互样例)。安排后续工作、复现异常和记录性能时看[实施计划](docs/frontend/implementation.md)。
 
-**前端入口。** 从[用户展示与交互页的使用说明](docs/frontend/current-page.md#快速上手)核对现实空间和数字空间，按[现行接口](docs/frontend/frontend-architecture.md#域名首页和设备管理)区分项目登记、管理目录和目标回执。发布与回退按[运行说明](docs/operations/runbook.md#真实项目认知网络发布)执行。原先地理、资源、组织、项目和 Agent 的[五种视角](docs/frontend/implementation.md#五种视角的本地原型)仍可在[模拟预览](https://cluster.aglearn.ai/?view=preview)查看。下一步的关系修正交互见[前端任务书](docs/frontend/resource-graph.md)。
+**自用站点入口（需授权登录）。** [现实空间](https://cluster.aglearn.ai/) · [数字空间](https://cluster.aglearn.ai/?view=cognition) · [设备管理](https://cluster.aglearn.ai/?view=devices)。 从[用户展示与交互页的使用说明](docs/frontend/current-page.md#快速上手)核对现实空间和数字空间，按[现行接口](docs/frontend/frontend-architecture.md#域名首页和设备管理)区分项目登记、管理目录和目标回执。发布与回退按[运行说明](docs/operations/runbook.md#真实项目认知网络发布)执行。原先地理、资源、组织、项目和 Agent 的[五种视角](docs/frontend/implementation.md#五种视角的本地原型)仍可在[模拟预览](https://cluster.aglearn.ai/?view=preview)查看。下一步的关系修正交互见[前端任务书](docs/frontend/resource-graph.md)。
 
 ### 本地复验
 

@@ -21,6 +21,7 @@ type gateway struct {
 	cognition       cognitionReader
 	services        *serviceInventory
 	fleet           *serviceFleet
+	pairing         *pairing
 	roster          *rosterControl
 	network         *network
 	sessions        *sessions
@@ -119,6 +120,14 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	login := readCookie(r, sessionName)
 	path := r.URL.Path
+	if strings.HasPrefix(path, "/pair/v1/") {
+		g.servePairing(w, r, "")
+		return
+	}
+	if path == "/mcp" {
+		g.access(w, r, "")
+		return
+	}
 	if strings.HasPrefix(path, "/inventory/v1/") {
 		g.serveCollector(w, r)
 		return
@@ -184,6 +193,14 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if path == schedulePath {
 		g.serveSchedule(w, r, login)
+		return
+	}
+	if path == "/api/pairing" {
+		g.servePairing(w, r, login)
+		return
+	}
+	if path == "/api/assistant" {
+		g.access(w, r, login)
 		return
 	}
 	if path == "/api/cognition" {

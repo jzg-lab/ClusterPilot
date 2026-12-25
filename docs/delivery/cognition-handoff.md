@@ -12,6 +12,16 @@
 
 **下一次复核。** A 已从旧库副本迁移到 `inventory-26`。按[版本表](../operations/runbook.md#真实项目认知网络发布)检查现行站点。等下一次计划自检或所有者确认归属后，核对新回执、原关联、来源缺失和历史，避免额外采集。旧版只能在[隔离副本](../operations/runbook.md#服务清单离线副本)上重放，不能直接切回旧库。
 
+## 通过网页给助手只读授权
+
+**开发版。** 用户问「我想让自己的 AI 看一下服务器里有什么」。打开用户展示与交互页，在「我的资源 → 接入 AI」选择助手、已有清单的设备、可见内容和有效期。默认只给概况十分钟，还可选择一小时或一天。新增服务器要先[完成配对](../operations/node-install.md#从网页接入-linux-服务器)，再按独立流程授权、取得清单并登记到多设备工作区，才可供外部助手选择。
+
+1. 点「生成只读授权」。令牌只显示一次。用客户端的安全凭据入口提供 `CLUSTERPILOT_TOKEN`，不要放进聊天或项目配置。网页提供 Codex 的 TOML、Claude Code 的 JSON 和其他 MCP 客户端的 HTTPS 地址与请求头写法。配置合并到现有设置中，保留其他工具。重连时确保启动助手的进程能取得该变量。
+2. 先问「只用 ClusterPilot，这台设备上次自检是什么时候？采集覆盖了哪些来源？」有明细权限时再问「哪些服务已有明确项目归属？」助手用 `device_overview` 读上次概况，`list_services` 依据 `next` 分页，每次最多 12 条。服务状态只代表上次检查，不能据此确认线上版本。
+3. 回到「管理授权」查看最近成功读取时间，结束后点「撤销」。同一令牌下次请求应返回 HTTP 401。未开放远程改图、执行命令或读取任意仓库。真实工作树核对继续使用[本机授权](#给真实项目接入-mcp)。
+
+[边界和数据流](../architecture/access.md#设备配对与助手只读授权) · [复验与记录](results.md#网页配对和外接助手)
+
 ## 改动认知网络前的对照
 
 **唯一的内核源码在 [OntoBraid](https://github.com/jzg-lab/OntoBraid)。** 先查[依赖清单](../../node-rs/Cargo.toml)的 `rev` 和 [两边如何协作](../experiments/README.md)。节点开启 `resources`，Web 经节点使用同一份内核。本机工作区、[可视化与交互](../../ui/cognition/app.js)、登录、资源执行和模型入口都在本仓库。改内核时从上游开始，禁止在这里重新复制一套实现。
@@ -103,6 +113,40 @@ ui/cognition/资源任务与本机助手.command
 - **再试两个容易混淆的问题。** 只读副本 B 时问「读一下副本 B的 Git 版本，再看这份副本是否依赖 SQLite」。核对实际回执与路径都来自 B。换为仅查关系，问「SQLite 依赖 ClusterPilot 吗？」核对方向。在仅查关系时要求实读应看到范围不符和未交付。见[中文组合问题](https://github.com/jzg-lab/OntoBraid/blob/main/docs/experiments/clusterpilot/docs/experiments/pilot/README.md#一条中文请求里同时问几件事)。
 
 ### 接自选前台助手
+
+**先选工作区。** 真实仓库按[本机项目接入](#给真实项目接入-mcp)操作。下方的 `artifacts/resource-pilot/local` 和 `release` 只适用于隔离副本。两者都使用本机 stdio，正式站网址不能填作 MCP 服务地址。
+
+#### 给真实项目接入 MCP
+
+例如「只查 ClusterPilot 本机工作树的分支和提交号」。先按[查看真实工作树](#查看真实工作树)启动一次，保留终端显示的认知工作区目录。以下由所有者在 ClusterPilot 源码根目录的另一个终端执行。把第一行替换成该工作区绝对路径，路径带空格时保留引号。先执行到 `list`，确认项目名、唯一工作树及其登记号 101。
+
+```sh
+ws="/替换为启动器显示的认知工作区目录"
+world="${CARGO_TARGET_DIR:-$PWD/node-rs/target}/debug/examples/cognition_world"
+"$world" pilot list "$ws"
+```
+
+确认后给本次助手单独签发 10 分钟的只读授权。下方只输出配置所需的文件路径，不输出授权值。
+
+```sh
+umask 077
+reader="reader-$(uuidgen | tr '[:upper:]' '[:lower:]')"
+grant="$ws/$reader.grant"
+"$world" pilot grant "$ws" "$reader" copy-101 600 "$grant" >/dev/null &&
+  printf 'command = %s\nargs = ["pilot", "mcp", "%s", "%s"]\n' "$world" "$ws" "$grant"
+```
+
+在可信 Harness 中添加本机 stdio MCP 服务，命名为 `clusterpilot`。将输出的命令路径填入可执行文件栏，四个参数分别填入参数栏。不同客户端的配置文件格式可能不同。只让客户端启动该进程，模型仅接收工具调用结果。工作区、授权文件和终端不能作为工具开放给模型。
+
+新会话可问「只用 clusterpilot，核对目前这个项目本机工作树的分支、完整提交号和请求编号。不要发布。」预期先用 `overview` 获得 `selected_copy`，用 `read_copy` 读取，将返回的 `request` 交给 `finish`。在用户展示与交互页点「最近任务 → 同步记录」，核对实际目标和回执。[实测记录](results.md#本机资源任务与新助手接手)只覆盖本机协议客户端。
+
+用完在签发授权的终端运行下列命令。新会话要继续使用时重新签发并更新配置中的文件路径。
+
+```sh
+"$world" pilot revoke "$ws" "$reader" && rm -f -- "$grant"
+```
+
+#### 给隔离副本接入 MCP
 
 以下由本机工作区所有者在仓库根目录操作。先跑过上面的任一启动器，或用 `bash scripts/resource_pilot.sh init "$PWD/artifacts/resource-pilot/my-trial"` 建新目录。示例默认用 `local`。换目录时同步修改 `home`。一个授权名只用一次，另一次试验换新名。名称不以 `local-` 或 `page-` 开头。有效期 1 至 86400 秒。
 

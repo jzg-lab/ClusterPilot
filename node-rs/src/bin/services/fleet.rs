@@ -1,5 +1,7 @@
 //! One registered project graph, disjoint device slots, shared project choices.
 use super::*;
+#[path = "access.rs"]
+mod access;
 use std::io::Read;
 
 type Mapping = ((String, String), (Id, String));
@@ -238,6 +240,12 @@ impl Fleet {
     }
 
     fn dispatch(&mut self, input: Value) -> Outcome<Value> {
+        if let Some(access) = input.get("access") {
+            return self.access(access.clone());
+        }
+        if let Some(digest) = input["mcp_digest"].as_str() {
+            return self.mcp(digest, &input["request"]);
+        }
         let Some(owner) = input.get("owner") else {
             return self.receive(&input["receipt"], false);
         };

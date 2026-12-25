@@ -2,6 +2,33 @@
 
 本页供接手网络层的开发 Agent 和现场设备管理员使用。用户要在一台新服务器建网，让另一台服务器或 Mac 加入，再自行维护和升级。操作步骤在[随包中文手册](../../deploy/node/GUIDE.txt)，本页说明信任来源、权限、验收和排障。只对新建试验网络使用这些命令。旧 A 的正式网按[现行运行说明](runbook.md)维护。
 
+## 从网页接入 Linux 服务器
+
+**开发版，仅用于新建的独立网络。** 想让管理 Pi 在已批准的目标上代装，仍按[代装流程](runbook.md#让-pi-接入一台获准的新服务器)操作。自己能登录目标机时可按下列步骤接入，无需提供主机密码。不要拿旧 A、B、C、D 或 Mac 的正式网做试验。
+
+1. 在用户展示与交互页打开「我的资源 → 添加设备」，输入设备名，点「生成安装命令」。当前支持 Linux x86_64、Python 3.9 及以上。
+2. 在新服务器上用将来运行节点的普通账号粘贴命令。终端提示时单独粘贴配对码，不要发给助手。十分钟内有效，同一邀请只能被一台设备领取。未批准前可取消。关闭网页后不再显示原码。
+3. 把终端上的整段指纹和网页逐字核对。只有完全一致才点「确认连接」。机器会自行接收批准结果并启动，等待网页显示「已验证连接」。若只显示「已批准」，尚未证实连通。
+4. 在「接入的设备」点开设备查看上次验证时间。普通成员不会自动成为联系点、中继、发布者或管理机，也没有服务自检或业务访问权限。当前为手工启动，重启后按[随包手册](../../deploy/node/GUIDE.txt)启动，常驻另行登记。
+
+**中断处理。** 领取期间重跑原命令会尝试接续 `~/.clusterpilot-pair`。批准后安装在 `~/ClusterPilot`，重复运行不会替换原身份。申请到期或取消后，安装程序会把尚未接入的暂存目录改名保留，重新申请前先核对网页。若批准后十分钟仍未领取，先由管理员核对成员记录与原申请，必要时通过下方[人工交付流程](#让两台机器互认)传回签名历史。已签发的设备需要单独退网。不要清空设备目录重新申请。
+
+### 管理员准备网页配对
+
+1. 先按[首台建网](#让两台机器互认)准备一台有实际可达地址的专用 Rust 管理机，确认 `cpilot members` 有效。与网页网关同机、分账号运行。管理机目录只给 `clusterpilot-manager`，所有者目录离线保管。使用相同源码构建的已审核 Rust 包。公开试用版 12 是历史包，本次未发布新包。
+2. 管理员将 `cargo build --locked --release --manifest-path node-rs/Cargo.toml --bin clusterpilot-pair` 对应平台产物放到 `/opt/clusterpilot-manager/`。按[服务单元示例](../../deploy/node/clusterpilot-pair.service)配置管理机目录、私有状态目录和套接字。共享组 `clusterpilot-pair` 只允许管理机和网关使用，不可给予网页账号管理机目录权限。
+3. 在管理员控制、网关只读的 `/etc/clusterpilot/pair` 中放已独立核准的 `linux-amd64.tar.gz` 和 `pair.json`。替换下面两项占位值。安装包可按[构建脚本](../../deploy/node/build.sh)另行制作，签名私钥不跟随交付。
+
+```json
+{
+  "Socket": "/run/clusterpilot-pair/owner.sock",
+  "SHA256": "核准的 Linux 压缩包 SHA-256",
+  "Pin": "核准的发布者公钥 SHA-256"
+}
+```
+
+4. 在网页网关的 systemd 覆盖配置中设置 `SupplementaryGroups=clusterpilot-pair` 和 `Environment=CP_PAIR_DIR=/etc/clusterpilot/pair`。未设置或包校验失败时不签发邀请。网页需要与构建使用的域名、HTTPS 证书一致。开发机验证见[配对与授权验收](../delivery/acceptance.md#网页配对与只读授权)。正式发布与网关重启独立安排。
+
 ## 下载和安装
 
 从 [GitHub Release · node-v0.1.0-preview.12](https://github.com/jzg-lab/ClusterPilot/releases/tag/node-v0.1.0-preview.12) 选择与 `uname -sm` 相符的包。GitHub 自动提供的 Source code 只有源码。安装包内已经有四个程序、中文操作手册、EasyTier 许可及签名清单。首次试用请用两台能相互联系的测试设备，准备一个与现有网络不重叠的私有 /24，校准时钟。

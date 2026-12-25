@@ -119,6 +119,12 @@ func run() error {
 		return errors.New("owner credential unavailable")
 	}
 	gate := newGateway(localUI, secret)
+	if dir := os.Getenv("CP_PAIR_DIR"); dir != "" {
+		gate.pairing, err = loadPairing(dir, host)
+		if err != nil {
+			log.Print("device pairing disabled, check approved bundle and pairing settings")
+		}
+	}
 	if err := gate.enableServices(); err != nil {
 		// A broken or unreadable schedule must never restore unattended
 		// access by default or take down the owner's ordinary read-only UI.
