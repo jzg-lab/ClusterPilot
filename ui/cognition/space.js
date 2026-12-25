@@ -163,8 +163,9 @@ export function createSpace(parent,tags,cb,onLost){
     const selectedHost=stack?hosts.byNode.get(selected):null;
     canvas.dataset.aligned=String(!!hosts);
     const {shelf,model,baseplate}=workshop();
-    const query=state.query,activeIds=new Set(query?.path?.docs.map(d=>d.fact.id));
-    const bright=new Set(query?.path?.ids);
+    const query=state.query,route=options.only?null:state.resourcePath;
+    const activeIds=new Set(query?.path?.docs.map(d=>d.fact.id)??route?.links.map(l=>l.id));
+    const bright=new Set(query?.path?.ids??route?.nodes.map(n=>n.id));
     const include=(x,y,z)=>corners.push(point(x,y,z));
     // A layer is an XZ footprint. Small ranks describe a zigzag in depth,
     // bigger ones occupy two or more rows. This is presentation only.
@@ -295,7 +296,7 @@ export function createSpace(parent,tags,cb,onLost){
     }
     const paired=new Map();
     const top=new Set(options.columns?.flatMap(c=>c.top.map(n=>n.id)));
-    const priority=doc=>query?activeIds.has(doc.fact.id):doc.fact.source===selected||doc.fact.target===selected;
+    const priority=doc=>activeIds.has(doc.fact.id)||!query&&(doc.fact.source===selected||doc.fact.target===selected);
     function drawEdge(doc){
       const edge=doc.fact;
       if(!centers.has(edge.source)||!centers.has(edge.target))return;
@@ -328,8 +329,9 @@ export function createSpace(parent,tags,cb,onLost){
             point(end.x,start.y-.25,end.z),end);
         }
       }else curve=cable(from,to,lane,deployed);
-      const color=active?0xe96717:stack?0x8493a0:query?0x9d958b:0x708881;
-      const opacity=stack?(active?1:deployed?.88:.62):hosts?(deployed||options.only?1:active?.55:.13):active?1:query?.51:.71;
+      const traced=route&&activeIds.has(edge.id);
+      const color=traced?0x327365:active?0xe96717:stack?0x8493a0:query?0x9d958b:0x708881;
+      const opacity=traced?1:stack?(active?1:deployed?.88:.62):hosts?(deployed||options.only?1:active?.55:.13):active?1:query?.51:.71;
       const material=new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false});
       const radius=stack?(active?.038:.025):hosts&&!deployed?(active?.022:.015):active?.036:.022;
       const line=new T.Mesh(new T.TubeGeometry(curve,36,radius,7,false),material);

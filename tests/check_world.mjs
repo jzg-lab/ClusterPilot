@@ -114,6 +114,23 @@ test("local focus follows an unambiguous host, projects with multiple hosts keep
   assert.equal(localHost(data,{id:493},tokyo),null);
 });
 
+test("devices and projects expose the same witnessed paths without inventing host links",()=>{
+  const data=make(),paths=id=>data.paths.get(id)??[];
+  const ids=path=>path.nodes.map(n=>n.id);
+  const tokyo=paths(32),project=paths(1);
+  assert.deepEqual(tokyo.map(ids),[[1,42,32],[31,44,42,32]]);
+  assert.deepEqual(tokyo[1].links.map(l=>l.kind),["hosted_on",{related:"获准查询"},"hosted_on"]);
+  assert.equal(tokyo[1].links[0].source,44);
+  assert.deepEqual(project.find(p=>p.nodes.includes(data.entry(42))),tokyo[0]);
+  assert.deepEqual(new Set(project.flatMap(ids).filter(id=>data.entry(id).programs)),new Set([21,31,32,33,data.home.id]));
+  assert.deepEqual(paths("inventory:extra"),[]);
+  // Another placement makes the endpoints of the cross-site link ambiguous.
+  const extra={fact:{type:"link",source:44,target:32,kind:"hosted_on"}};
+  const shared=catalog({view:{...scene.view,facts:[...scene.view.facts,extra]}},details(),null);
+  assert.ok(!shared.paths.get(32).some(p=>p.nodes.length===4));
+  assert.ok(shared.paths.get(44).some(p=>ids(p).join()==="44,42"));
+});
+
 test("unverified scopes and old records never join a current deployment",()=>{
   const data=make(),device=data.objects.get(32),other=data.objects.get(31);
   device.programs.push(...[109,110,111,112].map(id=>({id,name:"web",layers:["services"]})));
@@ -147,6 +164,7 @@ test("raw observations can be opened without changing graph identities, hosts or
   assert.equal(data.records.size,5);
   assert.equal(localHost(data,data.entry(70000)),host);
   assert.equal(data.entry(70000).recordOnly,true);
+  assert.equal(data.paths.has(70000),false);
   assert.equal(data.entry(42),data.objects.get(42));
   assert.deepEqual(host.projects[0].via.map(n=>n.id),[42]);
   const groups=serviceGroups(host,"overview");

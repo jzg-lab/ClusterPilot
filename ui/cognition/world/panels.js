@@ -132,13 +132,14 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     $("directory-note").textContent=[data.discovery?"仅限隔离工作区":!data.live?"设备目录暂不可用，仅显示项目登记。":"",
       data.partial?"设备与项目目录仅取回一部分。":data.truncated?"其他关系仅显示项目图的一部分。":""].filter(Boolean).join(" ");
   }
-  function mark(node) {
+  function mark(node,related) {
     hide();
     selected=node;
-    const hosts=data.hosts.get(node.id)??[];
     for (const [id,row] of items) {
       row.setAttribute("aria-pressed",id===node.id);
-      row.classList.toggle("related",node.anchor===id||hosts.some(d=>d.id===id));
+      row.classList.toggle("related",related.has(id));
+      if(related.has(id))row.setAttribute("aria-description","与 "+node.name+" 关联");
+      else row.removeAttribute("aria-description");
     }
   }
   function link(node,detail) {
@@ -252,8 +253,8 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       if(open)open.click();
     }
   }
-  function show(node,host,loaded=false) {
-    mark(node);
+  function show(node,host,loaded,related) {
+    mark(node,related);
     const scan=host?.discovery;
     if(node.inventorySummary&&!scan){
       capacityTarget=null;
@@ -367,14 +368,14 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       {duration:220,easing:"ease-out"});
     $("summary").scrollTop=0;
   }
-  function graph(node) {
+  function graph(node,anchor,related) {
     sheet=null;
-    mark(node);
+    mark(node,related);
     capacityTarget=null;
     const extra=el("div","graph-actions");
-    if (node.programs&&!data.discovery) extra.append(capacity(node));
+    if (anchor.programs&&!data.discovery) extra.append(capacity(anchor));
     extra.append(button(node.location?"在地球上定位":"回到现实空间","Globe",()=>locate(node),"to-earth"));
-    if (node.row) extra.append(manage(node));
+    if (anchor.row) extra.append(manage(anchor));
     $("identity").append(extra);
   }
   return {directory,show,graph,update,foldRail,expand,selected:()=>selected,filter:()=>filter,expanded:()=>expanded};

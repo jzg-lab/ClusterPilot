@@ -75,13 +75,16 @@ export function catalog(scene, details, live) {
   devices.sort((a,b)=>Number(b.home===true)-Number(a.home===true) ||
     Number(a.computer)-Number(b.computer) || String(a.key).localeCompare(String(b.key),"en",{numeric:true}));
 
-  const links = scene.view.facts.map(doc => doc.fact).filter(f =>
-    f.type === "link" && objects.has(f.source) && objects.has(f.target));
-  const hosts = new Map();
-  for (const {source,kind,target} of links) {
+  const documents=new Map(scene.view.facts.filter(({fact:f})=>
+    f.type==="link"&&objects.has(f.source)&&objects.has(f.target)).map(doc=>[doc.fact,doc]));
+  const links=[...documents.keys()];
+  const hosts = new Map(),placements=new Map();
+  for (const link of links) {
+    const {source,kind,target}=link;
     const device = objects.get(target), app = objects.get(source);
     if (kind !== "hosted_on" || !device.programs || app.class.entity === "device") continue;
-    if (!hosts.has(source)) hosts.set(source,[]);
+    if (!hosts.has(source)) {hosts.set(source,[]);placements.set(source,[])}
+    placements.get(source).push(link);
     if (!hosts.get(source).includes(device)) {
       hosts.get(source).push(device);
       device.programs.push(app);
@@ -101,8 +104,9 @@ export function catalog(scene, details, live) {
   for (const project of projects) {
     for (const [device,via] of uses.get(project.id)) device.projects.push({project,via:[...via]});
   }
-  const records=new Map();
-  return {objects,records,entry:id=>objects.get(id)??records.get(id),devices,projects,links,hosts,live,home:devices.find(d=>d.home),truncated:scene.view.truncated,partial:scene.view.partial};
+  const records=new Map(),paths=indexPaths(objects,links,placements);
+  return {objects,records,entry:id=>objects.get(id)??records.get(id),devices,projects,links,documents,paths,hosts,live,
+    home:devices.find(d=>d.home),truncated:scene.view.truncated,partial:scene.view.partial};
 }
 
 // A sync creates new device records. Share only the current record's
@@ -145,6 +149,36 @@ export function localHost(data,node,previous) {
   if(hosts)return hosts.find(d=>d.id===previous?.id)??(hosts.length===1?hosts[0]:null);
   const related=data.devices.filter(d=>d.projects.some(({project})=>project.id===node?.id));
   return related.find(d=>d.id===previous?.id)??(related.length===1?related[0]:null);
+}
+
+// Keep the original predicates and direction. Sharing a project or a host
+// never creates a connection between two services.
+function indexPaths(objects,links,placements) {
+  const paths=new Map(),covered=new Set();
+  function add(ids,steps) {
+    const path={nodes:ids.map(id=>objects.get(id)),links:steps};
+    for(const id of new Set(ids)){
+      if(!paths.has(id))paths.set(id,[]);
+      paths.get(id).push(path);
+    }
+  }
+  for(const link of links){
+    const {source,target,kind}=link;
+    if(kind==="hosted_on")continue;
+    const from=placements.get(source),to=placements.get(target);
+    if(objects.get(source).class.entity==="project"&&to){
+      for(const seat of to){
+        add([source,target,seat.target],[link,seat]);
+        covered.add(seat);
+      }
+    }else if(from?.length===1&&to?.length===1&&from[0].target!==to[0].target){
+      add([from[0].target,source,target,to[0].target],[from[0],link,to[0]]);
+    }else add([source,target],[link]);
+  }
+  for(const seats of placements.values())for(const seat of seats){
+    if(!covered.has(seat))add([seat.source,seat.target],[seat]);
+  }
+  return paths;
 }
 
 export function attachObservations(data,sample) {

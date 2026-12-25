@@ -92,7 +92,8 @@ export function stage(cb){
       hosts:align?hosts:null});
     if(hosts){
       $("hint").textContent=align?"拖动旋转 · 悬停查看同机资源":"拖动旋转 · 滚轮缩放 · 点线查依据";
-      $("legend").replaceChildren(el("span","key","直接关系"),
+      $("legend").replaceChildren(el("span","key","直接关系"),current.resourcePath&&!only?
+        el("span","key route-key","当前路径"):
         el("span","key muted",align?((current.sample.pilot||current.sample.published)?"所在设备":"部署关系"):"其他联系"));
     }
     $("scope").querySelector(".cap")?.remove();
@@ -223,7 +224,7 @@ export function stage(cb){
       },mode==="concept"?{spatial:false}:settings?.cloud||lastPose||(s.sample.published&&s.atlas?{spatial:true}:s.query?{spatial:mode==="space"}:null));
       graphOptions(cloud.pose());
     }
-    cloud.set(s.selected.id,s.query);
+    cloud.set(s.selected.id,s.query,s.resourcePath);
   }
   function dropCloud(){
     lastPose=cloud?.pose()||lastPose;
@@ -356,7 +357,8 @@ export function stage(cb){
       layout==="list"?"每个对象只列一次":q?"沿箭头核对原始关系":"点概念查定义，点实例返回实体网";
     $("legend").replaceChildren();
     if(graph){
-      $("legend").append(el("span","key",q?"当前路径":"直接关系"),el("span","dot-key","点越大，连接越多"));
+      $("legend").append(el("span","key",q?"当前路径":"直接关系"),s.resourcePath?
+        el("span","key route-key","当前路径"):el("span","dot-key","点越大，连接越多"));
     }else if(space||layout==="flow"){
       $("legend").append(el("span","key",q?"当前路径":"直接关系"),el("span","key muted","其他联系"));
     }else if(layout==="concept"){
@@ -428,5 +430,5 @@ export function stage(cb){
     $("bridge").hidden=$("dimensions").hidden=$("focus-lines").hidden=$("scope").hidden=true;
     for(const id of ["tags","flat","listing","patterns","layouts","layers","question","scope"])$(id).replaceChildren();
   }
-  return {render,capture,dispose,widen,locate:id=>cloud?.locate(id),light:id=>(cloud||view)?.highlight(id)};
+  return {render,capture,dispose,widen,anchor:id=>cloud?.anchor(id),locate:id=>cloud?.locate(id),light:id=>(cloud||view)?.highlight(id)};
 }

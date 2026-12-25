@@ -84,6 +84,84 @@ async function checkSpaces(page,label) {
   await detail("香港 B");
   assert.match(await page.locator("#overview").innerText(),/观察端 获准查询 东京节点服务/);
   assert.equal(await page.locator(".asset[aria-pressed=true]").getAttribute("data-id"),"31");
+  const route=page.locator("#resource-path");
+  await route.locator(".path-more").click();
+  await page.locator(".path-choice").filter({hasText:"获准查询"}).click();
+  await detail("观察端");
+  await page.locator("#site-route:not([hidden]) path[d]").waitFor();
+  await page.locator('#sites .related[data-id="32"]').waitFor();
+  assert.deepEqual(await route.locator(".path-node").allTextContents(),["香港 B","观察端","东京节点服务","东京 C"]);
+  await route.locator(".path-verb").filter({hasText:"获准查询"}).click();
+  await page.locator("#modal-title").getByText("关系依据").waitFor();
+  assert.match(await page.locator("#modal .statement").innerText(),/观察端\s*获准查询\s*东京节点服务/);
+  await page.locator("#close").click();
+  if(label==="desktop"){
+    for(const width of [320,390,768,820,1024,1280]){
+      await page.setViewportSize({width,height:890});
+      assert.ok(await route.evaluate(bar=>bar.scrollWidth<=bar.clientWidth&&[...bar.querySelectorAll("button span")].every(s=>s.clientWidth>12)),width+"px cross-site path");
+    }
+    await route.locator('[data-id="42"]').hover();
+    assert.equal(await page.locator("#sites .preview").count(),2);
+    await page.locator("#earth-atlas").hover();
+    assert.equal(await page.locator("#sites .preview").count(),0);
+    // Observe the real handoff, even if the browser finishes it before
+    // the next test step. Only positions visible in both views can travel.
+    await page.evaluate(()=>{
+      window.travelled=[];
+      new MutationObserver(entries=>{
+        for(const entry of entries)for(const n of entry.addedNodes)
+          if(n.classList?.contains("moving-place")&&n.getAnimations().length)window.travelled.push(n.textContent);
+      }).observe(document.body,{childList:true});
+    });
+  }
+  await capture(page,label+"-path-earth");
+  await page.locator("#earth-atlas").click();
+  await page.locator('#network canvas[data-selected="44"]').waitFor();
+  if(label==="desktop"){
+    assert.deepEqual(await page.evaluate(()=>window.travelled.sort()),["东京 C","香港 B"]);
+    await route.locator('[data-id="42"]').evaluate(b=>b.focus());
+    assert.equal(await page.locator("#directory .asset.preview").count(),3);
+    await page.keyboard.press("Enter");
+  }else await route.locator('[data-id="42"]').click();
+  await page.locator('#network canvas[data-selected="42"]').waitFor();
+  await route.getByText("获准查询").waitFor();
+  if(label==="desktop"){
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.id),"42");
+    assert.equal(await page.locator("#directory .asset.preview").count(),0);
+    await page.reload();
+    await page.locator('#network canvas[data-selected="42"]').waitFor();
+    await route.getByText("获准查询").waitFor();
+  }
+  await capture(page,label+"-path-atlas");
+  await page.locator('#modes [data-mode="space"]').click();
+  await page.locator('#tags .tag[aria-current="true"][data-object="42"]').waitFor();
+  assert.ok(await page.locator("#tags .tag.linked").count()>=4);
+  await capture(page,label+"-path-entity");
+  if(label==="desktop"){
+    await page.reload();
+    await page.locator('#tags .tag[aria-current="true"][data-object="42"]').waitFor();
+    await route.getByText("获准查询").waitFor();
+    await route.locator('[data-id="32"]').click();
+    await page.locator('#tags .tag[aria-current="true"][data-object="32"]').waitFor();
+    await route.getByText("获准查询").waitFor();
+    assert.equal(await page.locator("#by-relation").getAttribute("aria-pressed"),"true");
+    await route.locator('[data-id="42"]').click();
+    await page.locator('#tags .tag[aria-current="true"][data-object="42"]').waitFor();
+  }
+  await page.locator("#real").click();
+  await detail("东京节点服务");
+  await route.locator(".path-more").click();
+  await page.locator(".path-choice").filter({hasText:"ClusterPilot"}).click();
+  await detail("ClusterPilot");
+  assert.equal(await page.locator("#directory .asset.related").count(),5);
+  assert.equal(await page.locator("#sites .related,#sites [aria-pressed=true]").count(),4);
+  assert.equal(await page.locator("#site-route:not([hidden])").count(),0);
+  assert.equal(await page.locator("#directory .asset.preview").count(),0);
+  await capture(page,label+"-path-project");
+  await siteButton(31).click();
+  await detail("香港 B");
+  assert.deepEqual(reads,[]);
+  assert.deepEqual(prompts,[]);
   await page.locator("#speech").click();
   await page.locator("#send-talk:enabled").waitFor();
   assert.match(await page.locator("#talk-context").innerText(),/香港 B/);
@@ -129,12 +207,14 @@ async function checkSpaces(page,label) {
   assert.deepEqual(await page.locator("#stack .service-card b").allTextContents(),["香港节点服务","观察端"]);
   assert.equal(await page.locator("#stack .pending-project").count(),0);
   assert.equal(await page.locator("#stack path").count(),4);
+  assert.equal(await page.locator("#stack path.traced").count(),2);
   assert.equal(await page.locator("#summary #identity .cross:visible").count(),0);
   await capture(page,label+"-host");
   if(label==="desktop"){
     const app=page.locator("#stack .service-card").filter({hasText:"观察端"});
     await app.hover();
     assert.equal(await page.locator("#overview .app-link.lit").count(),1);
+    assert.equal(await page.locator('#directory .asset.preview[data-id="32"]').count(),1);
     await page.locator("#ask-pi").click();
     await page.locator("#prompt").fill("对照这台设备的关系");
     await page.locator("#real").click();
@@ -375,7 +455,7 @@ async function checkSample(browser){
   // Only the opt-in screencast pauses for the viewer to read each frame.
   const hold=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const child=spawn("python3",["-B",resolve(__dirname,"../scripts/service_spaces.py")],
-    {stdio:["ignore","pipe","inherit"],timeout:movie?55000:30000});
+    {stdio:["ignore","pipe","inherit"],timeout:movie?80000:30000});
   const ended=once(child,"close");
   try{
     const line=await Promise.race([once(child.stdout,"data").then(([s])=>s.toString().trim()),ended.then(()=>"")]);
@@ -408,12 +488,47 @@ async function checkSample(browser){
     await page.locator("#identity h1").filter({hasText:"Redis"}).waitFor();
     await page.locator(".pending-project").click();
     await page.locator("#identity h1").filter({hasText:"web"}).waitFor();
+    const trail=page.locator("#resource-path");
+    const localId=await page.evaluate(()=>history.state.record);
+    assert.ok(localId>0);
+    await page.locator("#stack-trail").getByText("完整关系").click();
+    await trail.getByRole("button",{name:"返回 web"}).waitFor();
+    await page.locator("#identity h1").getByText("东京 C").waitFor();
+    assert.match(await trail.innerText(),/仅见于清单/);
+    assert.deepEqual(await page.evaluate(()=>[history.state.object,history.state.record]),[32,localId]);
+    await capture(page,"sample-path-record");
+    await page.locator('#modes [data-mode="atlas"]').click();
+    await page.locator('#network canvas[data-selected="32"]').waitFor();
+    assert.equal(await page.locator(".moving-place").count(),0);
+    await page.reload();
+    await page.locator('#network canvas[data-selected="32"]').waitFor();
+    await trail.getByRole("button",{name:"返回 web"}).click();
+    await page.locator('#stack .service-card[aria-pressed="true"] b').getByText("web").waitFor();
+    await page.locator("#real").click();
+    await page.locator("#overview h1").getByText("web").waitFor();
+    await page.locator("#earth-atlas").click();
+    await page.locator('#network canvas[data-selected="32"]').waitFor();
+    await page.locator("#catalog-toggle").click();
+    await page.locator('#directory [data-id="31"]').click();
+    await page.locator("#identity h1").getByText("香港 B").waitFor();
+    assert.equal(await page.evaluate(()=>history.state.record),null);
+    assert.doesNotMatch(await trail.innerText(),/web/);
+    await page.locator("#catalog-toggle").click();
+    await page.locator('#directory [data-id="32"]').click();
+    await page.locator("#identity h1").getByText("东京 C").waitFor();
+    await page.locator('#modes [data-mode="host"]').click();
+    await page.locator("#stack .service-card").filter({hasText:"web"}).click();
+    await page.locator("#identity h1").getByText("web").waitFor();
     await page.reload();
     await page.locator("#identity h1").filter({hasText:"web"}).waitFor();
     for(const width of [320,390,768,1024,1440]){
       await page.setViewportSize({width,height:850});
       await page.waitForFunction(w=>document.querySelectorAll("#stack .service-card").length===(w<400?2:4),width);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      assert.ok(await trail.evaluate(bar=>[...bar.children].every(n=>{
+        const box=n.getBoundingClientRect();
+        return box.width>0&&box.left>=0&&box.right<=innerWidth;
+      })),width+"px path");
       if(width===320){
         await page.locator('[aria-label="下一组服务"]').click();
         await page.locator(".service-card").filter({hasText:"Redis"}).waitFor();
@@ -442,7 +557,32 @@ async function checkSample(browser){
           fs.writeFileSync(resolve(movie,file),data);
         }
       })().catch(error=>faults.push(error.name));
-      await hold(1600);
+      await hold(1350);
+      await trail.locator(".path-more").click();
+      const across=page.locator(".path-choice").filter({hasText:"获准查询"});
+      await across.hover();
+      await hold(1250);
+      await across.click();
+      await page.locator("#site-route:not([hidden]) path[d]").waitFor();
+      await hold(2150);
+      await trail.locator(".path-verb").filter({hasText:"获准查询"}).click();
+      await hold(1900);
+      await page.locator("#close").click();
+      await page.locator("#earth-atlas").click();
+      await page.locator('#network canvas[data-selected="44"]').waitFor();
+      await hold(2000);
+      await trail.locator('[data-id="42"]').click();
+      await page.locator('#network canvas[data-selected="42"]').waitFor();
+      await hold(1400);
+      await page.locator('#modes [data-mode="space"]').click();
+      await page.locator('#tags .tag[aria-current="true"][data-object="42"]').waitFor();
+      await hold(1900);
+      await trail.locator('[data-id="32"]').click();
+      await page.locator("#identity h1").getByText("东京 C").waitFor();
+      await hold(1150);
+      await page.locator("#real").click();
+      await page.locator("#sites button[aria-pressed=true]").filter({hasText:"东京 C"}).waitFor();
+      await hold(1450);
       await page.locator("#overview .cross").hover();
       await hold(520);
       await page.locator("#overview .cross").click();
@@ -453,19 +593,49 @@ async function checkSample(browser){
         await page.locator(".service-card.lit").filter({hasText:title}).waitFor();
         await hold(860);
       }
+    }
+    await page.locator(".service-card").filter({hasText:"web"}).click();
+    await page.locator("#identity h1").getByText("web").waitFor();
+    if(movie){
+      await hold(1500);
+      await page.locator("#stack-trail").getByText("完整关系").click();
+      await trail.getByRole("button",{name:"返回 web"}).waitFor();
+      await hold(2200);
+      await page.locator('#modes [data-mode="atlas"]').click();
+      await page.locator('#network canvas[data-selected="32"]').waitFor();
+      await hold(1900);
+      await trail.getByRole("button",{name:"返回 web"}).hover();
+      await hold(460);
+      await trail.getByRole("button",{name:"返回 web"}).click();
+      await page.locator('#stack .service-card[aria-pressed="true"] b').getByText("web").waitFor();
+      await hold(1300);
       await page.locator("#intent .choose-project").filter({hasText:"客户相册"}).hover();
       await hold(720);
     }
     await page.locator("#intent .choose-project").filter({hasText:"客户相册"}).click();
     await page.locator(".project-card").filter({hasText:"客户相册"}).waitFor();
+    await trail.getByText("客户相册").waitFor();
+    assert.deepEqual(await trail.locator(".path-node").allTextContents(),["客户相册","web","东京 C"]);
+    assert.deepEqual(await page.evaluate(()=>[history.state.object,history.state.record]),[localId,null]);
+    assert.equal(await page.locator("#stack path.traced").count(),2);
     assert.equal(writes.length,1);
     assert.equal(writes[0].op,"assign");
     assert.equal(writes[0].services.length,2);
     assert.equal(await page.locator("#stack path.pending").count(),0);
+    await page.locator("#digital").hover();
+    await capture(page,"sample-path-bound");
+    if(movie)await hold(2100);
+    await page.locator("#stack-trail").getByText("完整关系").click();
+    await page.locator("#identity h1").getByText("web").waitFor();
+    assert.doesNotMatch(await trail.innerText(),/仅见于清单/);
+    if(movie)await hold(2100);
+    await page.locator('#modes [data-mode="host"]').click();
+    await page.locator('#stack .service-card[aria-pressed="true"] b').getByText("web").waitFor();
+    await trail.locator('[data-id="32"]').click();
+    await page.locator("#identity h1").getByText("东京 C").waitFor();
+    await trail.getByText("客户相册").waitFor();
     if(movie){
-      await hold(1100);
-      await page.locator("#stack .project-card").filter({hasText:"客户相册"}).hover();
-      await hold(1100);
+      await hold(950);
       await page.locator("#overview .to-earth").hover();
       await hold(510);
       await page.locator("#overview .to-earth").click();
@@ -757,7 +927,14 @@ async function checkFleet(owner,phone,cdp){
   await owner.locator("#stack-trail").getByText("完整关系").click();
   await owner.waitForFunction(()=>document.body.dataset.space==="graph");
   assert.equal(await owner.evaluate(()=>history.state.object),31);
+  assert.equal(await owner.evaluate(()=>history.state.record),selection.record);
+  await owner.locator("#resource-path").getByText(/仅见于清单/).waitFor();
+  await owner.reload();
+  await owner.locator("#resource-path").getByText(/仅见于清单/).waitFor();
   await owner.locator('#modes [data-mode="host"]').click();
+  await owner.locator("#overview .explanation").filter({hasText:"gallery / postgres"}).waitFor();
+  assert.equal(await owner.evaluate(()=>history.state.record),selection.record);
+  await owner.locator(".return-to-host").click();
   await owner.locator("#overview .organized-list").waitFor();
   await gallery.getByText("数据库",{exact:true}).click();
   await owner.locator(".return-to-host").click();
@@ -848,7 +1025,7 @@ async function checkFleet(owner,phone,cdp){
   await owner.locator("#refresh").click();
   await owner.locator("#map-status").getByText(/重新同步/).waitFor();
   assert.equal(denied,1);
-  assert.equal(await owner.locator("#sites button,#directory .asset,#overview .organized-list").count(),0);
+  assert.equal(await owner.locator("#sites button,#directory .asset,#overview .organized-list,#resource-path button,#site-route [d],.moving-place").count(),0);
   await owner.unroute("**/api/cognition");
   await owner.locator("#refresh").click();
   await check(owner).waitFor();
