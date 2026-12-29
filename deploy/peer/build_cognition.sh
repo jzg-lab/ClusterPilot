@@ -18,6 +18,14 @@ install -m 644 deploy/peer/inventory_release.py "$stage/inventory_release.py"
 install -m 644 scripts/migrate_service_inventory.py "$stage/migrate_service_inventory.py"
 install -m 644 node-rs/src/service_inventory/records.sql "$stage/records.sql"
 install -m 600 deploy/web/workspace/project.json "$stage/project.json"
+extra=()
+if [[ "${stage##*/}" == 20261229-r28-admin ]]; then
+  # A keeps its original v4 projection and inventory. Do not seed a new graph.
+  git show 1a28c42b:deploy/web/workspace/project.json > "$stage/project.json"
+  install -m 644 ui/server.py ui/pi_chat.py pi/clusterpilot.ts deploy/peer/web-admin.conf "$stage/"
+  install -m 755 deploy/peer/web-agent.sh "$stage/"
+  extra=(server.py pi_chat.py clusterpilot.ts web-admin.conf web-agent.sh)
+fi
 (cd deploy/web && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w" -o "$stage/clusterpilot-web" .)
 source deploy/peer/rust-build.sh
 cp_build_binaries node-rs linux "$stage" clusterpilot-cognition clusterpilot-services
@@ -25,5 +33,5 @@ cp_build_binaries node-rs linux "$stage" clusterpilot-cognition clusterpilot-ser
   cd "$stage"
   shasum -a 256 clusterpilot-web clusterpilot-cognition clusterpilot-services members.json inventory_release.py migrate_service_inventory.py records.sql project.json link_gateway.py current_receipts.py exit-catalog.json \
     public/index.html public/style.css public/static/app.js public/static/scene.js \
-    public/cognition.html public/static/cognition.css public/static/cognition.js public/static/terrain.bin > SHA256SUMS
+    public/cognition.html public/static/cognition.css public/static/cognition.js public/static/terrain.bin ${extra[@]+"${extra[@]}"} > SHA256SUMS
 )

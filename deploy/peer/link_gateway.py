@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -97,6 +98,7 @@ SPACE_BUILDS = {
     "20261224-r25-preview": "20261224-web25-preview",
     "20261224-r26-catalog": "20261224-web26-catalog",
     "20261226-r27-paths": "20261226-web27-paths",
+    "20261229-r28-admin": "20261229-web28-admin",
 }
 HERE = Path(__file__).resolve().parent
 SPACES = HERE.parent == RELEASES and HERE.name in SPACE_BUILDS
@@ -108,7 +110,10 @@ INVENTORY = HERE == RELEASES / "20261223-r21-inventory"
 PREVIEW = HERE == RELEASES / "20261224-r25-preview"
 SPLIT = HERE == RELEASES / "20261224-r26-catalog"
 PATHS = HERE == RELEASES / "20261226-r27-paths"
-NAVIGATION = HERE == RELEASES / "20261224-r24-navigation" or PREVIEW or SPLIT or PATHS
+ADMIN = HERE == RELEASES / "20261229-r28-admin"
+UI = "clusterpilot-ui.service"
+ADMIN_CONF = Path("/etc/systemd/system/clusterpilot-ui.service.d/95-clusterpilot-web28.conf")
+NAVIGATION = HERE == RELEASES / "20261224-r24-navigation" or PREVIEW or SPLIT or PATHS or ADMIN
 ORGANIZED = HERE == RELEASES / "20261224-r22-groups" or GROUP_RETRY or NAVIGATION
 if SPACES:
     UPGRADE = GLOBE = COGNITION = True
@@ -121,6 +126,8 @@ if SPACES:
         PREVIOUS = RELEASES / "20261224-web24-navigation"
     if PATHS:
         PREVIOUS = RELEASES / "20261224-web26-catalog"
+    if ADMIN:
+        PREVIOUS = RELEASES / "20261226-web27-paths"
     STAGE = HERE
     WEB = RELEASES / SPACE_BUILDS[HERE.name]
     TIMER = "clusterpilot-protect-" + WEB.name.split("-", 1)[1]
@@ -149,6 +156,43 @@ def switch(path):
     tmp.replace(CURRENT)
     run("systemctl", "restart", SERVICE)
     run("systemctl", "is-active", SERVICE)
+
+
+def idle_chat():
+    db = sqlite3.connect("file:/var/lib/clusterpilot-agent/web-chat.sqlite3?mode=ro", uri=True)
+    try:
+        check(not db.execute("SELECT 1 FROM turns WHERE state='working' LIMIT 1").fetchone(),
+              "wait for the current conversation")
+    finally:
+        db.close()
+
+
+def admin_ui(install):
+    # Only this UI process sees the new files. The signed-off r4 tree remains intact.
+    content = (STAGE / "web-admin.conf").read_bytes()
+    if install:
+        with ADMIN_CONF.open("xb") as f:
+            f.write(content)
+    elif os.path.lexists(ADMIN_CONF):
+        check(not ADMIN_CONF.is_symlink() and ADMIN_CONF.read_bytes() == content, "UI override changed")
+        ADMIN_CONF.unlink()
+    else:
+        return
+    run("systemctl", "daemon-reload")
+    run("systemctl", "restart", UI)
+    run("systemctl", "is-active", UI)
+
+
+def check_admin_ui():
+    check(not ADMIN_CONF.is_symlink() and ADMIN_CONF.read_bytes() == (STAGE / "web-admin.conf").read_bytes(),
+          "unexpected UI override")
+    run("systemctl", "is-active", UI)
+    pid = subprocess.check_output(["systemctl", "show", "-p", "MainPID", "--value", UI], text=True).strip()
+    root = Path("/proc") / pid / "root"
+    for line in ADMIN_CONF.read_text().splitlines():
+        if line.startswith("BindReadOnlyPaths="):
+            source, target = line.split("=", 1)[1].split(":")
+            run("cmp", source, root / target.lstrip("/"))
 
 
 def status_unit():
@@ -304,7 +348,7 @@ def check_inventory_upgrade():
     previous = PREVIOUS / "enrollment.json"
     check(previous.is_file() and not previous.is_symlink() and previous.stat().st_nlink == 1
           and previous.stat().st_uid == 0 and not previous.stat().st_mode & 0o022, "unexpected enrollment")
-    schedule = POLICY.parent / ("inventory-26" if PATHS else "inventory-21") / "schedule.json"
+    schedule = POLICY.parent / ("inventory-26" if PATHS or ADMIN else "inventory-21") / "schedule.json"
     check(schedule.is_file() and not schedule.is_symlink() and schedule.stat().st_nlink == 1
           and schedule.stat().st_uid == POLICY.stat().st_uid and not schedule.stat().st_mode & 0o077,
           "unexpected schedule")
@@ -317,14 +361,15 @@ def check_inventory_upgrade():
                       "public/static/cognition.css")
     if SPLIT:
         unchanged = ("public/index.html", "public/style.css", "public/static/app.js", "public/static/terrain.bin")
-    if PATHS:
-        # Only the three cognition assets change. Both sites use the same live inventory.
+    if PATHS or ADMIN:
         ready = PREVIOUS / "inventory.ready"
         check(ready.is_file() and not ready.is_symlink() and ready.stat().st_uid == 0
-              and ready.stat().st_nlink == 1 and ready.stat().st_size == 0, "web26 not confirmed")
+              and ready.stat().st_nlink == 1 and ready.stat().st_size == 0, "previous catalog not confirmed")
         unchanged = ("clusterpilot-web", "clusterpilot-cognition", "clusterpilot-services",
                      "public/index.html", "public/style.css", "public/static/app.js",
                      "public/static/terrain.bin", "public/static/scene.js")
+        if ADMIN:
+            unchanged = ("public/static/terrain.bin",)
     for name in unchanged:
         run("cmp", STAGE / name, PREVIOUS / name)
     run("cmp", STAGE / "project.json", GRAPH / "project.json")
@@ -358,6 +403,8 @@ def prepare():
             prior_tool = "20261224-r24-navigation"
         if PATHS:
             prior_tool = "20261224-r26-catalog"
+        if ADMIN:
+            prior_tool = "20261226-r27-paths"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)
@@ -438,7 +485,7 @@ def prepare():
         files.extend(["clusterpilot-services", "enrollment.json"])
     if ORGANIZED:
         shutil.copy(PREVIOUS / "enrollment.json", WEB)
-        if PATHS:
+        if PATHS or ADMIN:
             (WEB / "inventory.ready").touch(mode=0o644, exist_ok=False)
             files.append("inventory.ready")
     elif INVENTORY:
@@ -534,9 +581,11 @@ def main(action):
         if CURRENT.resolve() == WEB:
             run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=PREVIOUS)
             switch(PREVIOUS)
-        elif SPLIT:
+        elif SPLIT or ADMIN:
             # Conversion might have stopped the old gateway before switching.
             run("systemctl", "start", SERVICE)
+        if ADMIN:
+            admin_ui(False)
         if PUBLICATION:
             remove_projection()
         if DELIVERY:
@@ -568,7 +617,7 @@ def main(action):
         run("cmp", PREVIOUS / "enrollment.json", WEB / "enrollment.json")
     if INVENTORY or ORGANIZED:
         run("cmp", STAGE / "clusterpilot-services", WEB / "clusterpilot-services")
-        current_catalog = PATHS or (SPLIT and action in ("confirm", "verify"))
+        current_catalog = PATHS or ADMIN or (SPLIT and action in ("confirm", "verify"))
         folder = POLICY.parent / ("inventory-26" if current_catalog else "inventory-21")
         db = folder / "services.sqlite"
         check(folder.is_dir() and not folder.is_symlink() and db.is_file() and not db.is_symlink()
@@ -577,11 +626,19 @@ def main(action):
     if action == "rehearse":
         split_inventory(False)
     if action == "activate":
+        if ADMIN:
+            check(not os.path.lexists(ADMIN_CONF), "existing UI override")
+            idle_chat()
         if SPLIT:
             check(not os.path.lexists(ready) and not os.path.lexists(POLICY.parent / "inventory-26"),
                   "review existing inventory before retry")
         protect()
         try:
+            if ADMIN:
+                run("systemctl", "stop", SERVICE)
+                idle_chat()
+                admin_ui(True)
+                check_admin_ui()
             if SPLIT:
                 run("systemctl", "stop", SERVICE)
                 split_inventory(True)
@@ -596,6 +653,8 @@ def main(action):
             main("rollback")
             raise
     if action in ("confirm", "verify", "activate"):
+        if ADMIN:
+            check_admin_ui()
         if REVIEW or GLOBE:
             check(live_catalog() == catalogs()[1], "unexpected current inventory")
         if PUBLICATION or REVIEW or GLOBE:
@@ -621,7 +680,7 @@ if __name__ == "__main__":
     p.add_argument("action", choices=("prepare", "rehearse", "activate", "await-reports", "confirm", "rollback", "verify"))
     args = p.parse_args()
     try:
-        if SPLIT and args.action in ("activate", "confirm", "rollback"):
+        if (SPLIT or ADMIN) and args.action in ("activate", "confirm", "rollback"):
             # Queue a simultaneous timeout behind the active switch or confirmation.
             lock = os.open(STAGE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
             fcntl.flock(lock, fcntl.LOCK_EX)

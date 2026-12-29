@@ -73,6 +73,7 @@ class GatewayProtectionTest(unittest.TestCase):
             ("20261224-r25-preview", "web25-preview", ["12m"]),
             ("20261224-r26-catalog", "web26-catalog", ["12m"]),
             ("20261226-r27-paths", "web27-paths", ["12m"]),
+            ("20261229-r28-admin", "web28-admin", ["12m"]),
         ]:
             g = self.load(folder)
             self.assertEqual(g.TIMER, "clusterpilot-protect-" + version)
@@ -93,6 +94,11 @@ class GatewayProtectionTest(unittest.TestCase):
                 previous = "20261224-web26-catalog"
                 self.assertTrue(g.NAVIGATION and g.ORGANIZED)
                 self.assertFalse(g.INVENTORY or g.REPORT_WAIT)
+            self.assertEqual(g.ADMIN, version == "web28-admin")
+            if g.ADMIN:
+                previous = "20261226-web27-paths"
+                self.assertTrue(g.NAVIGATION and g.ORGANIZED)
+                self.assertFalse(g.INVENTORY or g.REPORT_WAIT or g.SPLIT)
             self.assertEqual(g.PREVIOUS.name, previous)
             self.assertEqual(g.WEB.name, folder[:9] + version)
             self.assertEqual(g.GRAPH.name, "cognition-20261223-v4")
@@ -112,7 +118,7 @@ class GatewayProtectionTest(unittest.TestCase):
 
     def test_groups_reuse_the_existing_inventory_and_enrollment(self):
         for folder in ("20261224-r22-groups", "20261224-r24-navigation", "20261224-r25-preview",
-                       "20261224-r26-catalog", "20261226-r27-paths"):
+                       "20261224-r26-catalog", "20261226-r27-paths", "20261229-r28-admin"):
             with self.subTest(folder):
                 self.check_reuse(self.load(folder))
 
@@ -128,7 +134,7 @@ class GatewayProtectionTest(unittest.TestCase):
             g.KEYS.write_text(json.dumps(keys))
             g.GRAPH = root / "graph"
             g.GRAPH.mkdir()
-            work = root / ("inventory-26" if g.PATHS else "inventory-21")
+            work = root / ("inventory-26" if g.PATHS or g.ADMIN else "inventory-21")
             work.mkdir()
             original = [work / "services.sqlite", work / "schedule.json", g.GRAPH / "project.json"]
             for file in original:
@@ -154,14 +160,40 @@ class GatewayProtectionTest(unittest.TestCase):
                     prior = "20261224-r24-navigation"
                 if g.PATHS:
                     prior = "20261224-r26-catalog"
+                if g.ADMIN:
+                    prior = "20261226-r27-paths"
                 self.assertEqual(run.call_args_list[0].kwargs["cwd"], root / prior)
-            self.assertEqual((g.WEB / "inventory.ready").is_file(), g.PATHS)
+            self.assertEqual((g.WEB / "inventory.ready").is_file(), g.PATHS or g.ADMIN)
             self.assertEqual((g.WEB / "public/static/terrain.bin").exists(), g.NAVIGATION)
             self.assertEqual((g.WEB / "enrollment.json").read_text(), "original enrollment")
             self.assertEqual((g.WEB / "clusterpilot-services").read_text(), "new package")
             self.assertEqual((g.WEB / g.SERVICE).read_text(), "web21 unit")
             for file in original:
                 self.assertEqual(file.read_text(), file.name)
+
+    def test_admin_override_only_applies_to_ui_and_rolls_back_its_own_files(self):
+        g = self.load("20261229-r28-admin")
+        mounts = (SCRIPT.parent / "web-admin.conf").read_text().splitlines()[1:]
+        self.assertEqual(len(mounts), 4)
+        for line in mounts:
+            self.assertTrue(line.startswith(f"BindReadOnlyPaths={g.STAGE}/"))
+        with tempfile.TemporaryDirectory() as root, patch.object(g, "run") as run:
+            g.STAGE = SCRIPT.parent
+            g.ADMIN_CONF = Path(root) / "95-clusterpilot-web28.conf"
+            g.admin_ui(True)
+            expected = g.ADMIN_CONF.read_bytes()
+            with self.assertRaises(FileExistsError):
+                g.admin_ui(True)
+            g.ADMIN_CONF.write_bytes(b"other deployment")
+            with self.assertRaisesRegex(RuntimeError, "override changed"):
+                g.admin_ui(False)
+            g.ADMIN_CONF.write_bytes(expected)
+            g.admin_ui(False)
+            g.admin_ui(False)
+            self.assertFalse(g.ADMIN_CONF.exists())
+            self.assertEqual(run.call_args_list, [
+                call("systemctl", "daemon-reload"), call("systemctl", "restart", g.UI),
+                call("systemctl", "is-active", g.UI)] * 2)
 
     def test_paths_require_a_confirmed_catalog_and_identical_programs(self):
         g = self.load("20261226-r27-paths")

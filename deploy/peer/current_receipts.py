@@ -76,6 +76,9 @@ if Path(__file__).resolve().parent == RELEASES / "20261224-r26-catalog":
 if Path(__file__).resolve().parent == RELEASES / "20261226-r27-paths":
     TOOL = GATEWAY = RELEASES / "20261226-r27-paths"
     WEB = RELEASES / "20261226-web27-paths"
+if Path(__file__).resolve().parent == RELEASES / "20261229-r28-admin":
+    TOOL = GATEWAY = RELEASES / "20261229-r28-admin"
+    WEB = RELEASES / "20261229-web28-admin"
 SITE = Path("/opt/clusterpilot-web")
 OWNER = Path("/var/lib/clusterpilot-web/owner.json")
 LEDGER = Path("/var/lib/clusterpilot-receipts/BC.sqlite3")
