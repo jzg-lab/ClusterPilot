@@ -153,7 +153,7 @@ impl Workspace {
                 }
             }
             services.push(
-                json!({"id":r.id,"object":r.object,"source":m.source,"scope":m.scope,"role":m.role,
+                json!({"id":r.id,"object":r.object,"source":m.source,"scope":m.scope,"role":m.role,"pending":scan.pending(r),
                 "instances":m.instances,"running":m.running,"state":m.state,"current":r.current,
                 "projects":projects,"project_confirmed":!projects.is_empty(),
                 "links_truncated":truncated || projects.len()!=r.projects.len()}),

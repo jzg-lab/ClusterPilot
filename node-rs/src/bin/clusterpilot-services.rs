@@ -139,6 +139,7 @@ impl Workspace {
         "request":current.request,"services":[],"projects":[]},"report":report}),
             Some(id.into()),
             initial_archive,
+            None,
         )
     }
 }

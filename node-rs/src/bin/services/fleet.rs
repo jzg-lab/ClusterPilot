@@ -116,7 +116,8 @@ impl Member {
 struct Fleet {
     workspace: Workspace,
     devices: BTreeMap<Id, Member>,
-    cache: BTreeMap<Id, (Stamp, Snapshot)>,
+    cache: BTreeMap<Id, (Stamp, Rc<Snapshot>)>,
+    chat_key: Option<(String, String)>,
 }
 
 impl Fleet {
@@ -141,10 +142,13 @@ impl Fleet {
                 return Err(Fault::Denied);
             }
         }
+        let workspace = Workspace::open_members(path, &members, base, true)?;
+        access::ensure_grants(&workspace.checks)?;
         Ok(Self {
-            workspace: Workspace::open_members(path, &members, base, true)?,
+            workspace,
             devices,
             cache: BTreeMap::new(),
+            chat_key: None,
         })
     }
 
@@ -240,6 +244,10 @@ impl Fleet {
     }
 
     fn dispatch(&mut self, input: Value) -> Outcome<Value> {
+        // Only the gateway can send an unwrapped request on this private pipe.
+        if input == json!({"chat":true}) {
+            return self.chat();
+        }
         if let Some(access) = input.get("access") {
             return self.access(access.clone());
         }

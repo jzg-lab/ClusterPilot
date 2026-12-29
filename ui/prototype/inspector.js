@@ -42,7 +42,7 @@ function workLog(p, selected, offerAsk=false) {
   });
   if (p.artifact) steps.push(`<button class="work-row pending" data-go="review">${icon("Clock3")}
     <span>发布</span><em>待本人确认</em></button>`);
-  const extras=(p.artifact?action("replay","回放 q2","Play"):"")+(offerAsk?action("ask","问 Pi","MessageCircle"):"");
+  const extras=(p.artifact?action("replay","回放 q2","Play"):"")+(offerAsk?action("ask","问管理员","MessageCircle"):"");
   return `<section class="scene-strip work-log" aria-label="工作记录 ${p.task}">
     <div class="work-steps">${steps.join("")}</div>
     ${extras?`<div class="strip-actions">${extras}</div>`:""}</section>`;
@@ -81,7 +81,7 @@ function agentPanel({project,request}) {
   const p=projects[project], a=agents[p.agent];
   const r=p.steps.find(s=>s.id===request);
   return brief(p.work,a.name,"仅受托"+a.role+"，没有发布权限。",
-    commands(action("ask","问 Pi 这项工作","MessageCircle","primary")),
+    commands(action("ask","问管理员这项工作","MessageCircle","primary")),
     link("projects:"+project,"PanelsTopLeft",p.title+" · "+p.status)+agentDevice(r))+
     workLog(p,request);
 }
@@ -292,10 +292,10 @@ export function inspector(navigate) {
         <div><dt>执行设备</dt><dd>${nodes[r.device].name}</dd></div>
         <div><dt>记录时间</dt><dd>12 月 14 日 ${r.at}</dd></div></dl>
         <p>${r.detail}</p><div class="cp-options">${r.id==="q2"?action("replay","回放 q2","Play"):""}
-          ${action("ask","问 Pi","MessageCircle","primary")}</div>`,kind);
+          ${action("ask","问管理员","MessageCircle","primary")}</div>`,kind);
     }
     if(kind==="ask"){
-      show("问 Pi · 模拟对话",`<p class="question-ref">${p.title} · ${r.name} ${r.id} · ${nodes[r.device].name}</p>
+      show("问管理员 · 模拟对话",`<p class="question-ref">${p.title} · ${r.name} ${r.id} · ${nodes[r.device].name}</p>
         <textarea id="ask-draft" rows="3" maxlength="1000" aria-label="问题草稿" placeholder="写下想追问的内容"></textarea>
         <p class="note">仅在本页保留草稿，不发送消息。可查看以下示例追问。</p>
         <details class="example"><summary>示例 · 这一步发生了什么？</summary><p>${r.detail}</p></details>`,kind);

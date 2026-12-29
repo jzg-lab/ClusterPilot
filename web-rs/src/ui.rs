@@ -108,6 +108,7 @@ impl IntoResponse for UiError {
 #[derive(Deserialize)]
 struct ChatInput {
     prompt: String,
+    selection: Option<String>,
     id: String,
 }
 
@@ -159,6 +160,17 @@ impl AppState {
             );",
         )
         .map_err(io_other)?;
+        if !chat
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('turns') WHERE name='selection')",
+                [],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(io_other)?
+        {
+            chat.execute("ALTER TABLE turns ADD COLUMN selection TEXT", [])
+                .map_err(io_other)?;
+        }
         chat.execute(
             "UPDATE turns SET state='error', reply=?1 WHERE state='working'",
             params!["页面服务已重启。请先核对任务结果，再决定是否重发。"],
@@ -316,7 +328,7 @@ async fn api(
             );
         }
     };
-    match api_action(&state, &path, data).await {
+    match api_action(&state, &path, data, &headers).await {
         Ok((status, data)) => response(status, data),
         Err(err) => err.into_response(),
     }
@@ -326,10 +338,20 @@ async fn api_action(
     state: &AppState,
     path: &str,
     data: Value,
+    headers: &HeaderMap,
 ) -> Result<(StatusCode, Value), UiError> {
     match path {
         "/api/chat" => chat_history(state),
-        "/api/chat/send" => chat_send(state, data),
+        "/api/chat/send" => {
+            let pairing = headers
+                .get("x-clusterpilot-pairing")
+                .is_some_and(|v| v == "1");
+            let services = headers
+                .get("x-clusterpilot-services")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default();
+            chat_send(state, data, pairing, services)
+        }
         "/api/inventory" => inventory(state).await.map(|v| (StatusCode::OK, v)),
         "/api/names" => names(state, data).await,
         "/api/status" => config_status(state).map(|v| (StatusCode::OK, v)),
@@ -1089,24 +1111,33 @@ fn write_private(path: &Path, value: &Value) -> Result<(), UiError> {
 fn chat_history(state: &AppState) -> Result<(StatusCode, Value), UiError> {
     let db = state.0.chat.lock().map_err(|_| UiError::internal())?;
     let mut stmt = db
-        .prepare("SELECT id,prompt,state,reply FROM turns ORDER BY rowid DESC LIMIT 50")
+        .prepare("SELECT id,prompt,state,reply,selection FROM turns ORDER BY rowid DESC LIMIT 50")
         .map_err(|_| UiError::internal())?;
     let rows = stmt.query_map([], |row| {
-        Ok(json!({"id":row.get::<_,String>(0)?,"prompt":row.get::<_,String>(1)?,"state":row.get::<_,String>(2)?,"reply":row.get::<_,String>(3)?}))
+        Ok(json!({"id":row.get::<_,String>(0)?,"prompt":row.get::<_,String>(1)?,"state":row.get::<_,String>(2)?,"reply":row.get::<_,String>(3)?,"selection":row.get::<_,Option<String>>(4)?}))
     }).map_err(|_| UiError::internal())?;
     let mut turns = Vec::new();
     for row in rows {
         turns.push(row.map_err(|_| UiError::internal())?);
     }
     turns.reverse();
-    Ok((StatusCode::OK, json!({"turns":turns})))
+    Ok((
+        StatusCode::OK,
+        json!({"turns":turns,"supports_selection":true}),
+    ))
 }
 
-fn chat_send(state: &AppState, data: Value) -> Result<(StatusCode, Value), UiError> {
+fn chat_send(
+    state: &AppState,
+    data: Value,
+    pairing: bool,
+    services: &str,
+) -> Result<(StatusCode, Value), UiError> {
     let request: ChatInput =
         serde_json::from_value(data).map_err(|_| UiError::bad("发送编号或任务内容无效。"))?;
+    let selection = request.selection.as_deref().unwrap_or_default();
     if request.prompt.trim().is_empty()
-        || request.prompt.chars().count() > 3000
+        || request.prompt.chars().count() + selection.chars().count() > 3000
         || !valid_uuid(&request.id)
     {
         return Err(UiError::bad("发送编号或任务内容无效。"));
@@ -1117,16 +1148,16 @@ fn chat_send(state: &AppState, data: Value) -> Result<(StatusCode, Value), UiErr
         let tx = db
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| UiError::internal())?;
-        let existing: Option<String> = tx
+        let existing: Option<(String, Option<String>)> = tx
             .query_row(
-                "SELECT prompt FROM turns WHERE id=?1",
+                "SELECT prompt,selection FROM turns WHERE id=?1",
                 [&request.id],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()
             .map_err(|_| UiError::internal())?;
-        if let Some(old) = existing {
-            if old != prompt {
+        if let Some((old, selection)) = existing {
+            if old != prompt || selection != request.selection {
                 return Err(UiError::bad("发送编号已用于其他任务。"));
             }
             tx.commit().map_err(|_| UiError::internal())?;
@@ -1142,18 +1173,21 @@ fn chat_send(state: &AppState, data: Value) -> Result<(StatusCode, Value), UiErr
             )
             .map_err(|_| UiError::internal())?;
         if running {
-            return Err(UiError::bad("Pi 正在执行上一条任务，请等回复后再发送。"));
+            return Err(UiError::bad("管理员正在执行上一条任务，请等回复后再发送。"));
         }
         tx.execute(
-            "INSERT INTO turns(id,prompt,state) VALUES(?1,?2,'working')",
-            params![request.id, prompt],
+            "INSERT INTO turns(id,prompt,selection,state) VALUES(?1,?2,?3,'working')",
+            params![request.id, prompt, request.selection],
         )
         .map_err(|_| UiError::internal())?;
         tx.commit().map_err(|_| UiError::internal())?;
     }
     let app = state.clone();
+    let message =
+        json!({"prompt":prompt, "selection":request.selection, "pairing":pairing}).to_string();
+    let services = services.to_owned();
     tokio::spawn(async move {
-        run_chat(app, request.id, prompt).await;
+        run_chat(app, request.id, message, services).await;
     });
     Ok((StatusCode::ACCEPTED, json!({"accepted":true})))
 }
@@ -1166,13 +1200,13 @@ fn valid_uuid(value: &str) -> bool {
         })
 }
 
-async fn run_chat(state: AppState, id: String, prompt: String) {
-    let result = ask_agent(&prompt).await;
+async fn run_chat(state: AppState, id: String, prompt: String, services: String) {
+    let result = ask_agent(&prompt, &services).await;
     let (status, reply) = match result {
         Ok(reply) => ("done", reply),
         Err(_) => (
             "error",
-            "未收到 Pi 的完整回复。请检查 A 的模型连接，并核对已执行的操作后再重发。".to_owned(),
+            "未收到管理员的完整回复。请检查 A 的模型连接，并核对已执行的操作后再重发。".to_owned(),
         ),
     };
     if let Ok(db) = state.0.chat.lock() {
@@ -1183,7 +1217,7 @@ async fn run_chat(state: AppState, id: String, prompt: String) {
     }
 }
 
-async fn ask_agent(prompt: &str) -> Result<String, UiError> {
+async fn ask_agent(prompt: &str, services: &str) -> Result<String, UiError> {
     let directory = PathBuf::from(
         env::var("PI_CODING_AGENT_DIR").unwrap_or_else(|_| "/var/lib/clusterpilot-agent".into()),
     );
@@ -1192,10 +1226,14 @@ async fn ask_agent(prompt: &str) -> Result<String, UiError> {
     fs::set_permissions(&sessions, fs::Permissions::from_mode(0o700))
         .map_err(|_| UiError::internal())?;
     let mut child = Command::new("/opt/clusterpilot/bin/clusterpilot-agent")
+        .env("CLUSTERPILOT_WEB_CHAT", "1")
+        .env("CLUSTERPILOT_WEB_SERVICES", services)
         .args([
             "--print",
             "--mode",
             "json",
+            "--system-prompt",
+            "你是 ClusterPilot 的资源管理员。",
             "--no-prompt-templates",
             "--session-dir",
         ])
@@ -1210,7 +1248,7 @@ async fn ask_agent(prompt: &str) -> Result<String, UiError> {
     if let Some(mut stdin) = child.stdin.take() {
         use tokio::io::AsyncWriteExt;
         stdin
-            .write_all(format!("网页用户说：\n{prompt}").as_bytes())
+            .write_all(prompt.as_bytes())
             .await
             .map_err(|_| UiError::internal())?;
     }
@@ -1396,6 +1434,33 @@ fn io_other(error: impl std::fmt::Display) -> std::io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn chat_keeps_legacy_turns_and_binds_retry_to_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("web-chat.sqlite3");
+        Connection::open(&path).unwrap().execute_batch(
+            "CREATE TABLE turns(id TEXT PRIMARY KEY, prompt TEXT, state TEXT, reply TEXT DEFAULT '');
+             INSERT INTO turns(id,prompt,state) VALUES('old','原消息','done');"
+        ).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        let state = AppState::open(vec![0; 32], dir.path().into(), dir.path().into()).unwrap();
+        let id = "12345678-1234-1234-1234-123456789012";
+        let mut request = json!({"id":id,"prompt":"新机器找谁加？","selection":"土耳其 D"});
+        // No await here: check the queued turn before the agent process can start.
+        assert!(chat_send(&state, request.clone(), false, "private").is_ok());
+        assert!(chat_send(&state, request.clone(), false, "").is_ok());
+        request["selection"] = Value::Null;
+        assert!(chat_send(&state, request, false, "").is_err());
+        let history = chat_history(&state).unwrap().1;
+        assert!(!history.to_string().contains("private"));
+        let turns = history["turns"].as_array().unwrap();
+        assert_eq!(turns.len(), 2);
+        assert_eq!(turns[0]["prompt"], "原消息");
+        assert!(turns[0]["selection"].is_null());
+        assert_eq!(turns[1]["prompt"], "新机器找谁加？");
+        assert_eq!(turns[1]["selection"], "土耳其 D");
+    }
 
     #[test]
     fn model_endpoint_requires_secure_or_local_url() {

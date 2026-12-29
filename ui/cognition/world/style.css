@@ -213,9 +213,14 @@ main{
 .talk-head a:hover{color:var(--accent)}
 #chat-feed{overflow-y:auto;scrollbar-width:thin;max-height:min(250px,36dvh);font-size:13px;overflow-wrap:anywhere;margin:10px 0;line-height:1.7;white-space:pre-wrap}
 .question-text{width:fit-content;max-width:90%;padding:7px 10px;margin-left:auto;background:var(--wash);border-radius:13px 13px 3px 13px}
+.question-text small{display:block;margin-top:4px}
 .answer-text{padding:7px 3px 10px}
 .answer-text.failed{color:#a03916}
 #talk-status{font-size:11px;color:var(--muted);line-height:1.55}
+#conversation>small{overflow-wrap:anywhere;user-select:text}
+.talk-actions{display:flex;gap:6px}
+.talk-actions button{font-size:12px;color:var(--accent);background:var(--wash);min-height:32px;margin-top:8px;padding:5px 9px;gap:4px}
+.talk-actions svg{width:14px;height:14px}
 #talk{background:#f5f1ea;border-radius:12px;padding:7px;margin-top:9px}
 #talk-context{color:var(--accent);font-size:11.5px;background:var(--panel);padding:3px 7px;min-height:24px;gap:4px;border-radius:7px;overflow-wrap:anywhere}
 #talk-context svg{width:13px;height:13px}

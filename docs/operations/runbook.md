@@ -47,6 +47,20 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 **独立引导服务。** 用 [bootstrap 构建入口](../../deploy/bootstrap/build.sh)单独生成。执行端以 `cp-executor` 身份运行 [执行单元](../../deploy/bootstrap/clusterpilot-executor.service)，只写自己的状态和登记目录。默认只允许本机通信。管理员在独立的 systemd drop-in 中逐台放行获准机器的 SSH 地址和私网验证地址，不能改为全网允许。所有者核对主机指纹、授权范围和目标身份后，独立执行服务才可用限定 SSH 命令交付安装包。控制器通过本地接口查询结果，凭据不进入管理 Pi。重复申请先查登记和审计，按[引导试验](../../tests/bootstrap_package.py)核对双端请求 ID。
 
+### 接入网页管理员
+
+用户在没有外部 Harness 时直接请管理员接入新机或整理项目。以下是开发版上线前的操作，正式站没有自动更新。先在隔离环境用合成设备核对[服务授权边界](../architecture/access.md#管理员对话的服务权限)。
+
+1. 运维在 A 上一起更新网关、多设备清单服务、网页服务、`--cognition` 静态资源和 [Pi 扩展](../../pi/clusterpilot.ts)。等当前对话结束，保留私有会话目录与对话库。首次启动会为旧对话表增加可空的引用列。保留上一版组件，回退时整体切换，不删除历史。
+2. `/opt/clusterpilot/bin/clusterpilot-agent` 由站点单独维护。保留现有工具限制，确认加载新版扩展，向原 `--tools` 清单追加下列名称。允许网页服务传入系统提示词及私有环境。不要启用终端、文件工具或额外的引导权限。
+
+   ```text
+   clusterpilot_device_overview,clusterpilot_list_services,clusterpilot_action_status,clusterpilot_inspect_device,clusterpilot_read_capacity,clusterpilot_assign_project
+   ```
+
+3. 核对管理 Pi 进程可通过 HTTPS 访问本站 `/mcp`。禁止转发浏览器提供的内部头，禁止记录 `X-ClusterPilot-Services` 和 `CLUSTERPILOT_WEB_SERVICES`。仅网页会话设置 `CLUSTERPILOT_WEB_CHAT=1`。由网关提供本站功能和当前授权，不能把令牌放进静态配置。备用站继续只读。
+4. 按[管理员验收](../delivery/acceptance.md#无外部助手时直接找管理员)检查无授权、只读、一次操作和撤权。若网页显示有权限而 Pi 没有对应工具，先核对启动清单和扩展版本。配对另按[网页接入](node-install.md#从网页接入-linux-服务器)配置，入网后另行登记采集器。
+
 ## 原网限期服务自检
 
 **采集端沿用 web21，A 的 web27 沿用 web26 工作区。** 用户要求「看看服务器上有哪些程序」。开发 Agent 经所有者授权在 A 部署用户展示与交互页和独立工作区，在 A、B、C 加装限时采集程序。A 网关按所有者操作或计划派单，各机只读取[已核准的摘要](../architecture/access.md#原网限期采集)。D 只使用原先取得的那份摘要，不登录 D、不安装、不补采。旧控制器、UI 服务、目标进程、容量权限及业务服务保持原状。

@@ -19,7 +19,7 @@
     <!--technician-->
     <div id="technician" hidden>
       <button id="speech" aria-expanded="false" aria-controls="conversation"><i data-icon="MessageCircle"></i>问管理员</button>
-      <button id="person" aria-label="与管理 Pi 对话" aria-expanded="false" aria-controls="conversation">
+      <button id="person" aria-label="与管理员对话" aria-expanded="false" aria-controls="conversation">
         <svg viewBox="0 0 156 208" aria-hidden="true"><use href="#cp-tech"/></svg>
       </button>
     </div>
@@ -53,8 +53,8 @@
 <div id="intent" hidden></div>
 <div id="space-status" role="status" hidden></div>
 <div id="peek" role="tooltip" hidden></div>
-<section id="conversation" aria-label="与管理 Pi 对话" hidden>
-  <div class="talk-head"><i data-icon="MessageCircle"></i>管理 Pi <span>管理机 A</span>
+<section id="conversation" aria-label="与管理员对话" hidden>
+  <div class="talk-head"><i data-icon="MessageCircle"></i>管理员 <span>管理机 A</span>
     <a href="/?view=chat" aria-label="完整对话" title="完整对话与模型设置"><i data-icon="ArrowUpRight"></i></a>
     <button id="close-talk" aria-label="关闭对话"><i data-icon="X"></i></button>
   </div>
@@ -62,7 +62,7 @@
   <div id="talk-status" role="status"></div>
   <form id="talk">
     <button type="button" id="talk-context" title="点击移除或恢复对象引用"></button>
-    <div><input id="prompt" aria-label="发给管理 Pi" placeholder="想让我帮你看什么？" autocomplete="off" maxlength="3000">
+    <div><input id="prompt" aria-label="发给管理员" placeholder="想让我帮你看什么？" autocomplete="off" maxlength="3000">
     <button aria-label="发送" id="send-talk" disabled><i data-icon="ArrowUp"></i></button></div>
   </form>
 </section>

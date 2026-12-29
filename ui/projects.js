@@ -102,7 +102,7 @@ export function projectPanel({demo,byId,api,nodeName,element,icon,localTime,open
       evidence.append(element("small","muted","请求编号"),element("code","",sample.request_id));
       result.append(evidence);
       if(!demo){
-        const follow=element("button","link","问 Pi 这次查询");
+        const follow=element("button","link","问管理员这次查询");
         follow.prepend(icon("message"));
         follow.onclick=()=>ask(row.project,row.node,sample.request_id,sample.revision?.commit);
         result.append(follow);
@@ -154,7 +154,7 @@ export function projectPanel({demo,byId,api,nodeName,element,icon,localTime,open
         if(success)record.append(element("small","muted","完整提交"),element("code","",item.revision.commit));
         if(item.previous_request_id)record.append(element("small","muted","对比的请求"),element("code","",item.previous_request_id));
         if(!demo){
-          const follow=element("button","link","问 Pi 这条记录");
+          const follow=element("button","link","问管理员这条记录");
           follow.prepend(icon("message"));
           follow.onclick=()=>ask(row.project,row.node,item.request_id,success?item.revision.commit:null);
           record.append(follow);
@@ -179,7 +179,7 @@ export function projectPanel({demo,byId,api,nodeName,element,icon,localTime,open
   function render(){
     const total=new Set(rows.map(p=>p.project)).size;
     byId("project-summary").textContent=!scope?"当前目录不可用，恢复后再查询。":
-      !total?"当前没有授权给管理 Pi 的项目副本。":
+      !total?"当前没有授权给管理员的项目副本。":
       (demo?"模拟数据":"从中控 A 发起")+" · "+total+" 个项目 · "+rows.length+" 个登记位置";
     cards.replaceChildren();
     for(const row of rows){

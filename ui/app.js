@@ -4,6 +4,7 @@ import {topology,pathNames,isDesktop} from "./topology.js";
 import {previewSnapshot} from "./demo.js";
 import {readMessages,drawWindows} from "./record_states.js";
 import {projectPanel} from "./projects.js";
+import {adminReceipt,chatRequest} from "./chat-request.js";
 import {demoImpact} from "./impact.js";
 import {peerView,drawReceipts,matched} from "./history.js";
 import {bytes,processor,reasons,currentCapacity,previewMatches} from "./capacity.js";
@@ -101,7 +102,7 @@ const describeFailure=row=>({
 })[row.failure_phase]||errors[row.result]||"查询失败";
 const canQuery=node=>node?.agents.includes(agent);
 const currentLink=node=>inventoryFresh&&pathNames[node.link]?node.link:"unknown";
-const agentLabel=()=>agent==="management"?"管理 Pi":agent;
+const agentLabel=()=>agent==="management"?"管理员":agent;
 const graphic=topology({select,fallback:text=>{setView("map");notice(text)}});
 function notice(message=""){
   byId("notice").hidden=!message;
@@ -370,7 +371,7 @@ function detail(){
   grant.textContent=!inventoryFresh?"上次配置":allowed?"已配置授权":"未授权";
   byId("grant-info").textContent=!inventoryFresh?"目录暂时不可用。恢复连接后再确认授权。":
     allowed?(demo?"模拟授权，仅供查看。实际调用时由目标服务核验身份。":`${agentLabel()} 可发起查询，目标服务仍会核验身份。`):
-    `请管理员为 ${sourceID} 上的 ${agentLabel()} 单独授予读取 ${n.id} 主机名的权限。`;
+    `请设备所有者为 ${sourceID} 上的 ${agentLabel()} 单独授予读取 ${n.id} 主机名的权限。`;
   byId("query").disabled=!inventoryFresh||!!queryNode||!allowed||demo||sourceID!=="A"||agent!=="management";
   byId("rename-open").disabled=!inventoryFresh||demo;
   const last=n.latest;
@@ -440,7 +441,7 @@ function applySnapshot(r){
   const choices=demo||r.peer_history?["A","B"]:["A"];
   const choiceKey=JSON.stringify([choices,names,agent]);
   if(byId("source").dataset.key!==choiceKey){
-    byId("source").replaceChildren(...choices.map(id=>new Option(nodeName(id)+" · "+(id==="A"?"管理 Pi":demo?"build":"observer · 历史"),id)));
+    byId("source").replaceChildren(...choices.map(id=>new Option(nodeName(id)+" · "+(id==="A"?"管理员":demo?"build":"observer · 历史"),id)));
     byId("source").dataset.key=choiceKey;
   }
   byId("source").value=sourceID;
@@ -470,6 +471,12 @@ async function syncMap(){
     if(!demo){
       if(r.source!=="A"||r.agent!=="management")throw new Error("管理机返回的来源或主体不匹配。");
       directory=r;
+      if(__DOMAIN__&&document.body.hasAttribute("data-cognition")){
+        if(!r.admin)receipt.clear();
+        else if(byId("chat-services").hidden&&drawer.open&&!byId("chat").hidden)receipt.read();
+        byId("chat-services").hidden=!r.admin;
+        byId("chat-pairing").hidden=!r.pairing;
+      }
       if(sourceID!=="A"&&!r.peer_history){
         clearReference();
         notice("已无可用的历史记录，已返回 A 的目录。");
@@ -509,7 +516,10 @@ byId("source").onchange=()=>{
 byId("refresh").onclick=syncMap;
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden)clearTimeout(graphTimer);
-  else if(!demo)syncMap();
+  else if(!demo){
+    syncMap();
+    if(drawer.open&&!byId("chat").hidden&&!byId("chat-services").hidden)receipt.read();
+  }
 });
 byId("query").onclick=async()=>{
   const node=selectedID;
@@ -639,12 +649,12 @@ function current(result) {
   byId("model").value = result.model || "";
   byId("endpoint").value = result.endpoint || "";
   updateKeyField();
-  byId("feedback").textContent = result.hasSavedKey ? "可直接测试当前连接，也可以返回和 Pi 对话。" : "先测试连接，成功后可保存并启用。";
+  byId("feedback").textContent = result.hasSavedKey ? "可直接测试当前连接，也可以返回和管理员对话。" : "先测试连接，成功后可保存并启用。";
   byId("model-fields").disabled = false;
 }
 function openModel(){
   if(demo){notice("预览模式不连接模型，也不会写入配置。");return}
-  openPanel("model-panel","管理 Pi · 模型配置");
+  openPanel("model-panel","管理员 · 模型配置");
   if(!savedModel)api("status").then(current).catch(err=>{
     byId("active").textContent=err.message;
     byId("feedback").textContent="读取配置失败，请从专用入口重新打开。";
@@ -658,13 +668,13 @@ async function submit(save) {
   const visit=modelVisit;
   const data = {endpoint: byId("endpoint").value.trim(), model: byId("model").value.trim(), key: byId("key").value.trim()};
   for (const field of form.elements) field.disabled = true;
-  byId("feedback").textContent = save ? "正在写入 A 上的 Pi 配置…" : "A 正在请求所选模型…";
+  byId("feedback").textContent = save ? "正在写入 A 上的模型配置…" : "A 正在请求所选模型…";
   try {
     if (save) {
       current(await api("save", {...data, ticket}));
       byId("key").value = "";
       ticket = null;
-      byId("feedback").textContent = "已保存。下一次新建 Pi 会话将使用此模型。";
+      byId("feedback").textContent = "已保存。下一次与管理员对话将使用此模型。";
     } else {
       const tested = await api("test", data);
       if(visit!==modelVisit)return;
@@ -686,10 +696,13 @@ byId("save").onclick = () => submit(true);
 const chatInput = byId("chat-input");
 const chatSend = byId("chat-send");
 const chatStatus = byId("chat-status");
-let chatTimer, chatVersion = 0, lastHistory, sending = false, retry;
+const receipt = adminReceipt(api,byId("chat-receipt"));
+let chatTimer, chatVersion = 0, lastHistory, sending = false, retry, separateSelection;
 function renderChat(turns) {
   const key = JSON.stringify(turns);
   if (key === lastHistory) return;
+  if (lastHistory && turns.length && turns.at(-1).state!=="working" && !byId("chat-services").hidden)
+    receipt.read();
   const log = byId("chat-log");
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
   const fragment = document.createDocumentFragment();
@@ -704,8 +717,8 @@ function renderChat(turns) {
     fragment.append(item);
   }
   for (const turn of turns) {
-    bubble("你", turn.prompt, "mine");
-    bubble("Pi", turn.state === "working" ? "正在中控执行…" : turn.reply, turn.state === "error" ? "bad" : "");
+    bubble(turn.selection ? "你 · 引用 "+turn.selection : "你", turn.prompt, "mine");
+    bubble("管理员", turn.state === "working" ? "正在中控执行…" : turn.reply, turn.state === "error" ? "bad" : "");
   }
   log.replaceChildren(fragment);
   if (atBottom) log.scrollTop = log.scrollHeight;
@@ -716,13 +729,14 @@ async function refreshChat() {
   const version = ++chatVersion;
   let delay = 5000;
   try {
-    const {turns} = await api("chat");
+    const {turns, supports_selection} = await api("chat");
     if (version !== chatVersion) return;
+    separateSelection = supports_selection;
     renderChat(turns);
     const busy = turns.some(turn => turn.state === "working");
     chatSend.disabled = sending || busy;
-    chatStatus.textContent = busy ? "Pi 已接单，可以离开页面，稍后回来查看。" :
-      turns.length ? "可以继续追问。" : "任务由 A 上的 Pi 按现有权限执行。";
+    chatStatus.textContent = busy ? "管理员已接单，可以离开页面，稍后回来查看。" :
+      turns.length ? "可以继续追问。" : "任务由 A 上的管理员按现有权限执行。";
     if (busy) delay = 1200;
   } catch (err) {
     if (version !== chatVersion) return;
@@ -735,16 +749,16 @@ async function refreshChat() {
 }
 byId("chat-form").onsubmit = async event => {
   event.preventDefault();
-  const prompt = [chatInput.value.trim(), reference].filter(Boolean).join("\n");
-  if(!chatInput.value.trim())return;
-  if(prompt.length>3000){chatStatus.textContent="含请求引用最多 3000 字。";return}
+  const prompt = chatInput.value.trim(), selection = reference || null;
   if (!prompt || chatSend.disabled) return;
+  const request = chatRequest(prompt, selection, separateSelection, retry);
+  if (!request) {chatStatus.textContent="含请求引用最多 3000 字。";return}
+  retry = request;
   clearTimeout(chatTimer);
   ++chatVersion;
-  if (!retry || retry.prompt !== prompt) retry = {prompt, id: crypto.randomUUID()};
   sending = chatSend.disabled = true;
   chatInput.readOnly = true;
-  chatStatus.textContent = "正在发给 Pi…";
+  chatStatus.textContent = "正在发送…";
   try {
     await api("chat/send", retry);
     retry = null;
@@ -771,8 +785,9 @@ function clearReference(){
   byId("ref-text").textContent="";
 }
 function openChat(){
-  openPanel("chat","和 Pi 对话");
-  byId("chat-origin").textContent=demo?"模拟预览 · 此处不会向模型发送消息。":sourceID==="A"?"由 A 上的管理 Pi 按已授权范围处理。":"对话仍由 A 上的管理 Pi 处理，无法代替 B 发起调用。";
+  openPanel("chat","和管理员对话");
+  if(!byId("chat-services").hidden)receipt.read();
+  byId("chat-origin").textContent=demo?"模拟预览 · 此处不会向模型发送消息。":sourceID==="A"?"由 A 上的管理员按已授权范围处理。":"对话仍由 A 上的管理员处理，无法代替 B 发起调用。";
   if(!demo)refreshChat();
   chatInput.focus();
 }

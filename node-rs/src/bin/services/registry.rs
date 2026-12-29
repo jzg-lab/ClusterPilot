@@ -184,13 +184,14 @@ impl Snapshot {
     pub(super) fn expired(&self, t: i64) -> bool {
         !self.live && !self.fixture && self.request.is_some() && t >= self.observed + TTL
     }
-    pub(super) fn at_time(mut self, t: i64) -> Self {
+    pub(super) fn at_time(mut self: Rc<Self>, t: i64) -> Rc<Self> {
         if self.expired(t) {
-            for row in &mut self.items {
+            let sample = Rc::make_mut(&mut self);
+            for row in &mut sample.items {
                 row.current = false;
             }
-            self.asking.clear();
-            self.added.clear();
+            sample.asking.clear();
+            sample.added.clear();
         }
         self
     }
@@ -204,19 +205,22 @@ impl Snapshot {
             .map(|p| p.0)
             .or_else(|| (self.fixture && reading.role == NODE && id == NODE).then_some(42))
     }
+    pub(super) fn pending(&self, row: &Item) -> bool {
+        let r = &row.reading;
+        row.current
+            && row.editable
+            && row.projects.is_empty()
+            && !row.skipped
+            && (!self.live || r.running > 0)
+            && (r.source == "compose" || self.live && r.source == "docker")
+    }
     // Group only the question. A Compose scope labels a deployment on one
     // device, never an identity. Keep ambiguous duplicate roles separate.
     pub(super) fn questions(&self) -> Vec<Vec<Id>> {
         let mut groups = BTreeMap::<_, Vec<&Item>>::new();
         for row in &self.items {
             let r = &row.reading;
-            if row.current
-                && row.editable
-                && row.projects.is_empty()
-                && !row.skipped
-                && (!self.live || r.running > 0)
-                && (r.source == "compose" || self.live && r.source == "docker")
-            {
+            if self.pending(row) {
                 let key = if self.shared() && r.source == "compose" {
                     (None, &r.scope, None)
                 } else {
@@ -329,6 +333,7 @@ impl Snapshot {
         k: &mut Kernel,
         c: &Context<'_>,
         a: &ActionRequest,
+        delegation: Option<&str>,
     ) -> Outcome<(String, Vec<Edit>)> {
         let mut edits = vec![];
         let mut removals = BTreeMap::new();
@@ -361,7 +366,7 @@ impl Snapshot {
             if row.answered >= c.now {
                 return Err(Fault::Conflict);
             }
-            // Only an explicit owner choice needs a new independent identity.
+            // Only a recorded project choice needs a new independent identity.
             // Use the reserved slot, keeping the catalog key stable on promotion.
             if !skip && row.object.is_none() {
                 row.object = Some(*id);
@@ -428,14 +433,23 @@ impl Snapshot {
         }
         k.trace_tool(
             c,
-            "owner_choice",
+            if delegation.is_some() {
+                "assistant_choice"
+            } else {
+                "owner_choice"
+            },
             json!({"at":a.at,"device":a.device,"request":a.request,
-              "services":a.services,"projects":a.projects,"op":a.op}),
+              "services":a.services,"projects":a.projects,"op":a.op,"grant":delegation}),
         )?;
         let batch = Batch {
             at: k.stamp(c)?,
             evidence: format!(
-                "用户确认 · {} · 自检 {}",
+                "{} · {} · 自检 {}",
+                if delegation.is_some() {
+                    "助手获授权关联"
+                } else {
+                    "用户确认"
+                },
                 c.task,
                 self.request.as_deref().unwrap_or_default()
             ),

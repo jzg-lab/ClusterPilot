@@ -19,11 +19,11 @@ class LocalChat:
     def __init__(self):
         self.turns = []
 
-    def send(self, data):
+    def send(self, data, *, pairing=False, services=""):
         self.turns.append(dict(data, state="done", reply="测试已收到请求引用"))
 
     def history(self):
-        return {"turns": self.turns}
+        return {"turns": self.turns, "supports_selection": True}
 
 
 with TemporaryDirectory() as tmp:

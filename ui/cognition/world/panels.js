@@ -163,7 +163,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     const value=d.failure?null:reading(d),record=d.row?.capacity;
     const permission=allowed(d);
     const why=data.recovery?"备用站无法读取实时容量。":d.home?"管理机是采样来源，未提供本机容量。":d.relay?"仅作备用中继，未开放资源读取。":
-      !data.live?"设备目录暂不可用。":!d.row?"当前目录没有这台目标设备。":!permission?"尚未授权管理 Pi 读取容量。":
+      !data.live?"设备目录暂不可用。":!d.row?"当前目录没有这台目标设备。":!permission?"尚未授权管理员读取容量。":
       d.pending?"正在读取容量…":d.failure || (value?"采样于 "+time(record.sampled_at):
         reasons[record?.result] || (record?"无有效样本，请重新采样。":"尚未采样"));
     const key=JSON.stringify([why,value,record?.request_id,!!pending]);

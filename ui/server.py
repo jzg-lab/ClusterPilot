@@ -157,7 +157,8 @@ class UI(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError()
             if self.path == "/api/chat/send":
-                server.chat.send(data)
+                server.chat.send(data, pairing=self.headers.get("X-ClusterPilot-Pairing") == "1",
+                                 services=self.headers.get("X-ClusterPilot-Services", ""))
                 return self.reply(202, {"accepted": True})
             if self.path == "/api/chat":
                 return self.reply(200, server.chat.history())

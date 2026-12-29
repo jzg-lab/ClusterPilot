@@ -73,15 +73,17 @@ pub struct Update<'a> {
 
 impl Update<'_> {
     pub fn commit(&self, k: &mut Kernel, ctx: &Context<'_>, batch: &Batch) -> Outcome<()> {
-        let owner = ctx.subject == "owner";
-        if !owner && ctx.subject != "registry" {
+        let choice = matches!(ctx.subject, "owner" | "assistant");
+        if !choice && ctx.subject != "registry" {
             return Err(Fault::Denied);
         }
-        k.commit_with(ctx, batch, owner, |tx| self.write(tx, ctx.task, owner))?;
+        k.commit_with(ctx, batch, ctx.subject == "owner", |tx| {
+            self.write(tx, ctx.task, choice)
+        })?;
         Ok(())
     }
 
-    fn write(&self, db: &Connection, task: &str, owner: bool) -> Outcome<()> {
+    fn write(&self, db: &Connection, task: &str, choice: bool) -> Outcome<()> {
         let old: std::collections::BTreeMap<_, _> = self
             .before
             .iter()
@@ -89,7 +91,7 @@ impl Update<'_> {
             .map(|(pos, r)| (r.id, (pos, r)))
             .collect();
         let added: BTreeSet<_> = self.added.iter().copied().collect();
-        if !owner {
+        if !choice {
             db.execute(
                 "UPDATE service_item SET added=0 WHERE device=? AND added=1",
                 [self.device],
@@ -111,7 +113,7 @@ impl Update<'_> {
                     }
                     continue;
                 }
-                _ if owner => "choice",
+                _ if choice => "choice",
                 None => "new",
                 _ if item.awaiting_source => "uncovered",
                 Some((_, r)) if (r.current || r.awaiting_source) && !item.current => "absent",

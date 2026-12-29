@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -115,6 +116,8 @@ func TestAssistantCatalog(t *testing.T) {
 	for _, body := range []string{
 		`{"op":"grant","client":"Orca","seconds":600,"device":31,"services":false,"live":"inspect_device"}`,
 		`{"op":"grant","client":"Orca","seconds":600,"device":31,"services":true,"live":"shell"}`,
+		`{"op":"grant","client":"管理员","seconds":600,"device":31,"services":false}`,
+		`{"op":"grant","client":"Orca","seconds":600,"device":31,"services":false,"live":"assign_project"}`,
 	} {
 		if !bytes.Contains(manage(body), []byte("denied")) {
 			t.Fatal("bad live grant accepted")
@@ -123,6 +126,138 @@ func TestAssistantCatalog(t *testing.T) {
 	inspect := strings.Replace(list, "list_services", "inspect_device", 1)
 	capacity := strings.Replace(list, "list_services", "read_capacity", 1)
 	status := strings.Replace(list, "list_services", "action_status", 1)
+	// One shared conversation. Only its grant reaches the private UI channel.
+	{
+		menu := make(chan string, 1)
+		ui := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			menu <- r.Header.Get("X-ClusterPilot-Services")
+			respondJSON(w, map[string]bool{"accepted": true})
+		}))
+		defer ui.Close()
+		g.backend = ui.URL
+		chat := func() string {
+			t.Helper()
+			post("/api/chat/send", "", `{"prompt":"我的服务"}`, true, 200)
+			return <-menu
+		}
+		if chat() != origin+"/mcp" || bytes.Contains(manage(`{"op":"chat"}`), []byte("token")) {
+			t.Fatal("external grants must not reach chat")
+		}
+		authorize := func(device string) string {
+			t.Helper()
+			body := manage(`{"op":"grant","device":` + device + `,"seconds":600,"client":"管理员","services":true,"live":"assign_project"}`)
+			var grant struct{ ID string }
+			if bytes.Contains(body, []byte("token")) || json.Unmarshal(body, &grant) != nil || len(grant.ID) != 32 {
+				t.Fatal("administrator grant must not expose credentials")
+			}
+			return grant.ID
+		}
+		open := func(node string) string {
+			t.Helper()
+			var key struct{ Node, Token string }
+			encoded, ok := strings.CutPrefix(chat(), origin+"/mcp ")
+			raw, err := base64.StdEncoding.DecodeString(encoded)
+			if !ok || err != nil || json.Unmarshal(raw, &key) != nil || key.Node != node || len(key.Token) != 64 {
+				t.Fatal("missing private tools")
+			}
+			return key.Token
+		}
+		choices := func(token, scope string) map[string]string {
+			t.Helper()
+			raw := check(token, strings.Replace(list, "{}", `{"scope":"`+scope+`"}`, 1), "services")
+			var result struct {
+				Result struct{ Content []struct{ Text string } }
+			}
+			var page struct {
+				Services []struct{ Role, Choice string }
+			}
+			if json.Unmarshal(raw, &result) != nil || len(result.Result.Content) != 1 || json.Unmarshal([]byte(result.Result.Content[0].Text), &page) != nil {
+				t.Fatal("invalid service page")
+			}
+			out := map[string]string{}
+			for _, service := range page.Services {
+				out[service.Role] = service.Choice
+			}
+			return out
+		}
+		assign := func(web, worker string) string {
+			return strings.Replace(strings.Replace(list, "list_services", "assign_project", 1), "{}", `{"project":"相册","create":true,"services":["`+web+`","`+worker+`"]}`, 1)
+		}
+		authorize("32")
+		old := open("C")
+		foreign := choices(old, "gallery")["web"]
+		adminID := authorize("31")
+		admin := open("B")
+		post("/mcp", old, tools, false, 401)
+		check(admin, strings.Replace(list, "{}", `{"role":"web"}`, 1), "-32602")
+		check(admin, strings.Replace(list, "list_services", "device_overview", 1), "coverage")
+		if bytes.Contains(check(admin, list, "gallery"), []byte("coverage")) {
+			t.Fatal("device counts mixed into filtered service results")
+		}
+		rows := choices(admin, "gallery")
+		if len(rows["worker"]) != 32 || len(foreign) != 32 || rows["migrate"] != "" || choices(secret, "gallery")["worker"] != "" {
+			t.Fatal("unexpected references")
+		}
+		apply := assign(rows["web"], rows["worker"])
+		check(secret, apply, "-32602")
+		check(admin, assign(foreign, rows["worker"]), `"isError":true`)
+		check(admin, assign(rows["web"], choices(admin, "gallery-studio")["redis"]), `"isError":true`)
+		check(admin, assign(rows["web"], rows["web"]), `"isError":true`)
+		check(admin, strings.Replace(apply, "true", "false", 1), `"isError":true`)
+		check(admin, status, `started\":null`)
+		_, external := issueLive("assign_project")
+		before := choices(external, "gallery")
+		check(external, apply, `"isError":true`)
+		applied := check(admin, apply, "request_id")
+		check(admin, apply, "-32602")
+		g.fleet.reader.stop()
+		again := open("B")
+		post("/mcp", admin, list, false, 401)
+		receipt := check(again, status, "receipt")
+		var history struct {
+			Grants []struct{ ID, Receipt, Outcome string }
+		}
+		if json.Unmarshal(manage(`{"op":"grants"}`), &history) != nil {
+			t.Fatal("grant history")
+		}
+		var verified bool
+		for _, row := range history.Grants {
+			if row.ID == adminID && row.Outcome == "ok" && len(row.Receipt) == 32 &&
+				bytes.Contains(applied, []byte(row.Receipt)) && bytes.Contains(receipt, []byte(row.Receipt)) {
+				verified = true
+			}
+		}
+		if !verified {
+			t.Fatal("assignment receipt not confirmed")
+		}
+		check(again, apply, "-32602")
+		if bytes.Contains(check(again, tools, "action_status"), []byte("assign_project")) {
+			t.Fatal("reissued a spent action")
+		}
+		for _, role := range []string{"worker", "web"} {
+			check(secret, strings.Replace(list, "{}", `{"scope":"gallery","role":"`+role+`"}`, 1), "相册")
+		}
+		// The rows below never changed. References from the previous graph revision still expire.
+		attach := func(items map[string]string) string {
+			return strings.Replace(assign(items["backend"], items["redis"]), "true", "false", 1)
+		}
+		check(external, attach(before), `"isError":true`)
+		after := choices(external, "gallery")
+		if after["web"] != "" || after["worker"] != "" || after["backend"] == before["backend"] {
+			t.Fatal("stale or already assigned choices")
+		}
+		check(external, assign(after["backend"], after["redis"]), `"isError":true`)
+		check(external, attach(after), "request_id")
+		if choices(again, "gallery")["backend"] != "" {
+			t.Fatal("newly linked service still assignable")
+		}
+		check(secret, strings.Replace(list, "{}", `{"scope":"gallery","role":"backend"}`, 1), "相册")
+		manage(`{"op":"revoke","id":"` + adminID + `"}`)
+		post("/mcp", again, tools, false, 401)
+		if chat() != origin+"/mcp" {
+			t.Fatal("revoked chat tools returned")
+		}
+	}
 	check(secret, inspect, "-32602")
 	_, once := issueLive("inspect_device")
 	check(once, tools, "inspect_device")

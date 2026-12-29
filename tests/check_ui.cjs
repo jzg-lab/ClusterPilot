@@ -185,7 +185,8 @@ async function liveSurface(browser) {
   assert.match(await page.locator("#reference").textContent(), /A → C · 成功/);
   await page.locator("#chat-input").fill("请解释这次查询");
   await page.locator("#chat-send").click();
-  await page.locator("#chat-log").getByText(/请解释这次查询/).waitFor();
+  await page.locator("#chat-log .mine").getByText("请解释这次查询",{exact:true}).waitFor();
+  assert.match(await page.locator("#chat-log .mine small").last().textContent(),/引用.*A → C/);
   await page.keyboard.press("Escape");
   await page.locator("#source").selectOption("B");
   await page.locator("#peer-panel").getByText("采样一致").waitFor();

@@ -1,5 +1,6 @@
 import {$,actions,button,close,el,icon,note,problem,show} from "../view.js";
 import {allowed,owner} from "./catalog.js";
+import {actionStatus,adminReceipt,liveNames} from "../../chat-request.js";
 
 const date=t=>new Date(t*1000).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
 const label=(text,input)=>el("label","connect-field",text,input);
@@ -59,10 +60,19 @@ export function configuration(client,endpoint,project=false){
   return "Streamable HTTP\n"+endpoint+"\nAuthorization: Bearer <访问令牌>";
 }
 
-export function onboarding(current){
+export function onboarding(current,talk,refresh){
   let data,features,poll,invitation,dialog,revision=0,monitor;
+  let entry=new URLSearchParams(location.search).get("admin"),lastReceipt;
   const add=button("添加设备","Plus",()=>open("添加设备",pairing));
   const ai=button("接入 AI","Waypoints",()=>open("接入 AI",assistant));
+  const admin=wait=>assistant(wait,true);
+  const permissions=button("服务权限","SlidersHorizontal",()=>open("管理员的服务权限",admin));
+  const pairDevice=button("添加设备","Plus",add.onclick);
+  const status=el("small","fine");
+  status.setAttribute("role","status");
+  const receipt=adminReceipt(owner,status);
+  permissions.hidden=pairDevice.hidden=true;
+  $("talk-status").after(status,el("div","talk-actions",permissions,pairDevice));
   const recovery=button("备份与恢复","Database",()=>open("备份与恢复",backup),"connect-backup");
   const entries=el("div","connect-actions",add,ai,recovery);
   const banner=el("div","recovery-banner");
@@ -143,62 +153,85 @@ export function onboarding(current){
     }
     return tabs;
   }
-  function existing(rows,subject,detail,project=false){
+  function existing(rows,subject,detail,reload=assistant){
     if(!rows.length)return null;
-    const reload=project?projectGrant:assistant;
     const refresh=button("刷新记录","RefreshCw",()=>run(reload));
     return el("div","connect-grants",el("h3","","有效授权 · "+rows.length,refresh),...rows.map(r=>{
       const revoke=button("撤销",null,()=>run(async next=>{
-        await next(grants({op:"revoke",id:r.id},project));await reload(next);
+        await next(grants({op:"revoke",id:r.id},reload===projectGrant));
+        if(reload===admin)receipt.clear();
+        await reload(next);
       }));
       revoke.setAttribute("aria-label","撤销 "+r.client+" 对 "+subject(r)+" 的授权");
-      const status=r.live?(r.started?({ok:"已核实",partial:"部分完成",unconfirmed:"未核实"}[r.outcome]||"已发起，结果待核对"):"尚未使用"):null;
       return el("div","connect-grant",el("div","",el("strong","",r.client+" · "+subject(r)),
         paragraph(detail(r)+" · "+date(r.expires)+" 到期"),
         paragraph(r.last_read?"最近使用 "+date(r.last_read):"尚未读取"),
-        status?paragraph(liveNames[r.live]+" · "+status):null,
+        r.live?paragraph(actionStatus(r)):null,
         r.receipt?el("details","",el("summary","","查看回执编号"),el("code","",r.receipt)):null),revoke);
     }));
   }
   const clients=()=>select(["Codex","Claude Code","Orca","MCP"].map(v=>[v,v==="MCP"?"其他 MCP 客户端":v]));
   const durations=()=>select([[600,"10 分钟"],[3600,"1 小时"],[86400,"24 小时"]]);
-  const liveNames={inspect_device:"立即自检",read_capacity:"读取当前容量"};
-  async function assistant(wait){
+  async function assistant(wait,internal=false){
     if(!data.inventories?.length)return projectGrant(wait);
     const {grants:active}=await wait(grants({op:"grants"}));
-    const tools=clients(),duration=durations();
+    const mine=active.filter(r=>(r.client==="管理员")===internal);
+    const tools=internal?null:clients(),duration=durations();
     const targets=select(data.inventories.map(r=>[r.device,name(r.device)]));
-    if(data.inventories.some(r=>r.device===current()?.id))targets.value=current().id;
+    if(internal){
+      targets.add(new Option("选择一台设备",""),0);
+      targets.value="";
+    }else if(data.inventories.some(r=>r.device===current()?.id))targets.value=current().id;
     const level=select([["summary",scope(false)],["services",scope(true)]]);
+    if(internal)level.value="services";
     const live=select([]),hint=paragraph(""),warning=note("");
-    const create=submit("生成只读授权",async next=>{
+    const create=submit("",async next=>{
       const services=level.value==="services",action=live.value;
-      const grant=await next(grants({op:"grant",client:tools.value,device:Number(targets.value),
+      const grant=await next(grants({op:"grant",client:internal?"管理员":tools.value,device:Number(targets.value),
         seconds:Number(duration.value),services,live:action||undefined}));
+      if(internal){
+        receipt.read();
+        render(el("div","connect-success",icon("Check"),"已授权管理员 · "+name(Number(targets.value))),
+          paragraph(scope(services)+(action?" · 一次"+liveNames[action]:" · 只读")+" · "+date(grant.expires)+" 到期"),
+          paragraph("从下一条消息起生效。请在对话里说明要办的事。"),
+          actions(button("返回对话",null,()=>{
+            close();
+            const id=Number(targets.value);
+            talk.ask(id===current()?.id?undefined:name(id));
+          },"primary"),submit("管理授权",admin)));
+        return;
+      }
       savedGrant(tools.value,grant,name(Number(targets.value)),scope(services)+(action?" · 一次"+liveNames[action]:""),false,
         action==="inspect_device"?"请自检这台设备一次，告诉我有没有变化，附上回执编号。":
+        action==="assign_project"?"列出未关联的服务，等我确认名称和范围后再关联。":
         action?"请读取一次当前的内存和磁盘余量，告诉我采样时间和回执编号。":"这台设备上次自检是什么时候？记录了多少项服务？");
     });
     function options(){
       const id=Number(targets.value),record=data.inventories.find(r=>r.device===id);
       live.replaceChildren(new Option("仅使用已有记录",""));
-      if(allowed(data.objects.get(id)))live.add(new Option("读取一次当前容量","read_capacity"));
+      if(record&&allowed(data.objects.get(id)))live.add(new Option("读取一次当前容量","read_capacity"));
       if(level.value==="services"&&record?.schedule?.until*1000>Date.now())live.add(new Option("发起一次自检","inspect_device"));
+      if(features.admin&&record&&level.value==="services")live.add(new Option("关联一次项目","assign_project"));
       live.disabled=live.length===1;
-      hint.textContent=level.value==="summary"?"仅能读取上次自检时间、覆盖范围与服务数量。":"还可查看服务名称、运行记录和已确认的项目名称。";
+      create.disabled=!record;
+      hint.textContent=internal?"管理员使用的模型可看到设备概况、服务名称、运行记录和已确认的项目名称。":
+        level.value==="summary"?"仅能读取上次自检时间、覆盖范围与服务数量。":"还可查看服务名称、运行记录和已确认的项目名称。";
       live.onchange();
     }
     live.onchange=()=>{
       warning.hidden=!live.value;
-      warning.textContent=(live.value==="inspect_device"?"自检会更新这台设备的服务清单。":"读取内存、磁盘余量和线程数。")+"发起后即用掉一次机会，未收到结果也不能重试。";
-      create.textContent=live.value?"授权一次现场操作":"生成只读授权";
+      const assign=live.value==="assign_project";
+      warning.textContent=(assign?"可新建或选择一个项目，关联同一组最多 6 个未归属的服务。不部署程序。":
+        live.value==="inspect_device"?"自检会更新这台设备的服务清单。":"读取内存、磁盘余量和线程数。")+"发起后即用掉一次机会，未收到结果也不能重试。";
+      create.textContent=assign?"授权一次关联项目":live.value?"授权一次现场操作":internal?"允许只读":"生成只读授权";
     };
     level.onchange=targets.onchange=options;options();
-    render(modes(false),paragraph("选择助手能查看的设备。默认只读已有记录，不能执行命令。"),
-      el("div","connect-grid",label("使用的助手",tools),label("允许读取",targets),
-        label("可见内容",level),label("有效期",duration)),hint,
-      label("现场操作",live),warning,actions(create),
-      existing(active,r=>name(r.device),r=>scope(r.services)));
+    render(internal?null:modes(false),paragraph(internal?"对话一次只授权一台设备。新授权会替换当前授权，不影响外部 AI。":
+      "选择助手能查看的设备。默认只读已有记录，不能执行命令。"),
+      el("div","connect-grid",internal?null:label("使用的助手",tools),label("允许读取",targets),
+        internal?null:label("可见内容",level),label("有效期",duration)),hint,
+      label(internal?"允许的操作":"现场操作",live),warning,actions(create),
+      existing(mine,r=>name(r.device),r=>scope(r.services),internal?admin:assistant));
   }
   async function projectGrant(wait){
     const {project,profiles,grants:active}=await wait(grants({op:"grants"},true));
@@ -227,7 +260,7 @@ export function onboarding(current){
     level.onchange();
     render(modes(true),el("div","connect-platform",icon("FolderOpen"),el("div","",el("strong","",project),paragraph("项目工作区 · 与设备清单单独授权"))),
       el("div","connect-grid",label("使用的助手",tools),label("有效期",duration)),label("允许做什么",level),hint,list,
-      actions(create),existing(active,()=>project,r=>title(profiles.find(v=>v.scope===r.scope)||r),true));
+      actions(create),existing(active,()=>project,r=>title(profiles.find(v=>v.scope===r.scope)||r),projectGrant));
   }
   async function backup(wait,refreshing){
     if(!features.backup){
@@ -307,12 +340,17 @@ export function onboarding(current){
       return;
     }
     const p=state.pending;
+    const ask=stage=>button("带进度问管理员","MessageCircle",()=>{
+      close();
+      talk.ask("新设备配对 · "+stage);
+    });
     const justConnected=p?.phase==="connected"&&invitation?.pending.id===p.id;
     if(justConnected){
       invitation=null;
       render(el("div","connect-success",icon("Check"),p.name+" 已验证连接"),
         paragraph("设备已加入「"+state.network+"」。在资源目录的「接入的设备」里可以随时重新验证。"),
-        note("没有开启自检、项目读取或远程操作。"),actions(button("完成",null,close,"primary")));
+        note("没有开启自检、项目读取或远程操作。"),
+        actions(button("完成",null,close,"primary"),ask("已验证连接，未开启自检")));
       return;
     }
     if(!p&&invitation){
@@ -366,7 +404,8 @@ export function onboarding(current){
         paragraph("在原服务器上用同一账号重新运行命令，继续上次配对。"),
         copy("安装命令",state.command,false,true)):null,
       actions(["review","approving"].includes(p.phase)?confirm:null,step<2?cancel:null,
-        step===2?button("稍后查看",null,close):null));
+        step===2?button("稍后查看",null,close):null,
+        step===1?ask("等待核对指纹"):step===2?ask("等待验证连接"):null));
     // Leave copy buttons, keyboard focus and check text alone while nothing changes.
     async function watch(next){
       const result=await next(pair({op:"status"}));
@@ -375,7 +414,14 @@ export function onboarding(current){
     }
     poll=setTimeout(()=>run(watch,true),3000);
   }
-  return (view,sample={})=>{
+  async function checkGrant(afterReply){
+    if(permissions.hidden)return;
+    const row=await receipt.read();
+    if(!afterReply||!row?.receipt||row.receipt===lastReceipt||row.live==="read_capacity"||permissions.hidden)return;
+    lastReceipt=row.receipt;
+    refresh();
+  }
+  function connect(view,sample={}){
     data=view;features=sample;
     const copy=sample.recovery;
     if(copy){
@@ -402,9 +448,21 @@ export function onboarding(current){
     devices.replaceChildren();
     entries.hidden=!view||!!view.discovery||!!copy;
     ai.hidden=!view?.inventories?.length&&!sample.harness;
+    permissions.hidden=entries.hidden||!sample.admin||!view?.inventories?.length;
+    if(permissions.hidden)receipt.clear();
+    pairDevice.hidden=entries.hidden||!sample.pairing;
+    if(view&&entry){
+      const url=new URL(location.href);
+      url.searchParams.delete("admin");
+      history.replaceState(history.state,"",url);
+      if(entry==="services"&&!permissions.hidden)permissions.click();
+      if(entry==="pairing"&&!pairDevice.hidden)pairDevice.click();
+      entry=null;
+    }
     if(!view&&dialog){close();clear()}
     if(view&&!view.discovery&&sample.pairing&&!copy)pair({op:"status"}).then(result=>{if(data===view)directory(result.devices)}).catch(()=>{
       if(data===view)devices.append(paragraph("接入设备暂未同步。"));
     });
-  };
+  }
+  return {connect,checkGrant};
 }

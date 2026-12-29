@@ -20,8 +20,8 @@ const digital=()=>query().get("view")==="cognition";
 // not reload the page or copy any grants into the URL.
 export function workspace({openGraph,leaveGraph,fail,refresh,point}) {
   let data,at,expiry,task,graph=digital(),lastGraph,local=false,device,priorPin,lastSite,mode;
-  const connect=onboarding(()=>device);
-  const talk=conversation();
+  const talk=conversation(afterReply=>checkGrant(afterReply));
+  const {connect,checkGrant}=onboarding(()=>device,talk,refresh);
   const map=globe({choose,moved:talk.position,interrupt:()=>{walk.skip();talk.close()}});
   const walk=itinerary(map),motion=passage(point);
   const service=serviceDiscovery({refresh,fail,choose});

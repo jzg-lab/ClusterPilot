@@ -1,13 +1,14 @@
 import {$,el,icon} from "../view.js";
 import {owner} from "./catalog.js";
+import {chatRequest} from "../../chat-request.js";
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 
-export function conversation() {
+export function conversation(checkGrant) {
   const box=$("conversation"),input=$("prompt"),feed=$("chat-feed");
   const status=$("talk-status"),send=$("send-talk"),context=$("talk-context");
   const triggers=[$("speech"),$("person"),$("ask-pi")];
-  let timer,revision=0,previous,attached=true,reference="",request,sending=false,logKey;
+  let timer,revision=0,previous,attached=true,selection="",reference="",request,sending=false,logKey,separateSelection;
   function position() {
     if (box.hidden) return;
     const earth=document.body.dataset.space==="earth";
@@ -27,7 +28,7 @@ export function conversation() {
   function attach() {
     context.hidden=!reference;
     context.setAttribute("aria-pressed",attached);
-    context.replaceChildren(icon(attached?"MapPin":"Plus"),attached?reference:"附上所选对象");
+    context.replaceChildren(icon(attached?"MapPin":"Plus"),attached?reference:"恢复引用");
     context.title=attached?"移除引用 · "+reference:"附上 "+reference;
     position();
   }
@@ -35,18 +36,20 @@ export function conversation() {
     const deployment=node?.observation?.scope;
     const next=node ? node.name+(node.key && !node.name.endsWith(" "+node.key)?" · "+node.key:"")+
       (deployment?" · "+deployment:"") : "";
-    if (next!==reference) {reference=next;attached=true;attach()}
+    if (next!==selection || !node) {selection=reference=next;attached=true;attach()}
   }
   context.onclick=()=>{attached=!attached;attach()};
   function render(turns) {
     const last=turns.slice(-4),key=JSON.stringify(last);
     if (key===logKey) return;
+    if (logKey && last.length && last.at(-1).state!=="working") checkGrant(true);
     logKey=key;
     const bottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<28;
     feed.replaceChildren();
-    if (!last.length) feed.append(el("p","welcome","可以问我这台设备能做什么，或让我核对一条请求记录。"));
+    if (!last.length) feed.append(el("p","welcome","接入新机器、查服务、整理项目都可以找我。日常部署建议用你自己的外部 AI。"));
     for (const turn of last) {
       const question=el("div","question-text",turn.prompt);
+      if(turn.selection)question.append(el("small","fine","引用 · "+turn.selection));
       const answer=el("div","answer-text",turn.state==="working"?"正在处理…":turn.reply);
       if (turn.state==="error") answer.classList.add("failed");
       feed.append(question,answer);
@@ -60,12 +63,13 @@ export function conversation() {
     const id=++revision;
     let delay=6000;
     try {
-      const {turns}=await owner("chat");
+      const {turns,supports_selection}=await owner("chat");
       if (revision!==id) return;
+      separateSelection=supports_selection;
       render(turns);
       const busy=turns.some(t=>t.state==="working");
       send.disabled=busy;
-      status.textContent=busy?"Pi 正在处理，可以稍后回来。":"发送后由 A 上的管理 Pi 按已有权限处理。";
+      status.textContent=busy?"管理员正在处理，可以稍后回来。":"管理员按已有权限处理，引用仅供参考。";
       if (busy) delay=1400;
     } catch {
       if (revision===id) {send.disabled=true;status.textContent="对话暂不可用，正在重新连接。"}
@@ -92,6 +96,7 @@ export function conversation() {
     position();
     feed.scrollTop=feed.scrollHeight;
     input.focus({preventScroll:true});
+    checkGrant(false);
     refresh();
   }
   for (const trigger of triggers) trigger.onclick=()=>open(trigger);
@@ -100,15 +105,17 @@ export function conversation() {
     event.preventDefault();
     const text=input.value.trim();
     if (!text || send.disabled) return;
-    const prompt=text+(reference && attached?"\n所选资源："+reference:"");
-    if (prompt.length>3000) {status.textContent="包含资源引用在内最多 3000 字。";return}
-    if (!request || request.prompt!==prompt) request={prompt,id:crypto.randomUUID()};
+    const selection=reference && attached?reference:null;
+    const next=chatRequest(text,selection,separateSelection,request);
+    if(!next){status.textContent="包含资源引用在内最多 3000 字。";return}
+    request=next;
     clearTimeout(timer);
     ++revision;
     input.readOnly=sending=send.disabled=context.disabled=true;
     status.textContent="正在发送…";
     try {
       await owner("chat/send",request);
+      if(selection && reference===selection){attached=false;attach()}
       request=null;
       input.value="";
     } catch {
@@ -121,17 +128,24 @@ export function conversation() {
     await refresh();
   };
   document.addEventListener("pointerdown",e=>{
-    if (!box.hidden && !box.contains(e.target) && !e.target.closest("#spaces,.cross,.to-earth") &&
+    if (!$("modal").open && !box.hidden && !box.contains(e.target) && !e.target.closest("#spaces,.cross,.to-earth") &&
         !triggers.some(item=>item.contains(e.target))) close();
   });
   document.addEventListener("keydown",e=>{
-    if (e.key==="Escape" && !box.hidden) {e.stopImmediatePropagation();close(true)}
+    if (e.key==="Escape" && !box.hidden && !$("modal").open) {e.stopImmediatePropagation();close(true)}
   },true);
-  document.addEventListener("visibilitychange",refresh);
+  document.addEventListener("visibilitychange",()=>{
+    if(!box.hidden&&!document.hidden)checkGrant(false);
+    refresh();
+  });
   window.addEventListener("resize",position);
   window.addEventListener("scroll",position,{passive:true});
   new ResizeObserver(position).observe(box);
-  return {close,select,position,clear(){
+  return {close,select,position,ask(text=selection){
+    if (box.hidden) open($("ask-pi").hidden?$("speech"):$("ask-pi"));
+    reference=text;attached=true;attach();
+    input.focus({preventScroll:true});
+  },clear(){
     close();logKey=null;feed.replaceChildren();input.value="";select(null);
   }};
 }

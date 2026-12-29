@@ -14,6 +14,7 @@ if ! node --input-type=module -e 'import "./pi/clusterpilot.ts"'; then
   printf 'Pi tests require Node.js 22.18+ and TypeBox. Run npm ci --prefix pi --ignore-scripts.\n' >&2
   exit 2
 fi
+node pi/test-admin.mjs
 if [[ ! -f ui/node_modules/esbuild/package.json || ! -f ui/node_modules/three/LICENSE || ! -f ui/node_modules/lucide/LICENSE ]]; then
   printf 'Preview handoff tests require the UI build tools. Run npm ci --prefix ui --ignore-scripts.\n' >&2
   exit 2

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"io/fs"
@@ -251,6 +252,23 @@ func (g *gateway) forward(w http.ResponseWriter, r *http.Request) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", g.backend)
 	req.Header.Set("Authorization", "Bearer "+g.secret)
+	if r.URL.Path == "/api/chat/send" {
+		if g.pairing != nil {
+			req.Header.Set("X-ClusterPilot-Pairing", "1")
+		}
+		if f := g.fleet; f != nil && f.ready() {
+			// Private channel to the local chat process. No credentials in the prompt or browser.
+			key := f.reader.read([]byte("{\"chat\":true}\n"))
+			if bytes.Equal(key, []byte("null")) {
+				req.Header.Set("X-ClusterPilot-Services", origin+"/mcp")
+			} else {
+				var grant struct{ Token string }
+				if json.Unmarshal(key, &grant) == nil && len(grant.Token) == 64 {
+					req.Header.Set("X-ClusterPilot-Services", origin+"/mcp "+base64.StdEncoding.EncodeToString(key))
+				}
+			}
+		}
+	}
 	res, err := g.client.Do(req)
 	if err != nil {
 		reply(w, 502, "未收到中枢回复，请核实上次操作的结果。")
@@ -265,23 +283,27 @@ func (g *gateway) forward(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	// Reuse the owner's existing directory read for the settings link.
 	// The link is UI state only. It never selects the collector.
-	if s := g.services; s != nil && s.active() && r.URL.Path == "/api/inventory" && res.StatusCode == 200 {
+	if r.URL.Path == "/api/inventory" && res.StatusCode == 200 && (g.services != nil || g.fleet != nil || g.pairing != nil) {
 		var inventory map[string]json.RawMessage
 		if json.Unmarshal(data, &inventory) == nil && inventory != nil {
-			inventory["service_check"], _ = json.Marshal(s.node)
-			data, _ = json.Marshal(inventory)
-		}
-	}
-	if g.fleet != nil && r.URL.Path == "/api/inventory" && res.StatusCode == 200 {
-		var inventory map[string]json.RawMessage
-		if json.Unmarshal(data, &inventory) == nil && inventory != nil {
-			var nodes []string
-			for _, s := range g.fleet.members {
-				if s.active() {
-					nodes = append(nodes, s.node)
-				}
+			if g.pairing != nil {
+				inventory["pairing"] = json.RawMessage("true")
 			}
-			inventory["service_checks"], _ = json.Marshal(nodes)
+			if s := g.services; s != nil && s.active() {
+				inventory["service_check"], _ = json.Marshal(s.node)
+			}
+			if f := g.fleet; f != nil {
+				if f.ready() {
+					inventory["admin"] = json.RawMessage("true")
+				}
+				var nodes []string
+				for _, s := range f.members {
+					if s.active() {
+						nodes = append(nodes, s.node)
+					}
+				}
+				inventory["service_checks"], _ = json.Marshal(nodes)
+			}
 			data, _ = json.Marshal(inventory)
 		}
 	}

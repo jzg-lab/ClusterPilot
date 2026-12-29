@@ -5,6 +5,7 @@ use clusterpilot_node::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 mod catalog;
 mod registry;
@@ -89,7 +90,7 @@ struct Workspace {
     profile: String,
     device: Id,
     until: i64,
-    cached: Option<(Stamp, Snapshot)>,
+    cached: Option<(Stamp, Rc<Snapshot>)>,
     live_node: Option<String>,
     checks: rusqlite::Connection,
 }
@@ -100,7 +101,7 @@ impl Workspace {
         }
         self.kernel.stamp(&ctx("viewer", "view"))
     }
-    fn snapshot(&mut self) -> Outcome<Snapshot> {
+    fn snapshot(&mut self) -> Outcome<Rc<Snapshot>> {
         let at = self.live()?;
         if let Some((cached, value)) = &self.cached
             && *cached == at
@@ -133,10 +134,11 @@ impl Workspace {
         if self.live()? != at {
             return Err(Fault::Stale);
         }
+        let value = Rc::new(value);
         self.cached = Some((at, value.clone()));
         Ok(value)
     }
-    fn check(&mut self, a: &ActionRequest) -> Outcome<Snapshot> {
+    fn check(&mut self, a: &ActionRequest) -> Outcome<Rc<Snapshot>> {
         if a.at != self.live()? {
             return Err(Fault::Stale);
         }
@@ -182,13 +184,24 @@ impl Workspace {
         }
     }
     fn call(&mut self, input: Value) -> Outcome<Value> {
-        self.run(input, None, false)
+        self.run(input, None, false, None)
+    }
+    fn start_action(&self, grant: &str, op: &str, device: Id) -> Outcome<()> {
+        if self.checks.execute(
+            "UPDATE assistant_action SET started=?1 WHERE grant_id=?2 AND op=?3 AND started IS NULL
+             AND EXISTS(SELECT 1 FROM assistant_grant WHERE id=?2 AND expires>?1 AND device=?4)",
+            rusqlite::params![now(), grant, op, device],
+        )? != 1 {
+            return Err(Fault::Denied);
+        }
+        Ok(())
     }
     fn run(
         &mut self,
         input: Value,
         receipt: Option<String>,
         initial_archive: bool,
+        delegation: Option<&str>,
     ) -> Outcome<Value> {
         let at = self.live()?;
         if input == "workspace" {
@@ -201,7 +214,7 @@ impl Workspace {
             } else {
                 self.until
             };
-            let mut view = json!({"at":at,"focus":1,"demo":false,"published":true,"until":until,"discovery":scan});
+            let mut view = json!({"at":at,"focus":1,"demo":false,"published":true,"until":until,"discovery":*scan});
             if self.live_node.is_some() {
                 view["discovery"]["live"] = json!(true);
                 // Current refers to the latest inventory, not a liveness proof.
@@ -212,6 +225,17 @@ impl Workspace {
         if let Some(args) = input.get("service") {
             let mut a: ActionRequest = serde_json::from_value(args.clone())?;
             let state = self.check(&a)?;
+            if let Some(grant) = delegation {
+                if a.op != "assign" {
+                    return Err(Fault::Denied);
+                }
+                self.start_action(grant, "assign_project", a.device)?;
+                if matches!(self.kernel.stamp(&ctx("assistant", grant)), Err(Fault::Denied)) {
+                    let mut writer = policy("assistant", true, false);
+                    writer.confirm = false;
+                    self.kernel.install(&writer)?;
+                }
+            }
             if a.new_project.is_some() {
                 a.projects.push(1000 + state.projects.len() as Id);
             }
@@ -246,7 +270,13 @@ impl Workspace {
             } else {
                 None
             };
-            let subject = if is_read { "registry" } else { "owner" };
+            let subject = if is_read {
+                "registry"
+            } else if delegation.is_some() {
+                "assistant"
+            } else {
+                "owner"
+            };
             let c = ctx(subject, &task);
             self.kernel.begin_task(&c)?;
             if identical {
@@ -284,7 +314,7 @@ impl Workspace {
                     state.ingest(&mut self.kernel, &c, &self.profile, report, initial_archive)
                 })
             } else {
-                state.answer(&mut self.kernel, &c, &a)
+                state.answer(&mut self.kernel, &c, &a, delegation)
             };
             let reviewer = ctx("review", &task);
             self.kernel.end_task(
@@ -299,7 +329,8 @@ impl Workspace {
             // Evidence comes from the input report or the exact user's
             // choice, never by reading back a newly written graph edge.
             let mut proofs = BTreeSet::new();
-            for record in source {
+            // A delegated change is not independent owner evidence for itself.
+            for record in source.into_iter().filter(|_| delegation.is_none()) {
                 let key = record.key();
                 let obs = Observation {
                     record,

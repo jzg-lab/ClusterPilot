@@ -137,6 +137,9 @@ func (f *serviceFleet) owner(g *gateway, body []byte, login string) []byte {
 			}
 		}
 		root["inventories"], _ = json.Marshal(rows)
+		if f.ready() {
+			root["admin"] = json.RawMessage("true")
+		}
 		raw, _ = json.Marshal(root)
 	} else {
 		var req struct {

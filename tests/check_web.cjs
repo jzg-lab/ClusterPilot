@@ -52,7 +52,7 @@ async function checkSpaces(page,label) {
     if(new URL(request.url()).pathname==="/api/resources")reads.push(request.postDataJSON().node);
   };
   page.on("request",observe);
-  await page.route("**/api/chat",route=>route.fulfill({json:{turns:prompts.map(p=>({...p,state:"done",reply:"本机对话回执"}))}}));
+  await page.route("**/api/chat",route=>route.fulfill({json:{supports_selection:true,turns:prompts.map(p=>({...p,state:"done",reply:"本机对话回执"}))}}));
   await page.route("**/api/chat/send",route=>{
     prompts.push(route.request().postDataJSON());
     return route.fulfill({json:{}});
@@ -171,15 +171,27 @@ async function checkSpaces(page,label) {
   await page.locator("#send-talk").click();
   await page.locator("#chat-feed").getByText("本机对话回执").waitFor();
   assert.equal(prompts.length,1);
-  assert.equal(prompts[0].prompt,"查看这台机器\n所选资源：香港 B");
+  assert.equal(prompts[0].prompt,"查看这台机器");
+  assert.equal(prompts[0].selection,"香港 B");
+  assert.equal(await page.locator("#talk-context").getAttribute("aria-pressed"),"false");
+  await page.locator("#chat-feed small").getByText(/香港 B/).waitFor();
   if(label==="desktop"){
-    let sent=0;
+    const sent=[];
     await page.unroute("**/api/chat/send");
-    await page.route("**/api/chat/send",route=>{sent++;return route.abort()});
-    await page.locator("#prompt").fill("断线时不要重复提交");
+    await page.route("**/api/chat/send",route=>{sent.push(route.request().postDataJSON());return route.abort()});
+    await page.locator("#prompt").fill("选错了，我要接入新服务器");
     await page.locator("#send-talk").click();
     await page.locator("#talk-status").getByText(/未确认接收/).waitFor();
-    assert.equal(sent,1);
+    assert.equal(sent.length,1);
+    assert.equal(sent[0].selection,null);
+    await page.locator("#send-talk").click();
+    await page.locator("#send-talk:enabled").waitFor();
+    assert.deepEqual(sent[1],sent[0]);
+    await page.locator("#talk-context").click();
+    await page.locator("#send-talk").click();
+    await page.locator("#send-talk:enabled").waitFor();
+    assert.equal(sent[2].selection,"香港 B");
+    assert.notEqual(sent[2].id,sent[0].id);
   }
   await page.keyboard.press("Escape");
   await page.locator("#conversation").waitFor({state:"hidden"});
@@ -225,7 +237,7 @@ async function checkSpaces(page,label) {
     await page.locator("#digital").click();
     await digital("香港 B");
     assert.equal(await page.locator("#prompt").inputValue(),"对照这台设备的关系");
-    assert.deepEqual(prompts.map(p=>p.prompt),["查看这台机器\n所选资源：香港 B"]);
+    assert.deepEqual(prompts.map(p=>p.prompt),["查看这台机器"]);
     await page.keyboard.press("Escape");
   }
   await page.locator("#real").click();
@@ -889,6 +901,25 @@ async function checkFleet(owner,phone,cdp){
   assert.doesNotMatch(await groups.innerText(),/按部署|独立容器|独立服务|ClusterPilot 相关/);
   await groups.getByText("系统服务",{exact:true}).waitFor();
   await capture(owner,"inventory-b");
+  await phone.route("**/api/chat",route=>route.fulfill({json:{turns:[],supports_selection:true}}));
+  await phone.goto(site+"/?view=chat");
+  const permissions=phone.locator("#chat-services");
+  await permissions.waitFor();
+  assert.ok(!await phone.locator("#chat-pairing").isVisible());
+  const draft="已有的项目可以直接关联吗？";
+  await phone.locator("#chat-input").fill(draft);
+  const [setup]=await Promise.all([phone.waitForEvent("popup"),permissions.click()]);
+  const modal=setup.locator("#modal");
+  await modal.getByText("允许只读").waitFor();
+  assert.ok(!new URL(setup.url()).searchParams.has("admin"));
+  assert.ok(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await setup.close();
+  assert.equal(await phone.locator("#chat-input").inputValue(),draft);
+  await phone.goto(site+"/");
+  await phone.locator("#speech").click();
+  await phone.locator("#send-talk:enabled").waitFor();
+  await capture(phone,"admin-chat-phone");
+  await phone.unroute("**/api/chat");
   await phone.goto(site+"/?device=B");
   await check(phone).waitFor();
   await phone.locator("#digital").click();

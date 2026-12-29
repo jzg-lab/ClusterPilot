@@ -5,6 +5,43 @@ import {readFile} from "node:fs/promises";
 import {allowed,catalog,inventory,reading,sample,localHost,serviceGroups,attachObservations} from "../ui/cognition/world/catalog.js";
 import {applicationTier,organizedGroups,matchesService,purpose,projectLead,serviceSections,containsGroup,serviceTitle} from "../ui/cognition/world/organization.js";
 import {directoryScene} from "../ui/cognition/world/directory.js";
+import {adminReceipt,chatRequest} from "../ui/chat-request.js";
+
+test("one administrator keeps the user's words and optional selection distinct",()=>{
+  const prompt="新服务和机器应该找谁加？", selection="土耳其 D";
+  const first=chatRequest(prompt,selection,true);
+  assert.equal(first.prompt,prompt);
+  assert.equal(first.selection,selection);
+  assert.equal(chatRequest(prompt,selection,true,first),first);
+  assert.notEqual(chatRequest(prompt,null,true,first).id,first.id);
+  const old=chatRequest(prompt,selection,undefined);
+  assert.match(old.prompt,/仅供参考.*土耳其 D/);
+  assert.equal(chatRequest(prompt,selection,undefined,old),old);
+  assert.equal(chatRequest("a".repeat(3000),selection,true),null);
+});
+
+test("administrator receipts reflect the authorized operation, independently of reply text",async()=>{
+  const element={ownerDocument:{createElement:()=>({})},append(_,link){this.link=link}};
+  const row={client:"管理员",node:"B",live:"assign_project",expires:Date.now()/1000+600};
+  const grants=[{...row,client:"Orca",node:"C"},row];
+  const receipt=adminReceipt(async()=>({grants}),element);
+  await receipt.read();
+  assert.match(element.textContent,/B · 关联项目 · 尚未使用/);
+  assert.equal(element.link.href,"/?device=B");
+  row.started=1;
+  await receipt.read();
+  assert.match(element.textContent,/已发起，结果待核对/);
+  row.outcome="ok";row.receipt="cf".repeat(16);
+  assert.equal(await receipt.read(),row);
+  assert.ok(element.textContent.endsWith("已核实 · 回执 "+row.receipt));
+  const pending=receipt.read();
+  receipt.clear();
+  assert.equal(await pending,undefined);
+  assert.equal(element.textContent,"");
+  grants.pop();
+  await receipt.read();
+  assert.equal(element.textContent,"");
+});
 
 const registry=JSON.parse(await readFile(new URL("../deploy/web/workspace/project.json",import.meta.url),"utf8"));
 const scene={view:{

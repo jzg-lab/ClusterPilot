@@ -100,6 +100,28 @@ func TestCognitionFileEncoding(t *testing.T) {
 	}
 }
 
+func TestChatPairingHint(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-ClusterPilot-Services") != "" {
+			t.Error("browser cannot supply an MCP endpoint or grant")
+		}
+		fmt.Fprintf(w, `{"pairing":%q}`, r.Header.Get("X-ClusterPilot-Pairing"))
+	}))
+	defer backend.Close()
+	g := newGateway(backend.URL, "local-only")
+	for _, want := range []string{"", "1"} {
+		r := httptest.NewRequest("POST", "/api/chat/send", strings.NewReader("{}"))
+		r.Header.Set("X-ClusterPilot-Pairing", "1")
+		r.Header.Set("X-ClusterPilot-Services", "https://example.invalid/mcp")
+		w := httptest.NewRecorder()
+		g.forward(w, r)
+		if w.Body.String() != fmt.Sprintf(`{"pairing":%q}`, want) {
+			t.Fatalf("unexpected pairing hint %s", w.Body.String())
+		}
+		g.pairing = &pairing{}
+	}
+}
+
 func TestOwner(t *testing.T) {
 	var count atomic.Int32
 	var backend *httptest.Server
