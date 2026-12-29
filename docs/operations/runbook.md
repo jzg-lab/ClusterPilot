@@ -49,10 +49,10 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 ### 接入网页管理员
 
-用户在没有外部 Harness 时直接请管理员接入新机或整理项目。以下是开发版上线前的操作，正式站没有自动更新。先在隔离环境用合成设备核对[服务授权边界](../architecture/access.md#管理员对话的服务权限)。
+用户在没有外部 Harness 时直接请管理员接入新机或整理项目。web28 按以下步骤接入。先在隔离环境用合成设备核对[服务授权边界](../architecture/access.md#管理员对话的服务权限)。
 
 1. 运维在 A 上一起更新网关、多设备清单服务、网页服务、`--cognition` 静态资源和 [Pi 扩展](../../pi/clusterpilot.ts)。等当前对话结束，保留私有会话目录与对话库。首次启动会为旧对话表增加可空的引用列。保留上一版组件，回退时整体切换，不删除历史。
-2. `/opt/clusterpilot/bin/clusterpilot-agent` 由站点单独维护。保留现有工具限制，确认加载新版扩展，向原 `--tools` 清单追加下列名称。允许网页服务传入系统提示词及私有环境。不要启用终端、文件工具或额外的引导权限。
+2. `/opt/clusterpilot/bin/clusterpilot-agent` 保留原文件。r28 通过 [systemd 配置](../../deploy/peer/web-admin.conf)仅在 `clusterpilot-ui.service` 内只读挂载新版 server.py、pi_chat.py、扩展和[网页启动脚本](../../deploy/peer/web-agent.sh)。原 CLI 保持不变。核对所有者网页会话在原清单上增加以下工具。允许网页服务传入系统提示词及私有环境。不要启用终端、文件工具或额外的引导权限。
 
    ```text
    clusterpilot_device_overview,clusterpilot_list_services,clusterpilot_action_status,clusterpilot_inspect_device,clusterpilot_read_capacity,clusterpilot_assign_project
@@ -129,6 +129,7 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 | 站点目录 | 工具目录 | 源提交 | 数据目录名 |
 | --- | --- | --- | --- |
+| `20261229-web28-admin` | `20261229-r28-admin` | 功能 `396758ad`，发布工具 `df3c73aa` | 沿用 web26 的两个目录 |
 | `20261226-web27-paths` | `20261226-r27-paths` | web26 叠加 `8fa12d75` 的联动页面，发布工具 `b1879ddd` | 沿用 web26 的两个目录 |
 | `20261224-web26-catalog` | `20261224-r26-catalog` | `1a28c42b` | `cognition-20261223-v4` 和 `inventory-26` |
 | `20261224-web24-navigation` | `20261224-r24-navigation` | 应用 `e60fcf1b`，网关读取核验 `197cb08f` | 沿用 web21 两个目录 |
@@ -148,6 +149,8 @@ python3 -IB current_receipts.py verify
 ```
 
 **本机复核。** 在管理 Mac 上先按下方「复建 web27」取得匹配的源码。其他版本在同版源码执行 `npm run build:web --prefix ui -- --cognition`。在仓库根目录运行 `python3 -B deploy/web/check_owner.py --handoff --frontend --cognition`。检查脚本会替换未使用的临时交接并退出本次会话，不要和其他交接同时运行。仅需隔离测试时，按[四台合成设备回归](../experiments/self-project/README.md#四台服务器的限期自检)构建网页和两个 Rust 程序，启用相应测试选项。
+
+**web28 的复核与回退。** 在 A 的 r28 核对[24 项摘要](../experiments/self-project/discovery/SHA256SUMS.web28)。沿用 v4 项目快照、登记和清单，勿重复准备或迁移。切换前检查原站四端报告、读取送达、Pi 空闲和回执。以 `umask 022` 执行 `python3 -IB link_gateway.py activate`。12 分钟保护内按[网页管理员](#接入网页管理员)复核绑定、登录和退出、图、清单与权限。两项 verify 通过、本轮 A/B/C 已应用、Mac 报告新鲜且不差于原有降级、策略 3 仍为 B 主 D 备且读取送达已确认时执行 `python3 -IB link_gateway.py confirm`。复核 `clusterpilot-protect-web28-admin.timer` 已停止及两项 verify。超时自动退回。获准手动回退时先核对无在途请求，在 r28 执行 `python3 -IB link_gateway.py rollback`，核对站点回到 web27、UI 专属覆盖已移除并在 r27 复核。保留对话库和清单。
 
 **web27 的复核与回退。** A 的 r27 对照[19 项发布文件](../experiments/self-project/discovery/SHA256SUMS.web27)执行前述核验，两个服务都应为 active，`inventory.ready` 应为普通文件。已确认时 `clusterpilot-protect-web27-paths.timer` 为 inactive。在[香港 B](https://cluster.aglearn.ai/?device=B)选择含「获准查询」的路径，打开关系依据，进入关系全景，选东京节点服务，切实体网再回地球。核对同一选择和路径。只读已有清单，避免采样、对话和提交关联。
 
