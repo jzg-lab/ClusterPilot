@@ -1,3 +1,4 @@
+import {profile,renewals} from "./profiles.js";
 import {$,el,button,icon,type,verb,pageRows} from "../view.js";
 import {bytes,processor,reasons} from "../../capacity.js";
 import {pathNames} from "../../topology.js";
@@ -74,7 +75,7 @@ export function panels({choose,enter,locate,check,service,filtered}) {
     }
   },true);
   window.addEventListener("resize",()=>foldRail());
-  let items=new Map(),data,timer,selected,capacityTarget,run,sheet,filterDevice,filter="current",expanded=null;
+  let renew,items=new Map(),data,timer,selected,capacityTarget,run,sheet,filterDevice,filter="current",expanded=null;
   function hide() {clearTimeout(timer);tip.hidden=true}
   function peek(target,node) {
     hide();
@@ -108,6 +109,8 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       $("geography").textContent="";
       return;
     }
+    renew=data.profiles?renewals(data,id=>{foldRail();choose(id)}):null;
+    if(renew)list.append(renew);
     const {devices,projects}=data;
     $("resource-count").textContent=devices.length+" 台设备 · "+projects.length+" 个项目";
     function entry(node,index) {
@@ -298,6 +301,8 @@ export function panels({choose,enter,locate,check,service,filtered}) {
       el("div","",el("h1","",usage&&usage.kind!=="unknown"?usage.title:node.name),note(caption)));
     if(current?.length&&!scan.live)head.append(el("span","running",current.filter(n=>n.running>0).length+" 项运行中"));
     const parts=[head];
+    const card=profile(data,node,()=>renew?.refresh());
+    if(card)parts.push(card);
     if (device) {
       if (!scan?.node && node.row && data.live.observed) {
         const path=pathNames[node.row.link] || pathNames.unknown;

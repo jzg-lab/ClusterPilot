@@ -19,7 +19,7 @@ install -m 644 scripts/migrate_service_inventory.py "$stage/migrate_service_inve
 install -m 644 node-rs/src/service_inventory/records.sql "$stage/records.sql"
 install -m 600 deploy/web/workspace/project.json "$stage/project.json"
 extra=()
-if [[ "${stage##*/}" == 20261229-r28-admin ]]; then
+if [[ "${stage##*/}" == 20261229-r28-admin || "${stage##*/}" == 20270101-r29-profiles ]]; then
   # A keeps its original v4 projection and inventory. Do not seed a new graph.
   git show 1a28c42b:deploy/web/workspace/project.json > "$stage/project.json"
   install -m 644 ui/server.py ui/pi_chat.py pi/clusterpilot.ts deploy/peer/web-admin.conf "$stage/"

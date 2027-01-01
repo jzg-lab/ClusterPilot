@@ -129,6 +129,7 @@ bash scripts/check_service_packages.sh "$work/candidates" --clean
 
 | 站点目录 | 工具目录 | 源提交 | 数据目录名 |
 | --- | --- | --- | --- |
+| `20270101-web29-profiles` | `20270101-r29-profiles` | [资源档案](../delivery/results.md#资源档案) | 沿用 web28，档案单独写入清单目录 |
 | `20261229-web28-admin` | `20261229-r28-admin` | 功能 `396758ad`，发布工具 `df3c73aa` | 沿用 web26 的两个目录 |
 | `20261226-web27-paths` | `20261226-r27-paths` | web26 叠加 `8fa12d75` 的联动页面，发布工具 `b1879ddd` | 沿用 web26 的两个目录 |
 | `20261224-web26-catalog` | `20261224-r26-catalog` | `1a28c42b` | `cognition-20261223-v4` 和 `inventory-26` |
@@ -149,6 +150,8 @@ python3 -IB current_receipts.py verify
 ```
 
 **本机复核。** 复查 web27 时先按下方「复建 web27」取得匹配的源码。其他版本在同版源码执行 `npm run build:web --prefix ui -- --cognition`。在仓库根目录运行 `python3 -B deploy/web/check_owner.py --handoff --frontend --cognition`。检查脚本会替换未使用的临时交接并退出本次会话，不要和其他交接同时运行。仅需隔离测试时，按[四台合成设备回归](../experiments/self-project/README.md#四台服务器的限期自检)构建网页和两个 Rust 程序，启用相应测试选项。
+
+**web29 的复核与回退。** 开发 Agent 用 `bash deploy/peer/build_cognition.sh /绝对路径/20270101-r29-profiles` 构建。核对[24 项摘要](../experiments/self-project/discovery/SHA256SUMS.web29)。A 保留 r28 的管理员挂载，r29 只切换网关和页面。沿用 web28 的准备、12 分钟保护、四端确认条件和核验命令，计时器为 `clusterpilot-protect-web29-profiles.timer`。额外检查所有者可打开档案、退出后拒绝。档案在 `inventory-26` 下，[另行保留](../architecture/system.md#资源档案)。获准退回时在 r29 执行 `python3 -IB link_gateway.py rollback` 并在 r28 核验，旧版不展示档案，不删除文件或卸载管理员挂载。
 
 **web28 的复核与回退。** 在 A 的 r28 核对[24 项摘要](../experiments/self-project/discovery/SHA256SUMS.web28)。沿用 v4 项目快照、登记和清单，勿重复准备或迁移。切换前检查原站四端报告、读取送达、Pi 空闲和回执。以 `umask 022` 执行 `python3 -IB link_gateway.py activate`。12 分钟保护内按[网页管理员](#接入网页管理员)复核绑定、登录和退出、图、清单与权限。两项 verify 通过、本轮 A/B/C 已应用、Mac 报告新鲜且不差于原有降级、策略 3 仍为 B 主 D 备且读取送达已确认时执行 `python3 -IB link_gateway.py confirm`。复核 `clusterpilot-protect-web28-admin.timer` 已停止及两项 verify。超时自动退回。获准手动回退时先核对无在途请求，在 r28 执行 `python3 -IB link_gateway.py rollback`，核对站点回到 web27、UI 专属覆盖已移除并在 r27 复核。保留对话库和清单。
 

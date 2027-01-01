@@ -91,7 +91,11 @@ func (g *gateway) serveCognition(w http.ResponseWriter, r *http.Request, login s
 	compact.WriteByte('\n')
 	var data []byte
 	if g.fleet != nil {
-		data = g.fleet.owner(g, compact.Bytes(), login)
+		if bytes.HasPrefix(compact.Bytes(), []byte(`{"profile":`)) {
+			data = g.fleet.profile(g, compact.Bytes(), login)
+		} else {
+			data = g.fleet.owner(g, compact.Bytes(), login)
+		}
 	} else if s := g.services; s != nil && s.active() {
 		data = s.owner(g, compact.Bytes(), login)
 		if !s.active() {
@@ -108,9 +112,12 @@ func (g *gateway) serveCognition(w http.ResponseWriter, r *http.Request, login s
 		reply(w, 503, "认知网络暂时不可用，请稍后重新同步。")
 		return
 	}
-	if (g.pairing != nil || g.backup != nil || g.harness != nil) && bytes.Equal(bytes.TrimSpace(compact.Bytes()), []byte(`"workspace"`)) {
+	if (g.fleet != nil || g.pairing != nil || g.backup != nil || g.harness != nil) && bytes.Equal(bytes.TrimSpace(compact.Bytes()), []byte(`"workspace"`)) {
 		var workspace map[string]json.RawMessage
 		if json.Unmarshal(data, &workspace) == nil && workspace["at"] != nil {
+			if g.fleet != nil && g.fleet.ready() {
+				workspace["profiles"] = g.fleet.profiles.summary()
+			}
 			if g.pairing != nil {
 				workspace["pairing"] = json.RawMessage("true")
 			}

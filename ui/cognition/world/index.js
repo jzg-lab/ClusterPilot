@@ -396,6 +396,7 @@ export function workspace({openGraph,leaveGraph,fail,refresh,point}) {
     const next=catalog(scene,details,devices);
     next.at=sample.at;
     next.recovery=sample.recovery;
+    if(!sample.recovery)next.profiles=sample.profiles;
     next.focus=sample.focus;
     if(sample.inventories){
       next.inventories=sample.inventories;

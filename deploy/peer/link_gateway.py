@@ -98,6 +98,7 @@ SPACE_BUILDS = {
     "20261224-r25-preview": "20261224-web25-preview",
     "20261224-r26-catalog": "20261224-web26-catalog",
     "20261226-r27-paths": "20261226-web27-paths",
+    "20270101-r29-profiles": "20270101-web29-profiles",
     "20261229-r28-admin": "20261229-web28-admin",
 }
 HERE = Path(__file__).resolve().parent
@@ -111,9 +112,11 @@ PREVIEW = HERE == RELEASES / "20261224-r25-preview"
 SPLIT = HERE == RELEASES / "20261224-r26-catalog"
 PATHS = HERE == RELEASES / "20261226-r27-paths"
 ADMIN = HERE == RELEASES / "20261229-r28-admin"
+PROFILES = HERE == RELEASES / "20270101-r29-profiles"
+CURRENT_CATALOG = PATHS or ADMIN or PROFILES
 UI = "clusterpilot-ui.service"
 ADMIN_CONF = Path("/etc/systemd/system/clusterpilot-ui.service.d/95-clusterpilot-web28.conf")
-NAVIGATION = HERE == RELEASES / "20261224-r24-navigation" or PREVIEW or SPLIT or PATHS or ADMIN
+NAVIGATION = HERE == RELEASES / "20261224-r24-navigation" or PREVIEW or SPLIT or CURRENT_CATALOG
 ORGANIZED = HERE == RELEASES / "20261224-r22-groups" or GROUP_RETRY or NAVIGATION
 if SPACES:
     UPGRADE = GLOBE = COGNITION = True
@@ -128,6 +131,8 @@ if SPACES:
         PREVIOUS = RELEASES / "20261224-web26-catalog"
     if ADMIN:
         PREVIOUS = RELEASES / "20261226-web27-paths"
+    if PROFILES:
+        PREVIOUS = RELEASES / "20261229-web28-admin"
     STAGE = HERE
     WEB = RELEASES / SPACE_BUILDS[HERE.name]
     TIMER = "clusterpilot-protect-" + WEB.name.split("-", 1)[1]
@@ -348,7 +353,7 @@ def check_inventory_upgrade():
     previous = PREVIOUS / "enrollment.json"
     check(previous.is_file() and not previous.is_symlink() and previous.stat().st_nlink == 1
           and previous.stat().st_uid == 0 and not previous.stat().st_mode & 0o022, "unexpected enrollment")
-    schedule = POLICY.parent / ("inventory-26" if PATHS or ADMIN else "inventory-21") / "schedule.json"
+    schedule = POLICY.parent / ("inventory-26" if CURRENT_CATALOG else "inventory-21") / "schedule.json"
     check(schedule.is_file() and not schedule.is_symlink() and schedule.stat().st_nlink == 1
           and schedule.stat().st_uid == POLICY.stat().st_uid and not schedule.stat().st_mode & 0o077,
           "unexpected schedule")
@@ -361,13 +366,15 @@ def check_inventory_upgrade():
                       "public/static/cognition.css")
     if SPLIT:
         unchanged = ("public/index.html", "public/style.css", "public/static/app.js", "public/static/terrain.bin")
-    if PATHS or ADMIN:
+    if CURRENT_CATALOG:
         ready = PREVIOUS / "inventory.ready"
         check(ready.is_file() and not ready.is_symlink() and ready.stat().st_uid == 0
               and ready.stat().st_nlink == 1 and ready.stat().st_size == 0, "previous catalog not confirmed")
         unchanged = ("clusterpilot-web", "clusterpilot-cognition", "clusterpilot-services",
                      "public/index.html", "public/style.css", "public/static/app.js",
                      "public/static/terrain.bin", "public/static/scene.js")
+        if PROFILES:
+            unchanged = unchanged[1:]  # Only the gateway and cognition assets change.
         if ADMIN:
             unchanged = ("public/static/terrain.bin",)
     for name in unchanged:
@@ -405,6 +412,8 @@ def prepare():
             prior_tool = "20261224-r26-catalog"
         if ADMIN:
             prior_tool = "20261226-r27-paths"
+        if PROFILES:
+            prior_tool = "20261229-r28-admin"
         run("python3", "-IB", "link_gateway.py", "verify", cwd=RELEASES / prior_tool)
         check(live_catalog() == catalogs()[1], "inventory changed")
         check_projection(True)
@@ -485,7 +494,7 @@ def prepare():
         files.extend(["clusterpilot-services", "enrollment.json"])
     if ORGANIZED:
         shutil.copy(PREVIOUS / "enrollment.json", WEB)
-        if PATHS or ADMIN:
+        if CURRENT_CATALOG:
             (WEB / "inventory.ready").touch(mode=0o644, exist_ok=False)
             files.append("inventory.ready")
     elif INVENTORY:
@@ -617,7 +626,7 @@ def main(action):
         run("cmp", PREVIOUS / "enrollment.json", WEB / "enrollment.json")
     if INVENTORY or ORGANIZED:
         run("cmp", STAGE / "clusterpilot-services", WEB / "clusterpilot-services")
-        current_catalog = PATHS or ADMIN or (SPLIT and action in ("confirm", "verify"))
+        current_catalog = CURRENT_CATALOG or (SPLIT and action in ("confirm", "verify"))
         folder = POLICY.parent / ("inventory-26" if current_catalog else "inventory-21")
         db = folder / "services.sqlite"
         check(folder.is_dir() and not folder.is_symlink() and db.is_file() and not db.is_symlink()
@@ -632,6 +641,9 @@ def main(action):
         if SPLIT:
             check(not os.path.lexists(ready) and not os.path.lexists(POLICY.parent / "inventory-26"),
                   "review existing inventory before retry")
+        if PROFILES:
+            idle_chat()
+            check_admin_ui()
         protect()
         try:
             if ADMIN:
@@ -653,7 +665,7 @@ def main(action):
             main("rollback")
             raise
     if action in ("confirm", "verify", "activate"):
-        if ADMIN:
+        if ADMIN or PROFILES:
             check_admin_ui()
         if REVIEW or GLOBE:
             check(live_catalog() == catalogs()[1], "unexpected current inventory")
@@ -680,7 +692,7 @@ if __name__ == "__main__":
     p.add_argument("action", choices=("prepare", "rehearse", "activate", "await-reports", "confirm", "rollback", "verify"))
     args = p.parse_args()
     try:
-        if (SPLIT or ADMIN) and args.action in ("activate", "confirm", "rollback"):
+        if (SPLIT or ADMIN or PROFILES) and args.action in ("activate", "confirm", "rollback"):
             # Queue a simultaneous timeout behind the active switch or confirmation.
             lock = os.open(STAGE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
             fcntl.flock(lock, fcntl.LOCK_EX)

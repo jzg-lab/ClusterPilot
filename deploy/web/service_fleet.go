@@ -19,6 +19,7 @@ import (
 )
 
 type serviceFleet struct {
+	profiles  profileStore
 	reader    cognitionReader
 	readyFile string
 	members   []*serviceInventory
@@ -84,7 +85,10 @@ func (g *gateway) enableFleet(site, dir string) error {
 		f.byNode[s.node] = s
 	}
 	raw = f.reader.read([]byte("{\"owner\":\"workspace\"}\n"))
-	var view struct{ Inventories []struct{ Node string } }
+	var view struct {
+		At          struct{ Workspace string }
+		Inventories []struct{ Node string }
+	}
 	if json.Unmarshal(raw, &view) != nil || len(view.Inventories) != len(members) {
 		f.reader.stop()
 		return fail
@@ -95,6 +99,12 @@ func (g *gateway) enableFleet(site, dir string) error {
 			return fail
 		}
 	}
+	if !eventName.MatchString(view.At.Workspace) {
+		f.reader.stop()
+		return fail
+	}
+	f.profiles.workspace = view.At.Workspace
+	f.profiles.path = filepath.Join(dir, "profiles-"+view.At.Workspace+".json")
 	g.fleet = f
 	for _, s := range shared.members {
 		if s.active() {

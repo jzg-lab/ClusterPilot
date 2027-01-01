@@ -434,3 +434,20 @@ body[data-recovery] :is(#dashboard-link,#trip,#technician,#ask-pi,#relocate,#con
   .recovery-banner{font-size:12px;justify-content:space-between}
   .recovery-banner span{order:1;width:100%}
 }
+
+.profile-link{display:flex;align-items:center;width:100%;justify-content:space-between;gap:8px;border:var(--line);border-radius:12px;background:var(--panel);padding:10px 12px;text-align:left;font-size:13px;margin:6px 0;overflow-wrap:anywhere}
+.profile-link small{display:block;margin-top:3px;color:var(--muted);font-size:12px}
+.profile-link svg,.profile-link>span+span{flex-shrink:0;color:var(--accent)}
+.profile-link.due,.profile-link.due small{color:var(--accent);background:var(--wash)}
+.profile-row,.profile-custom>div{display:flex;align-items:center;gap:9px;font-size:13px;padding:9px 0;border-bottom:var(--line);overflow-wrap:anywhere}
+.profile-row>span{color:var(--muted);width:30%;flex:none}
+.profile-row>b{font-weight:520}
+.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.profile-grid label,.profile-history{font-size:13px;color:var(--muted)}
+.profile-form :is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0;border:var(--line);border-radius:9px;background:white;color:var(--ink);padding:8px;font:inherit;margin-top:4px;min-height:38px}
+.profile-form textarea{min-height:78px;resize:vertical}
+.profile-custom button{flex:none}
+.profile-history{margin:14px 0}
+.profile-history summary{color:var(--accent);cursor:pointer;padding:5px 0}
+.profile-form .actions .primary{background:var(--accent);color:white}
+@media(max-width:480px){.profile-grid{grid-template-columns:1fr}.profile-form :is(input,select,textarea){font-size:16px}}

@@ -870,6 +870,30 @@ async function checkFleet(owner,phone,cdp){
   console.log("Recovered a dropped batch. Directory and both spaces usable before full terrain, without repeated graph reads");
   await checkRotation(owner,"full");
   await capture(owner,"earth-original");
+  {
+    const card=owner.locator("#overview .profile-link");
+    await card.click();
+    const modal=owner.locator("#modal");
+    await modal.getByText("登记资料").click();
+    await modal.getByLabel("供应商").fill("示例云");
+    await modal.getByLabel("到期日期").fill("2020-03-15");
+    await modal.getByLabel("续费金额").fill("360");
+    await modal.getByLabel("计费周期").selectOption("年");
+    await modal.getByLabel("币种").selectOption("CNY");
+    await modal.getByText("自定义属性").click();
+    await modal.getByLabel("属性名称").fill("维护窗口");
+    await modal.getByLabel("属性值").fill("周五");
+    await modal.getByText("确认保存").click();
+    await modal.getByText("周五",{exact:true}).waitFor();
+    await owner.locator("#close").click();
+    await owner.locator("#directory .profile-link").click();
+    await modal.getByText("CNY 30.00",{exact:true}).waitFor();
+    await owner.locator("#close").click();
+    await card.click();
+    await modal.getByText("示例云",{exact:true}).waitFor();
+    await owner.locator("#close").click();
+    console.log("Verified owner profile, custom field, renewal and monthly cost");
+  }
   const layout=await owner.evaluate(async()=>{
     const canvas=document.querySelector("#viewport canvas"),samples=[];
     function sample(){
@@ -922,6 +946,28 @@ async function checkFleet(owner,phone,cdp){
   await phone.unroute("**/api/chat");
   await phone.goto(site+"/?device=B");
   await check(phone).waitFor();
+  await phone.locator("#overview .profile-link").click();
+  await phone.getByText("编辑档案",{exact:true}).click();
+  assert.ok(await phone.locator("#modal").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await phone.locator("#modal summary").filter({hasText:"用一句话填写"}).click();
+  let draftID;
+  await phone.route("**/api/chat/send",route=>{
+    const req=route.request().postDataJSON();
+    assert.equal(req.selection,"香港 B");
+    draftID=req.id;
+    return route.fulfill({json:{}});
+  });
+  await phone.route("**/api/chat",route=>route.fulfill({json:{turns:[{id:draftID,state:"done",
+    reply:JSON.stringify({"供应商":"测试云","用途":"开发","不存在":"忽略"})}]}}));
+  await phone.getByLabel("待整理的资料").fill("测试云的开发机");
+  await phone.getByText("请管理员整理").click();
+  await phone.getByText(/已填入草稿/).waitFor();
+  assert.equal(await phone.getByLabel("供应商").inputValue(),"测试云");
+  await phone.locator("#modal").getByText("取消",{exact:true}).click();
+  await phone.getByText("示例云",{exact:true}).waitFor();
+  await phone.locator("#close").click();
+  await phone.unroute("**/api/chat/send");
+  await phone.unroute("**/api/chat");
   await phone.locator("#digital").click();
   await phone.getByRole("button",{name:/展开 gallery · 2 个用途/}).waitFor();
   await capture(phone,"catalog-phone");
