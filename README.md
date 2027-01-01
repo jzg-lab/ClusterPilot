@@ -22,9 +22,13 @@ ClusterPilot 是面向个人、一人公司、小团队和小企业的数字资�
 
 [用户展示与交互页使用说明](docs/frontend/current-page.md#快速上手) · [展开应用看用途](docs/experiments/self-project/discovery/catalog-features.png) · [手机布局](docs/experiments/self-project/discovery/catalog-phone.png)
 
+## 查看续费日期和项目成本
+
+在[用户展示与交互页](https://cluster.aglearn.ai/)选一台设备或项目，打开「资源档案 → 登记资料」。可手动填，也可用一句话请管理员起草，核对后保存。在「我的资源 → 到期与费用」看最近到期项和月均费用。只根据登记记录计算，未连接云厂商。见[使用说明](docs/frontend/current-page.md#快速上手)。
+
 ## 从网页添加设备或接入 AI
 
-**正式站 web28。** 可直接[问管理员](docs/frontend/current-page.md#快速上手)，按需在「服务权限」选设备和有效期。平时部署仍建议用自己的外部 Harness。要给它授权，在用户展示与交互页打开「我的资源」。手机上先点「资源目录」。
+**正式站 web29。** 可直接[问管理员](docs/frontend/current-page.md#快速上手)，按需在「服务权限」选设备和有效期。平时部署仍建议用自己的外部 Harness。要给它授权，在用户展示与交互页打开「我的资源」。手机上先点「资源目录」。
 
 - **[添加设备](docs/operations/node-install.md#从网页接入-linux-服务器)** 给服务器起名，复制安装命令，在新服务器上运行并粘贴一次性配对码。核对指纹后，网页显示连接结果。需要已配置的独立管理网络，目前支持 Linux x86_64。正式站未启用网页配对。
 - **[接入 AI](docs/delivery/cognition-handoff.md#给外部助手配置现场操作和项目权限)** 给自己的 Codex、Claude Code 或其他 MCP 客户端限时授权。默认只看指定设备的概况。可以单独允许一次现场读取，另配项目权限后可查项目关系、整理知识、核实指定副本。正式站未开通独立项目权限。随时可撤销。
